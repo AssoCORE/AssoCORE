@@ -20,10 +20,19 @@ jobs:
     runs-on: ubuntu-latest
     if: |
       (github.event_name == 'workflow_dispatch')
-      || (github.event_name == 'issues' && (
+      || (github.event_name == 'issues' && github.event.action == 'opened' && (
           contains(toJson(github.event.issue.labels.*.name), '"0. layer: task"')
           || contains(toJson(github.event.issue.labels.*.name), '"0. layer: story"')
         ))
+      || (github.event_name == 'issues' && github.event.action == 'labeled' && (
+          github.event.label.name == '0. layer: task'
+          || github.event.label.name == '0. layer: story'
+        ))
+    # opened and labeled fire together when a template applies its labels; run them one at a time
+    # so the second sees the first's link instead of racing it.
+    concurrency:
+      group: issue-linker-${{ github.event.issue.number || inputs.issue_number }}
+      cancel-in-progress: false
     permissions:
       issues: write
     steps:
@@ -61,7 +70,7 @@ jobs:
               throw new Error('No parent issue found in body and no parent_number input provided');
             }
 
-            const parentNumber = inputParentNumber || parseInt(parentMatch[1]);
+            const parentNumber = Number(inputParentNumber) || parseInt(parentMatch[1], 10);
             const owner = context.repo.owner;
             const repo = context.repo.repo;
 
@@ -74,19 +83,27 @@ jobs:
             });
             const parentNodeId = parentResponse.data.node_id;
 
-            const mutation = `
-              mutation {
-                addSubIssue(input: {
-                  issueId: "${parentNodeId}"
-                  subIssueId: "${childId}"
-                }) {
-                  issue {
-                    number
-                  }
-                }
-              }
-            `;
+            // Re-runs (several labeled events, a re-applied layer label) must be no-ops:
+            // GitHub rejects a second addSubIssue with "Sub issue may only have one parent".
+            const { node } = await github.graphql(
+              `query($id: ID!) { node(id: $id) { ... on Issue { parent { number } } } }`,
+              { id: childId }
+            );
+            const current = node?.parent?.number;
+            if (current === parentNumber) {
+              console.log(`#${issueNumber} is already a sub-issue of #${parentNumber}, nothing to do`);
+              return;
+            }
+            if (current) {
+              core.warning(`#${issueNumber} is a sub-issue of #${current}, but its body names #${parentNumber}. Left as is; re-parent it by hand if the body is right.`);
+              return;
+            }
 
-            await github.graphql(mutation);
+            await github.graphql(
+              `mutation($parent: ID!, $child: ID!) {
+                addSubIssue(input: { issueId: $parent, subIssueId: $child }) { issue { number } }
+              }`,
+              { parent: parentNodeId, child: childId }
+            );
 
             console.log(`Successfully linked #${issueNumber} as sub-issue of #${parentNumber}`);
