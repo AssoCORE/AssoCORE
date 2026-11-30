@@ -10,6 +10,7 @@ import {
   ImageIcon,
   LayoutGrid,
   LogOut,
+  MailOpen,
   Search,
   Settings,
   ShieldCheck,
@@ -40,13 +41,20 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useLogout } from "@/hooks/use-logout";
-import { isAdmin as hasAdminRole, labelOf } from "@/lib/roles";
+import {
+  isAdmin as hasAdminRole,
+  hasRole,
+  labelOf,
+  NEWSLETTER_SENDERS,
+} from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
   label: string;
   href: string;
   icon: ComponentType<{ className?: string }>;
+  /** Shown only to holders of one of these roles. UX only, like the rest. */
+  roles?: readonly string[];
 };
 
 const publicItems: NavItem[] = [
@@ -65,6 +73,16 @@ const adminItems: NavItem[] = [
   { label: "Documentation API", href: "/admin/api-docs", icon: BookOpen },
 ];
 
+// Grows with F5 (newsletters), F8 (polls) and the other communication tools.
+const communicationItems: NavItem[] = [
+  {
+    label: "Abonnés newsletter",
+    href: "/newsletter/subscribers",
+    icon: MailOpen,
+    roles: NEWSLETTER_SENDERS,
+  },
+];
+
 export function AppSidebar() {
   const { state } = useSidebar();
   const user = useAuth();
@@ -72,6 +90,9 @@ export function AppSidebar() {
   // UX only — the backend's require_admin enforces it on every admin call.
   const isAdmin = hasAdminRole(user);
   const collapsed = state === "collapsed";
+  const visible = (items: NavItem[]) =>
+    items.filter((i) => !i.roles || hasRole(user, ...i.roles));
+  const commItems = visible(communicationItems);
 
   return (
     <Sidebar collapsible="icon" className="border-r-0">
@@ -122,6 +143,13 @@ export function AppSidebar() {
 
       <SidebarContent className="gap-1 px-2">
         <NavSection title="Public" items={publicItems} collapsed={collapsed} />
+        {commItems.length > 0 && (
+          <NavSection
+            title="Communication"
+            items={commItems}
+            collapsed={collapsed}
+          />
+        )}
         {isAdmin && (
           <NavSection title="Admin" items={adminItems} collapsed={collapsed} />
         )}
