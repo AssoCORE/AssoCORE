@@ -13,7 +13,7 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Fragment, useSyncExternalStore, useTransition } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -42,7 +42,7 @@ import {
   markNotificationRead,
   markNotificationUnread,
 } from "@/lib/actions";
-import { parseServerDate } from "@/lib/format";
+import { inAppLink, parseServerDate } from "@/lib/format";
 import { fullName, initialsOf, labelOf } from "@/lib/roles";
 import type { NotificationOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -178,6 +178,7 @@ function NotificationsMenu({
   unreadCount: number;
 }) {
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -229,6 +230,8 @@ function NotificationsMenu({
                   startTransition(
                     async () => void (await markNotificationRead(n.id))
                   );
+                const link = inAppLink(n.link);
+                if (link) router.push(link);
               }}
             >
               <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">

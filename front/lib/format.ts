@@ -59,3 +59,18 @@ export function formatDuration(
 ) {
   return `${value} ${unitLabel[unit][value > 1 ? 1 : 0]}`;
 }
+
+/**
+ * A notification's `link` (#238) as an in-app path, or null. Only same-origin
+ * paths are followed: never "//host" or a scheme.
+ */
+export function inAppLink(link: string | null | undefined) {
+  if (
+    !link ||
+    !link.startsWith("/") ||
+    link.startsWith("//") ||
+    link.startsWith("/\\")
+  )
+    return null;
+  return link;
+}

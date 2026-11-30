@@ -11,6 +11,8 @@ export type NotificationOut = {
   message: string;
   from_id: number | null;
   read: boolean;
+  /** In-app path the notification opens (#238's notification_links). Optional until it merges. */
+  link?: string | null;
 };
 
 export type ReminderOut = {
@@ -297,3 +299,53 @@ export type PollCreate = {
   closes_at: string | null;
   options: string[];
 };
+
+// --- F6 messaging (#237 / #238, not merged yet) ---
+
+export type ConversationKind = "direct" | "group" | "event" | "role";
+
+/** One row of `GET /conversation/` (a `Page`, latest activity first). */
+export type ConversationOut = {
+  id: number;
+  kind: ConversationKind;
+  /** Group name, event title or role name; null for a DM (show the other person). */
+  title: string | null;
+  event_id: number | null;
+  role: string | null;
+  members: MemberCard[];
+  my_role: "owner" | "member";
+  /** False in announcement channels for non-staff, and once archived. */
+  can_post: boolean;
+  archived_at: string | null;
+  last_message: {
+    sender: MemberCard | null;
+    preview: string;
+    created_at: string;
+    deleted: boolean;
+  } | null;
+  unread_count: number;
+};
+
+export type AttachmentOut = {
+  id: number;
+  filename: string;
+  content_type: string;
+  size: number;
+  /** Through the BFF: `GET /attachment/{id}` checks membership. */
+  url: string;
+};
+
+export type MessageOut = {
+  id: number;
+  conversation_id: number;
+  sender: MemberCard | null;
+  /** Null when deleted, except for admins outside DMs with include_deleted. */
+  body: string | null;
+  created_at: string;
+  edited_at: string | null;
+  deleted: boolean;
+  attachments: AttachmentOut[];
+};
+
+/** `GET /conversation/{id}/messages?before_id=&limit=`: cursor pages, newest last. */
+export type MessagesPage = { items: MessageOut[]; has_more: boolean };

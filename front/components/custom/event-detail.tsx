@@ -4,6 +4,7 @@ import {
   Calendar,
   ChevronLeft,
   ClipboardCheck,
+  MessagesSquare,
   Ticket,
   Users,
 } from "lucide-react";
@@ -98,6 +99,21 @@ export function EventDetail({
             </section>
 
             {actions.canEdit && <EventStaffPicker staffIds={event.staff_ids} />}
+
+            {/* The event chat holds registrants, event staff and admins (#237). */}
+            {(registered || privileged || actions.canEdit) && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="self-start"
+              >
+                <Link href={`/messages?event=${event.id}`}>
+                  <MessagesSquare />
+                  Discussion
+                </Link>
+              </Button>
+            )}
 
             {!past && (
               <Button

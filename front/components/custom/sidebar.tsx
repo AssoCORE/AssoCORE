@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   LogOut,
   MailOpen,
+  MessagesSquare,
   Search,
   Settings,
   ShieldCheck,
@@ -36,12 +37,14 @@ import {
   SidebarGroup,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useLogout } from "@/hooks/use-logout";
+import { mockUnreadTotal } from "@/lib/mock/messages";
 import {
   isAdmin as hasAdminRole,
   hasRole,
@@ -56,12 +59,15 @@ type NavItem = {
   icon: ComponentType<{ className?: string }>;
   /** Shown only to holders of one of these roles. UX only, like the rest. */
   roles?: readonly string[];
+  /** Unread count shown next to the label. */
+  badge?: number;
 };
 
 const publicItems: NavItem[] = [
   { label: "Accueil", href: "/", icon: LayoutGrid },
   { label: "Évènements", href: "/event", icon: Calendar },
   { label: "Calendrier", href: "/calendar", icon: CalendarDays },
+  { label: "Messages", href: "/messages", icon: MessagesSquare },
   { label: "Dossiers", href: "/file", icon: FileText },
   { label: "Sondages", href: "/poll", icon: Vote },
   { label: "Profile", href: "/profile", icon: UserIcon },
@@ -95,6 +101,11 @@ export function AppSidebar() {
   const visible = (items: NavItem[]) =>
     items.filter((i) => !i.roles || hasRole(user, ...i.roles));
   const commItems = visible(communicationItems);
+  // Mock until #237: the real count comes with the conversation list.
+  const unread = mockUnreadTotal({ id: user.id, admin: isAdmin, staff: false });
+  const mainItems = publicItems.map((i) =>
+    i.href === "/messages" ? { ...i, badge: unread } : i
+  );
 
   return (
     <Sidebar collapsible="icon" className="border-r-0">
@@ -144,7 +155,7 @@ export function AppSidebar() {
       </div>
 
       <SidebarContent className="gap-1 px-2">
-        <NavSection title="Public" items={publicItems} collapsed={collapsed} />
+        <NavSection title="Public" items={mainItems} collapsed={collapsed} />
         {commItems.length > 0 && (
           <NavSection
             title="Communication"
@@ -265,6 +276,11 @@ function NavItemRow({ item, pathname }: { item: NavItem; pathname: string }) {
           )}
         </Link>
       </SidebarMenuButton>
+      {item.badge ? (
+        <SidebarMenuBadge className="rounded-full bg-primary text-primary-foreground peer-data-[active=true]/menu-button:text-primary-foreground">
+          {item.badge}
+        </SidebarMenuBadge>
+      ) : null}
     </SidebarMenuItem>
   );
 }
