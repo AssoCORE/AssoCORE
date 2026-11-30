@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { UserDetail } from "@/components/custom/user-detail";
 import { apiJson } from "@/lib/api";
 import { BackendError } from "@/lib/backend";
+import { mockRoleHistory } from "@/lib/mock/roles";
 import type { UserOut } from "@/lib/types";
 
 // Admin-only: the (admin) layout redirects others, and GET /user/{id} is
@@ -23,5 +24,6 @@ export default async function AdminUserDetailPage({
     throw err;
   }
 
-  return <UserDetail user={user} />;
+  // Role history is mock data until #178 adds GET /user/{id}/role-history.
+  return <UserDetail user={user} roleHistory={mockRoleHistory(user.id)} />;
 }

@@ -88,3 +88,20 @@ export type PeopleById = Record<
   number,
   { firstname: string; name: string; username: string }
 >;
+
+// --- R1 role assignment (#178, not merged yet) ---
+// Shapes follow the story's Technical Notes (#177); check them against the backend
+// schemas when wiring.
+
+/** `PUT /user/{id}/roles` body: the full desired set, `member` always included. */
+export type RolesUpdate = { roles: string[] };
+
+/** One row of `GET /user/{id}/role-history` (a `Page`, newest first). */
+export type RoleChangeOut = {
+  id: number;
+  role: string;
+  action: "grant" | "revoke";
+  /** Null for the seed, or once the admin who made the change deleted their account. */
+  changed_by: { id: number; firstname: string; name: string } | null;
+  created_at: string;
+};
