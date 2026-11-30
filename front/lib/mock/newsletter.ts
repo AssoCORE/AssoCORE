@@ -84,3 +84,34 @@ export const mockSubscribers: NewsletterSubscriberOut[] = [
 export async function mockDeleteSubscriber(): Promise<void> {
   await wait();
 }
+
+/**
+ * `GET /newsletter/{id}/web`: the sent newsletter as the backend rendered it
+ * (markdown-it, nh3, the branded template). Logged-in members only; reading it
+ * isn't receiving it, so no consent is needed.
+ */
+export async function mockNewsletterWeb(
+  id: number
+): Promise<{ subject: string; sent_at: string; html: string } | null> {
+  await wait(0);
+  if (id !== 1) return null;
+  return {
+    subject: "La lettre de novembre",
+    sent_at: daysAgo(8),
+    html: `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f3f6f5;color:#1d2a33}
+.wrap{max-width:600px;margin:0 auto;background:#fff;padding:32px}
+h1{color:#0f9d74;font-size:24px}h2{font-size:18px;margin-top:28px}
+a{color:#0f9d74}.foot{font-size:12px;color:#6b7b85;margin-top:32px;border-top:1px solid #e3e8e6;padding-top:12px}
+</style></head><body><div class="wrap">
+<h1>La lettre de novembre</h1>
+<p>Bonjour à toutes et à tous,</p>
+<p>Le mois a été riche : <strong>forum des associations</strong>, première soirée jeux et lancement des ateliers du jeudi.</p>
+<h2>À venir</h2>
+<ul><li>Assemblée générale le 12 décembre</li><li>Collecte solidaire du 15 au 20 décembre</li></ul>
+<blockquote>Merci aux 24 bénévoles qui ont tenu le stand !</blockquote>
+<p>À bientôt,<br>Le bureau</p>
+<p class="foot">Vous recevez cette lettre car vous y êtes abonné. <a href="#">Se désabonner</a></p>
+</div></body></html>`,
+  };
+}
