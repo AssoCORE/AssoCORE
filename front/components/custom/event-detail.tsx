@@ -9,8 +9,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-
 import { EventManageMenu } from "@/components/custom/event-manage-menu";
+import { EventStaffPicker } from "@/components/custom/event-staff-picker";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -96,6 +96,8 @@ export function EventDetail({
                 {event.description || "Aucune description."}
               </p>
             </section>
+
+            {actions.canEdit && <EventStaffPicker staffIds={event.staff_ids} />}
 
             {!past && (
               <Button
