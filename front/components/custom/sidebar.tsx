@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BookOpen,
   Calendar,
   CalendarDays,
   ChevronDown,
@@ -58,6 +59,7 @@ const adminItems: NavItem[] = [
   { label: "Gestion d'Adhérents", href: "/adminUser", icon: Users },
   { label: "Gestionnaire Dossier", href: "/adminEvent", icon: Folder },
   { label: "Budget", href: "/budget", icon: Wallet },
+  { label: "Documentation API", href: "/admin/api-docs", icon: BookOpen },
 ];
 
 export function AppSidebar() {
