@@ -79,10 +79,12 @@ export default async function ProfilePage() {
       </div>
 
       <div className="flex items-center justify-between border-t border-border pt-4 text-sm">
-        {/* biome-ignore lint/a11y/useValidAnchor: placeholder until the privacy policy page (#202) exists */}
-        <a href="#" className="font-medium text-primary hover:underline">
-          Mentions légales
-        </a>
+        <Link
+          href="/confidentialite"
+          className="font-medium text-primary hover:underline"
+        >
+          Politique de confidentialité
+        </Link>
         {/* biome-ignore lint/a11y/useValidAnchor: placeholder until the association charter page exists */}
         <a href="#" className="font-medium text-primary hover:underline">
           Charte de l&apos;association

@@ -105,3 +105,21 @@ export type RoleChangeOut = {
   changed_by: { id: number; firstname: string; name: string } | null;
   created_at: string;
 };
+
+// --- P4 settings (#199, not merged yet) ---
+
+/** One retention key of the `settings` table, with the bounds the API enforces. */
+export type RetentionRule = {
+  key: string;
+  /** What is kept, in plain words. */
+  data: string;
+  /** When the clock starts, e.g. "après création". */
+  from: string;
+  unit: "days" | "months" | "years";
+  value: number;
+  default: number;
+  min: number;
+  max: number;
+  /** Set when `min` is a legal floor rather than a sanity bound. */
+  legalBasis?: string;
+};

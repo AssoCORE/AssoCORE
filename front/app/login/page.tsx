@@ -27,6 +27,12 @@ export default async function LoginPage({
         >
           Mot de passe oublié ?
         </Link>
+        <Link
+          href="/confidentialite"
+          className="text-muted-foreground text-xs underline underline-offset-4"
+        >
+          Politique de confidentialité
+        </Link>
         <p className="text-muted-foreground text-sm">
           No account?{" "}
           <Link href="/register" className="underline underline-offset-4">

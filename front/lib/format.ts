@@ -45,3 +45,17 @@ export function formatEventRange(
   }
   return `${day} ${format(start, "HH:mm")} → ${format(end, dayFormat, { locale: fr })} ${format(end, "HH:mm")}`;
 }
+
+const unitLabel = {
+  days: ["jour", "jours"],
+  months: ["mois", "mois"],
+  years: ["an", "ans"],
+} as const;
+
+/** "12 mois", "1 an", "30 jours". */
+export function formatDuration(
+  value: number,
+  unit: "days" | "months" | "years"
+) {
+  return `${value} ${unitLabel[unit][value > 1 ? 1 : 0]}`;
+}
