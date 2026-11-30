@@ -8,7 +8,7 @@ import {
   registerForEvent,
   unregisterFromEvent,
 } from "@/lib/actions";
-import { hasRole, isAdmin, ROLE_ADMIN, ROLE_STAFF } from "@/lib/auth/roles";
+import { hasRole, isAdmin, ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
 import type { EventOut } from "@/lib/types";
 
 /**

@@ -3,9 +3,9 @@ import { notFound } from "next/navigation";
 import { EventDetail } from "@/components/custom/event-detail";
 import { apiJson } from "@/lib/api";
 import { peopleById } from "@/lib/auth/admin";
-import { isAdmin } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { BackendError } from "@/lib/backend";
+import { isAdmin } from "@/lib/roles";
 import type { EventOut } from "@/lib/types";
 
 export default async function EventDetailPage({

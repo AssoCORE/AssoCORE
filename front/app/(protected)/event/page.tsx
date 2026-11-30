@@ -1,8 +1,8 @@
 import { type EventFilter, EventsView } from "@/components/custom/events-view";
 import { apiJson, query } from "@/lib/api";
 import { peopleById } from "@/lib/auth/admin";
-import { isAdmin } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
+import { isAdmin } from "@/lib/roles";
 import type { EventOut, Page } from "@/lib/types";
 
 const filters: Record<EventFilter, Record<string, boolean>> = {

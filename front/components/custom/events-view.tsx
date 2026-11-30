@@ -18,7 +18,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { useUrlParam, useUrlSearch } from "@/hooks/use-url-search";
-import { hasRole, ROLE_ADMIN, ROLE_STAFF } from "@/lib/auth/roles";
+import { hasRole, ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
 import type { EventOut, PeopleById } from "@/lib/types";
 
 /** Maps to GET /event/'s upcoming / past / my_events flags. */

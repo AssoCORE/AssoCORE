@@ -37,8 +37,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useLogout } from "@/hooks/use-logout";
-import { isAdmin as hasAdminRole } from "@/lib/auth/roles";
-import { labelOf } from "@/lib/roles";
+import { isAdmin as hasAdminRole, labelOf } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 type NavItem = {

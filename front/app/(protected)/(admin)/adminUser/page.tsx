@@ -3,7 +3,7 @@ import { UsersSearch } from "@/components/custom/users-search";
 import { UsersTable } from "@/components/custom/users-table";
 import { Card, CardContent } from "@/components/ui/card";
 import { listUsers } from "@/lib/auth/admin";
-import { ROLE_ADMIN, ROLE_STAFF } from "@/lib/auth/roles";
+import { ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
 
 export default async function AdminUserPage({
   searchParams,

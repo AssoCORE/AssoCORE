@@ -13,8 +13,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useUrlParam, useUrlSearch } from "@/hooks/use-url-search";
 import { broadcastNotification } from "@/lib/actions";
-import { ROLE_ADMIN, ROLE_MEMBER, ROLE_STAFF } from "@/lib/auth/roles";
-import { roleLabel, roleLabelPlural } from "@/lib/roles";
+import {
+  ROLE_ADMIN,
+  ROLE_MEMBER,
+  ROLE_STAFF,
+  roleLabel,
+  roleLabelPlural,
+} from "@/lib/roles";
 import { notificationMessageError } from "@/lib/schemas";
 
 const roles = [ROLE_MEMBER, ROLE_STAFF, ROLE_ADMIN];
