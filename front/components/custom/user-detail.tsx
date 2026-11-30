@@ -6,18 +6,24 @@ import { BellPlus, ChevronLeft, Folder, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-
 import { useAuth } from "@/components/auth/AuthProvider";
+import { RoleEditor } from "@/components/custom/role-editor";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { deleteUser, sendNotification } from "@/lib/actions";
 import { fullName, initialsOf, labelOf, roleToneClass } from "@/lib/roles";
 import { notificationMessageError } from "@/lib/schemas";
-import type { UserOut } from "@/lib/types";
+import type { RoleChangeOut, UserOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function UserDetail({ user }: { user: UserOut }) {
+export function UserDetail({
+  user,
+  roleHistory,
+}: {
+  user: UserOut;
+  roleHistory: RoleChangeOut[];
+}) {
   const me = useAuth();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -116,6 +122,13 @@ export function UserDetail({ user }: { user: UserOut }) {
               </Field>
               <Field label="Identifiant">n°{user.id}</Field>
             </dl>
+
+            <RoleEditor
+              userName={fullName(user)}
+              initialRoles={user.roles.map((r) => r.name)}
+              isSelf={user.id === me.id}
+              initialHistory={roleHistory}
+            />
 
             <div className="flex flex-wrap gap-2 border-t border-border pt-4">
               <Button
