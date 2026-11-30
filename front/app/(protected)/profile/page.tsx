@@ -2,11 +2,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AccountSettings } from "@/components/custom/account-settings";
+import { NewsletterToggle } from "@/components/custom/newsletter-toggle";
 import { ProfileForm } from "@/components/custom/profile-form";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Card, CardContent } from "@/components/ui/card";
 import { apiJson } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
+import { mockSubscription } from "@/lib/mock/newsletter";
 import { fullName, initialsOf, labelOf } from "@/lib/roles";
 import type { EventOut, NcLinkStatus, Page, ReminderOut } from "@/lib/types";
 
@@ -51,6 +53,7 @@ export default async function ProfilePage() {
             </header>
 
             <ProfileForm user={user} />
+            <NewsletterToggle initial={mockSubscription} />
             <AccountSettings link={ncLink} />
           </CardContent>
         </Card>
