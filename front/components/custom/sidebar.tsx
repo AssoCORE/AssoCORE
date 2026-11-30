@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   User as UserIcon,
   Users,
+  Vote,
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
@@ -62,6 +63,7 @@ const publicItems: NavItem[] = [
   { label: "Évènements", href: "/event", icon: Calendar },
   { label: "Calendrier", href: "/calendar", icon: CalendarDays },
   { label: "Dossiers", href: "/file", icon: FileText },
+  { label: "Sondages", href: "/poll", icon: Vote },
   { label: "Profile", href: "/profile", icon: UserIcon },
 ];
 

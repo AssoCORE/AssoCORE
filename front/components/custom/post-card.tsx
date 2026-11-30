@@ -126,7 +126,7 @@ export function PostCard({
       )}
       {post.poll && (
         <AutoCard
-          href={`/polls?open=${post.poll.id}`}
+          href={`/poll?open=${post.poll.id}`}
           icon={<Vote className="size-5" />}
           title={post.poll.question}
           subtitle={

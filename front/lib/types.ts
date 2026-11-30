@@ -244,3 +244,56 @@ export type CommentOut = {
 };
 
 export type RevisionOut = { id: number; body: string; created_at: string };
+
+// --- F8 polls (#231, not merged yet) ---
+
+export type PollMode = "public" | "hidden" | "anonymous";
+export type PollResultsVisibility = "always" | "after_vote" | "after_close";
+
+/** `GET /poll/{id}` as the caller may see it: the server applies the visibility rules. */
+export type PollOut = {
+  id: number;
+  creator: MemberCard | null;
+  question: string;
+  description: string | null;
+  mode: PollMode;
+  max_choices: number;
+  results_visibility: PollResultsVisibility;
+  audience: "all" | "roles";
+  audience_roles: string[];
+  announce_in_feed: boolean;
+  closes_at: string | null;
+  closed_at: string | null;
+  created_at: string;
+  options: {
+    id: number;
+    label: string;
+    /** Null while the caller may not see counts. */
+    count: number | null;
+    /** `public` polls only, once results are visible. */
+    voters: MemberCard[] | null;
+  }[];
+  /** The caller's choices; null for an anonymous poll (unknowable by design). */
+  my_votes: number[] | null;
+  has_voted: boolean;
+  participation_count: number;
+  results_visible: boolean;
+  /** Anonymous poll closed with fewer than POLL_ANONYMOUS_MIN_VOTERS voters. */
+  too_few_voters: boolean;
+  /** Options can't be edited once someone voted. */
+  locked: boolean;
+};
+
+/** `POST /poll/` and `PUT /poll/{id}`. */
+export type PollCreate = {
+  question: string;
+  description: string | null;
+  mode: PollMode;
+  max_choices: number;
+  results_visibility: PollResultsVisibility;
+  audience: "all" | "roles";
+  audience_roles: string[];
+  announce_in_feed: boolean;
+  closes_at: string | null;
+  options: string[];
+};
