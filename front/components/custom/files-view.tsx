@@ -4,21 +4,24 @@ import {
   ChevronLeft,
   Copy,
   Download,
-  FileText,
-  Folder,
+  Eye,
+  FilePen,
   FolderInput,
   FolderPlus,
+  Lock,
   MoreHorizontal,
   Pencil,
   Star,
   StarOff,
   Trash2,
   Upload,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   DataTable,
   type DataTableColumn,
@@ -27,6 +30,13 @@ import {
   FileCategoryList,
   type FileView,
 } from "@/components/custom/file-category-list";
+import {
+  FilePreviewDialog,
+  FileThumbnail,
+  OfficeOpenDialog,
+  previewKind,
+} from "@/components/custom/file-preview";
+import { NotWired } from "@/components/custom/not-wired";
 import { SearchBar } from "@/components/custom/search-bar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -47,7 +57,14 @@ import {
 } from "@/lib/actions";
 import type { ActionResult } from "@/lib/api";
 import { formatBytes, formatRelativeFromNow } from "@/lib/format";
-import type { StorageNode } from "@/lib/types";
+import {
+  mockQuotaFor,
+  mockSharedFoldersFor,
+  OFFICE_EXTENSIONS,
+  QUOTAS_ENFORCED,
+} from "@/lib/mock/storage";
+import type { SharedFolderPermission, StorageNode } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const trim = (p: string) => p.replace(/^\/+|\/+$/g, "");
 
@@ -58,6 +75,12 @@ function parentOf(path: string) {
 }
 
 const join = (...parts: string[]) => parts.map(trim).filter(Boolean).join("/");
+
+const permissionLabel: Record<SharedFolderPermission, string> = {
+  read: "Lecture seule",
+  write: "Écriture",
+  manage: "Gestion",
+};
 
 export function FilesView({
   view,
@@ -77,6 +100,15 @@ export function FilesView({
   const [pending, startTransition] = useTransition();
   const [actionError, setActionError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const me = useAuth();
+  const [previewing, setPreviewing] = useState<StorageNode | null>(null);
+  const [officeNode, setOfficeNode] = useState<StorageNode | null>(null);
+  // Mock until #250: Team folders and the personal quota come from /storage/.
+  const shared = mockSharedFoldersFor(me);
+  const quota = mockQuotaFor(me);
+  const noPersonalSpace = QUOTAS_ENFORCED && quota.total_bytes === 0;
+  const sharedHere = shared.find((s) => trim(path).split("/")[0] === s.name);
+  const readOnly = sharedHere?.permission === "read";
 
   function run(action: () => Promise<ActionResult>) {
     setActionError(null);
@@ -134,7 +166,11 @@ export function FilesView({
             body,
           }
         ).catch(() => null);
-        if (!res?.ok) {
+        if (res?.status === 507 || res?.status === 413) {
+          errors.push(
+            `« ${file.name} » dépasse l’espace disponible : libérez de la place ou demandez plus d’espace à un admin.`
+          );
+        } else if (!res?.ok) {
           const detail = await res?.json().then(
             (b) => b?.detail,
             () => null
@@ -157,11 +193,7 @@ export function FilesView({
       header: "Nom",
       render: (row) => (
         <div className="flex items-center gap-2">
-          {row.is_dir ? (
-            <Folder className="size-4 text-muted-foreground" />
-          ) : (
-            <FileText className="size-4 text-muted-foreground" />
-          )}
+          <FileThumbnail node={row} />
           {row.is_dir ? (
             <Link
               href={`/file?${new URLSearchParams({ path: trim(row.path) })}`}
@@ -169,6 +201,14 @@ export function FilesView({
             >
               {row.name}
             </Link>
+          ) : previewKind(row) ? (
+            <button
+              type="button"
+              className="truncate text-left hover:underline"
+              onClick={() => setPreviewing(row)}
+            >
+              {row.name}
+            </button>
           ) : (
             <span className="truncate">{row.name}</span>
           )}
@@ -191,6 +231,18 @@ export function FilesView({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {previewKind(row) && (
+              <DropdownMenuItem onSelect={() => setPreviewing(row)}>
+                <Eye className="mr-2 size-4" />
+                Aperçu
+              </DropdownMenuItem>
+            )}
+            {!row.is_dir && OFFICE_EXTENSIONS.test(row.name) && (
+              <DropdownMenuItem onSelect={() => setOfficeNode(row)}>
+                <FilePen className="mr-2 size-4" />
+                Ouvrir dans Nextcloud Office
+              </DropdownMenuItem>
+            )}
             {!row.is_dir && (
               <DropdownMenuItem asChild>
                 <a
@@ -201,18 +253,22 @@ export function FilesView({
                 </a>
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onSelect={() => onRename(row)}>
-              <Pencil className="mr-2 size-4" />
-              Renommer
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onMove(row)}>
-              <FolderInput className="mr-2 size-4" />
-              Déplacer
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onCopy(row)}>
-              <Copy className="mr-2 size-4" />
-              Copier
-            </DropdownMenuItem>
+            {!readOnly && (
+              <>
+                <DropdownMenuItem onSelect={() => onRename(row)}>
+                  <Pencil className="mr-2 size-4" />
+                  Renommer
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onMove(row)}>
+                  <FolderInput className="mr-2 size-4" />
+                  Déplacer
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onCopy(row)}>
+                  <Copy className="mr-2 size-4" />
+                  Copier
+                </DropdownMenuItem>
+              </>
+            )}
             {view === "favourites" ? (
               <DropdownMenuItem
                 onSelect={() => run(() => setFavourite(row.path, false))}
@@ -228,18 +284,20 @@ export function FilesView({
                 Ajouter aux favoris
               </DropdownMenuItem>
             )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-brand-red focus:text-brand-red"
-              onSelect={() => {
-                if (window.confirm(`Supprimer « ${row.name} » ?`)) {
-                  run(() => deleteStorageNode(row.path));
-                }
-              }}
-            >
-              <Trash2 className="mr-2 size-4" />
-              Supprimer
-            </DropdownMenuItem>
+            {!readOnly && <DropdownMenuSeparator />}
+            {!readOnly && (
+              <DropdownMenuItem
+                className="text-brand-red focus:text-brand-red"
+                onSelect={() => {
+                  if (window.confirm(`Supprimer « ${row.name} » ?`)) {
+                    run(() => deleteStorageNode(row.path));
+                  }
+                }}
+              >
+                <Trash2 className="mr-2 size-4" />
+                Supprimer
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       ),
@@ -331,7 +389,7 @@ export function FilesView({
                     variant="outline"
                     size="sm"
                     onClick={() => fileInput.current?.click()}
-                    disabled={pending}
+                    disabled={pending || readOnly}
                   >
                     <Upload />
                     Importer
@@ -340,7 +398,7 @@ export function FilesView({
                     variant="outline"
                     size="sm"
                     onClick={onNewFolder}
-                    disabled={pending}
+                    disabled={pending || readOnly}
                   >
                     <FolderPlus />
                     Nouveau dossier
@@ -348,6 +406,53 @@ export function FilesView({
                 </div>
               )}
             </div>
+            {readOnly && (
+              <p className="flex items-center gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+                <Lock className="size-3.5" />
+                Dossier partagé en lecture seule : vous pouvez consulter et
+                télécharger, pas modifier.
+              </p>
+            )}
+            {view === "all" && !searching && !current && shared.length > 0 && (
+              <section className="flex flex-col gap-2 border-b border-border px-4 py-3">
+                <h2 className="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Dossiers partagés <NotWired issue={250} />
+                </h2>
+                <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {shared.map((folder) => (
+                    <li key={folder.id}>
+                      <Link
+                        href={`/file?${new URLSearchParams({ path: folder.name })}`}
+                        className="flex items-center gap-3 rounded-md border px-3 py-2 transition-colors hover:bg-muted"
+                      >
+                        <Users className="size-4 text-primary" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-sm font-medium">
+                            {folder.name}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {formatBytes(folder.used_bytes)}
+                            {folder.quota_bytes
+                              ? ` / ${formatBytes(folder.quota_bytes)}`
+                              : ""}
+                          </span>
+                        </span>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
+                            folder.permission === "read"
+                              ? "bg-muted text-muted-foreground"
+                              : "bg-primary/10 text-primary"
+                          )}
+                        >
+                          {permissionLabel[folder.permission]}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {actionError && (
               <p className="border-b border-border px-4 py-2 text-sm text-destructive">
                 {actionError}
@@ -356,6 +461,11 @@ export function FilesView({
             <div className="flex-1 overflow-y-auto">
               {error ? (
                 <p className="p-4 text-sm text-destructive">{error}</p>
+              ) : noPersonalSpace && !sharedHere ? (
+                <p className="p-6 text-sm text-muted-foreground">
+                  Votre rôle ne comprend pas d’espace personnel : vos fichiers
+                  sont dans les dossiers partagés ci-dessus.
+                </p>
               ) : (
                 <DataTable
                   columns={columns}
@@ -371,9 +481,48 @@ export function FilesView({
               </span>
               <span>{formatBytes(totalBytes)}</span>
             </div>
+            {quota.total_bytes > 0 && (
+              <div className="flex items-center gap-3 border-t border-border px-4 py-2 text-xs text-muted-foreground">
+                <span className="shrink-0">Mon espace</span>
+                <div
+                  className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-label="Espace personnel utilisé"
+                  aria-valuemin={0}
+                  aria-valuemax={quota.total_bytes}
+                  aria-valuenow={quota.used_bytes}
+                >
+                  <div
+                    className={cn(
+                      "h-full rounded-full",
+                      quota.used_bytes / quota.total_bytes > 0.9
+                        ? "bg-destructive"
+                        : "bg-primary"
+                    )}
+                    style={{
+                      width: `${Math.min(100, (quota.used_bytes / quota.total_bytes) * 100)}%`,
+                    }}
+                  />
+                </div>
+                <span className="shrink-0 tabular-nums">
+                  {formatBytes(quota.used_bytes)} /{" "}
+                  {formatBytes(quota.total_bytes)}
+                </span>
+                <NotWired issue={250} />
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
+
+      <FilePreviewDialog
+        node={previewing}
+        onOpenChange={(v) => !v && setPreviewing(null)}
+      />
+      <OfficeOpenDialog
+        node={officeNode}
+        onOpenChange={(v) => !v && setOfficeNode(null)}
+      />
     </div>
   );
 }
