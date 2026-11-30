@@ -186,3 +186,61 @@ export type NewsletterSubscriberOut = {
   created_at: string;
   confirmed_at: string | null;
 };
+
+// --- F9 activity feed (#222, not merged yet) ---
+
+export const REACTION_EMOJIS = ["👍", "❤️", "🎉", "😂", "😮"] as const;
+export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
+
+export type PostKind = "post" | "event" | "poll" | "newsletter";
+
+export type PostImageOut = { id: number; url: string; alt: string };
+
+/** One row of `GET /feed/` (a `Page`, pinned first, then newest). */
+export type PostOut = {
+  id: number;
+  kind: PostKind;
+  /** Null once the author deleted their account ("Utilisateur supprimé"). */
+  author: MemberCard | null;
+  title: string | null;
+  body_md: string | null;
+  audience: "all" | "roles";
+  audience_roles: string[];
+  pinned: boolean;
+  comments_enabled: boolean;
+  event: { id: number; title: string; start_date: string } | null;
+  poll: { id: number; question: string; closes_at: string | null } | null;
+  newsletter: { id: number; subject: string } | null;
+  images: PostImageOut[];
+  reactions: {
+    emoji: ReactionEmoji;
+    count: number;
+    mine: boolean;
+    names: string[];
+  }[];
+  comment_count: number;
+  created_at: string;
+  edited_at: string | null;
+};
+
+/** `POST /feed/` and `PUT /feed/{id}`. */
+export type PostCreate = {
+  title: string | null;
+  body_md: string;
+  audience: "all" | "roles";
+  audience_roles: string[];
+  comments_enabled: boolean;
+};
+
+/** `GET /feed/{id}/comments` (a `Page`). Shared shape with F6 messages. */
+export type CommentOut = {
+  id: number;
+  author: MemberCard | null;
+  /** Null when deleted, except for moderators (admin, communication). */
+  body: string | null;
+  created_at: string;
+  edited_at: string | null;
+  deleted_at: string | null;
+};
+
+export type RevisionOut = { id: number; body: string; created_at: string };

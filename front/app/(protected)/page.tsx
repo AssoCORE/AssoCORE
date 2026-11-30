@@ -1,6 +1,7 @@
 import { Bell, Calendar } from "lucide-react";
 import Link from "next/link";
 
+import { ActivityFeed } from "@/components/custom/activity-feed";
 import { EventListItem } from "@/components/custom/event-list-item";
 import { NotificationItem } from "@/components/custom/notification-item";
 import { PageHeader } from "@/components/custom/page-header";
@@ -23,6 +24,8 @@ export default async function Home() {
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <PageHeader title={`Bienvenue, ${user ? fullName(user) : ""}`} />
+
+      <ActivityFeed />
 
       <div className="grid flex-1 min-h-0 auto-rows-fr gap-4 md:gap-6 md:grid-cols-2">
         <SectionCard
