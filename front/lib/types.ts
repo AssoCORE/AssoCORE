@@ -349,3 +349,37 @@ export type MessageOut = {
 
 /** `GET /conversation/{id}/messages?before_id=&limit=`: cursor pages, newest last. */
 export type MessagesPage = { items: MessageOut[]; has_more: boolean };
+
+// --- F7 storage (#249 / #250, not merged yet) ---
+
+export type SharedFolderPermission = "read" | "write" | "manage";
+
+/** A Nextcloud Team folder as `/storage/` will mark it for the caller. */
+export type SharedFolderOut = {
+  id: number;
+  name: string;
+  /** The caller's permission (the highest among their roles). */
+  permission: SharedFolderPermission;
+  quota_bytes: number | null;
+  used_bytes: number;
+};
+
+/** Admin view: `GET /storage/shared-folders`. */
+export type SharedFolderAdminOut = {
+  id: number;
+  name: string;
+  quota_bytes: number | null;
+  used_bytes: number;
+  roles: { role: string; permission: SharedFolderPermission }[];
+};
+
+/** The caller's personal space; `total_bytes` 0 means none (members by default). */
+export type QuotaOut = { used_bytes: number; total_bytes: number };
+
+/** One row of the admin storage summary (#174): aggregates only, no file names. */
+export type MemberStorageOut = {
+  username: string;
+  used_bytes: number;
+  quota_bytes: number;
+  enabled: boolean;
+};
