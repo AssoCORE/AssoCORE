@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   LogOut,
   Search,
+  ShieldCheck,
   User as UserIcon,
   Users,
   Wallet,
@@ -126,6 +127,18 @@ export function AppSidebar() {
 
       <SidebarFooter className="gap-3 p-3">
         <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              asChild
+              tooltip="Confidentialité"
+              className="text-sidebar-foreground/70 hover:bg-white/5"
+            >
+              <Link href="/confidentialite">
+                <ShieldCheck />
+                {!collapsed && <span>Confidentialité</span>}
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
               asChild
