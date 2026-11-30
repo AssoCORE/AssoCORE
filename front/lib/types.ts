@@ -156,3 +156,13 @@ export type InvitationAccept = {
   birth_date?: string;
   newsletter_opt_in: boolean;
 };
+
+// --- E1 member directory (#208, not merged yet) ---
+
+/** What members may see of each other (art. 25): no email, no phone. */
+export type MemberCard = {
+  id: number;
+  firstname: string;
+  name: string;
+  username: string;
+};
