@@ -123,3 +123,36 @@ export type RetentionRule = {
   /** Set when `min` is a legal floor rather than a sanity bound. */
   legalBasis?: string;
 };
+
+// --- A2 invitations (#187, not merged yet) ---
+
+export type InvitationStatus = "pending" | "expired" | "accepted" | "revoked";
+
+/** One row of `GET /invitation/` (a `Page`). */
+export type InvitationOut = {
+  id: number;
+  email: string;
+  /** Extra roles on top of `member`. */
+  roles: string[];
+  invited_by: { id: number; firstname: string; name: string } | null;
+  status: InvitationStatus;
+  expires_at: string;
+  created_at: string;
+};
+
+/** `GET /public/invitation/{token}`: just enough to greet the invitee. */
+export type PublicInvitationOut = {
+  email: string;
+  inviter_firstname: string | null;
+};
+
+/** `POST /public/invitation/{token}/accept`. */
+export type InvitationAccept = {
+  username: string;
+  firstname: string;
+  name: string;
+  password: string;
+  phone?: string;
+  birth_date?: string;
+  newsletter_opt_in: boolean;
+};

@@ -1,8 +1,10 @@
+import { InvitationsPanel } from "@/components/custom/invitations-panel";
 import { StatCard } from "@/components/custom/stat-card";
 import { UsersSearch } from "@/components/custom/users-search";
 import { UsersTable } from "@/components/custom/users-table";
 import { Card, CardContent } from "@/components/ui/card";
 import { listUsers } from "@/lib/auth/admin";
+import { mockInvitations } from "@/lib/mock/invitations";
 import { ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
 
 export default async function AdminUserPage({
@@ -49,6 +51,9 @@ export default async function AdminUserPage({
           )}
         </CardContent>
       </Card>
+
+      {/* Mock until #187; the (admin) layout means the viewer is an admin. */}
+      <InvitationsPanel initial={mockInvitations} canGrantRoles />
     </div>
   );
 }
