@@ -166,3 +166,23 @@ export type MemberCard = {
   name: string;
   username: string;
 };
+
+// --- F5 newsletter (#260 / #261, not merged yet) ---
+
+/** `GET /newsletter/subscription`: the caller's own consent (latest log row). */
+export type NewsletterSubscription = {
+  subscribed: boolean;
+  /** When the latest opt-in or opt-out was recorded; null if never asked. */
+  changed_at: string | null;
+  wording_version: number | null;
+};
+
+/** One row of `GET /newsletter/subscribers?q=` (a `Page`), external only. */
+export type NewsletterSubscriberOut = {
+  id: number;
+  email: string;
+  name: string | null;
+  status: "pending" | "active";
+  created_at: string;
+  confirmed_at: string | null;
+};

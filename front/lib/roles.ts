@@ -79,3 +79,11 @@ export function initialsOf(...parts: (string | null | undefined)[]) {
 export function fullName(user: { firstname: string; name: string }) {
   return `${user.firstname} ${user.name}`;
 }
+
+// F5 newsletter (#259): writers draft, senders also send and manage subscribers.
+export const NEWSLETTER_WRITERS = [
+  ROLE_STAFF,
+  ROLE_COMMUNICATION,
+  ROLE_ADMIN,
+] as const;
+export const NEWSLETTER_SENDERS = [ROLE_COMMUNICATION, ROLE_ADMIN] as const;

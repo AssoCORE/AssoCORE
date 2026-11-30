@@ -31,6 +31,10 @@ import {
   invitationAcceptSchema,
 } from "@/lib/auth/schemas";
 import { mockAccept } from "@/lib/mock/invitations";
+import {
+  NEWSLETTER_CONSENT_VERSION,
+  NEWSLETTER_CONSENT_WORDING,
+} from "@/lib/newsletter";
 import type { PublicInvitationOut } from "@/lib/types";
 
 const textFields: {
@@ -95,6 +99,7 @@ export function AcceptInvitationForm({
       firstname: values.firstname,
       name: values.name,
       password: values.password,
+      // The backend logs the opt-in with the wording version it knows (#260).
       newsletter_opt_in: values.newsletter_opt_in,
       phone: values.phone || undefined,
       birth_date: values.birth_date
@@ -215,8 +220,7 @@ export function AcceptInvitationForm({
                     />
                   </FormControl>
                   <FormLabel className="font-normal leading-snug">
-                    Je souhaite recevoir la newsletter de l’association.
-                    Désinscription possible à tout moment.
+                    {NEWSLETTER_CONSENT_WORDING[NEWSLETTER_CONSENT_VERSION]}
                   </FormLabel>
                 </FormItem>
               )}
