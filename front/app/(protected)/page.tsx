@@ -5,6 +5,7 @@ import { ActivityFeed } from "@/components/custom/activity-feed";
 import { EventListItem } from "@/components/custom/event-list-item";
 import { NotificationItem } from "@/components/custom/notification-item";
 import { PageHeader } from "@/components/custom/page-header";
+import { PendingPollsCard } from "@/components/custom/pending-polls-card";
 import { SectionCard } from "@/components/custom/section-card";
 import { Button } from "@/components/ui/button";
 import { apiJson } from "@/lib/api";
@@ -27,7 +28,7 @@ export default async function Home() {
 
       <ActivityFeed />
 
-      <div className="grid flex-1 min-h-0 auto-rows-fr gap-4 md:gap-6 md:grid-cols-2">
+      <div className="grid flex-1 min-h-0 auto-rows-fr gap-4 md:gap-6 md:grid-cols-2 xl:grid-cols-3">
         <SectionCard
           className="h-full"
           title="Événements à venir"
@@ -68,6 +69,8 @@ export default async function Home() {
             ))
           )}
         </SectionCard>
+
+        <PendingPollsCard className="h-full" />
       </div>
     </div>
   );
