@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { DeleteAccountDialog } from "@/components/custom/delete-account-dialog";
 import { DownloadDataButton } from "@/components/custom/download-data-button";
+import { DownloadSpaceButton } from "@/components/custom/download-space-button";
 import { Button } from "@/components/ui/button";
 import { useLogout } from "@/hooks/use-logout";
 import {
@@ -165,6 +166,7 @@ export function AccountSettings({ link }: { link: NcLinkStatus | null }) {
           Déconnecter tous les appareils
         </Button>
         <DownloadDataButton disabled={busy} />
+        <DownloadSpaceButton disabled={busy} />
         <DeleteAccountDialog username={me.username} disabled={busy} />
       </div>
 
