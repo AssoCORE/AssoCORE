@@ -100,9 +100,12 @@ export async function mockPublicInvitation(
 
 /** `POST /public/invitation/{token}/accept`; `taken` as username simulates the 409. */
 export async function mockAccept(
+  token: string,
   body: InvitationAccept
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   await wait(600);
+  if (token === "used")
+    return { ok: false, error: "Cette invitation a déjà été utilisée." };
   if (body.username === "taken")
     return { ok: false, error: "Ce nom d’utilisateur est déjà pris." };
   return { ok: true };
