@@ -3,11 +3,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, isSameDay, startOfDay } from "date-fns";
 import { fr } from "date-fns/locale";
-import { BellRing, Plus, Trash2 } from "lucide-react";
+import { BellRing, CalendarPlus, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
 import { useAuth } from "@/components/auth/AuthProvider";
+import { EventFormSheet } from "@/components/custom/event-form-sheet";
 import { EventListItem } from "@/components/custom/event-list-item";
 import { MiniCalendar } from "@/components/custom/mini-calendar";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ import {
   deleteAllReminders,
   deleteReminder,
 } from "@/lib/actions";
+import { hasRole, ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
 import {
   type ReminderInput,
   reminderSchema,
@@ -51,6 +53,9 @@ export function CalendarView({
   const user = useAuth();
   const [selectedDay, setSelectedDay] = useState<Date | undefined>();
   const [creating, setCreating] = useState(false);
+  const [creatingEvent, setCreatingEvent] = useState(false);
+  // POST /event/ is staff/admin on the backend; this only hides the button.
+  const canCreateEvent = hasRole(user, ROLE_ADMIN, ROLE_STAFF);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -133,6 +138,12 @@ export function CalendarView({
                 onClick={() => setSelectedDay(undefined)}
               >
                 Tout afficher
+              </Button>
+            )}
+            {canCreateEvent && (
+              <Button size="sm" onClick={() => setCreatingEvent(true)}>
+                <CalendarPlus />
+                Nouvel évènement
               </Button>
             )}
             <Button
@@ -218,6 +229,13 @@ export function CalendarView({
         onOpenChange={setCreating}
         day={selectedDay}
       />
+      {canCreateEvent && (
+        <EventFormSheet
+          open={creatingEvent}
+          onOpenChange={setCreatingEvent}
+          defaultDay={selectedDay}
+        />
+      )}
     </div>
   );
 }
