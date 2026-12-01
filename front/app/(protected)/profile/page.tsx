@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AccountSettings } from "@/components/custom/account-settings";
 import { DuesCard } from "@/components/custom/dues-card";
+import { MyDocumentsCard } from "@/components/custom/my-documents-card";
 import { NewsletterToggle } from "@/components/custom/newsletter-toggle";
 import { PendingRequestsCard } from "@/components/custom/pending-requests-card";
 import { ProfileForm } from "@/components/custom/profile-form";
@@ -63,6 +64,7 @@ export default async function ProfilePage() {
         <div className="flex min-h-0 flex-col gap-4 md:gap-6">
           <PendingRequestsCard />
           <DuesCard />
+          <MyDocumentsCard />
           <Card>
             <CardContent className="flex h-full flex-col gap-4 overflow-y-auto p-6">
               <h2 className="text-lg font-semibold">Statistiques :</h2>

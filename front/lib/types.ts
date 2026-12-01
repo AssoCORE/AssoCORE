@@ -604,3 +604,76 @@ export type PaymentRequestOut = {
   paid_count: number;
   collected_cents: number;
 };
+
+// --- F10 documents (#315 / #316, not merged yet) ---
+
+export type DocumentType =
+  | "receipt"
+  | "invoice"
+  | "tax_receipt"
+  | "credit_note";
+export type DocumentStatus = "draft" | "issued" | "paid" | "canceled";
+
+export type DocumentLine = {
+  label: string;
+  quantity: number;
+  unit_cents: number;
+};
+
+/** `GET /document/` (finance) and `GET /document/me`, a `Page`. */
+export type DocumentOut = {
+  id: number;
+  type: DocumentType;
+  /** Null for drafts: a number is assigned only when issuing. */
+  number: string | null;
+  status: DocumentStatus;
+  fiscal_year: number | null;
+  recipient_name: string;
+  recipient_email: string | null;
+  recipient_address: string | null;
+  contact_id: number | null;
+  lines: DocumentLine[];
+  total_cents: number;
+  issued_at: string | null;
+  due_at: string | null;
+  paid_at: string | null;
+  /** Credit notes point at the document they correct. */
+  references: { id: number; number: string } | null;
+  credit_notes: { id: number; number: string; total_cents: number }[];
+  /** Sum of the credit notes: the document reads "partiellement remboursé" or "remboursé / annulé". */
+  credited_cents: number;
+  sent_at: string | null;
+};
+
+export type BillingContactOut = {
+  id: number;
+  name: string;
+  address: string;
+  email: string | null;
+  siret: string | null;
+  vat_number: string | null;
+  notes: string | null;
+};
+
+/** Association identity and legal mentions, from the settings table (#321). */
+export type AssociationSettings = {
+  association_name: string;
+  association_address: string;
+  association_rna: string;
+  association_siret: string;
+  association_logo_url: string | null;
+  legal_vat_mention: string;
+  invoice_payment_terms: string;
+  bank_iban: string;
+  bank_bic: string;
+};
+
+/** Reçus fiscaux (#322): off by default, eligibility is the association's responsibility. */
+export type TaxReceiptSettings = {
+  tax_receipts_enabled: boolean;
+  organisation_category: string;
+  purpose: string;
+  signatory_name: string;
+  signatory_role: string;
+  signature_url: string | null;
+};
