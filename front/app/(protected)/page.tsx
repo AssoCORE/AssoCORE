@@ -6,6 +6,7 @@ import { EventListItem } from "@/components/custom/event-list-item";
 import { NotificationItem } from "@/components/custom/notification-item";
 import { PageHeader } from "@/components/custom/page-header";
 import { PendingPollsCard } from "@/components/custom/pending-polls-card";
+import { PendingRequestsCard } from "@/components/custom/pending-requests-card";
 import { SectionCard } from "@/components/custom/section-card";
 import { Button } from "@/components/ui/button";
 import { apiJson } from "@/lib/api";
@@ -25,6 +26,8 @@ export default async function Home() {
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <PageHeader title={`Bienvenue, ${user ? fullName(user) : ""}`} />
+
+      <PendingRequestsCard />
 
       <ActivityFeed />
 
