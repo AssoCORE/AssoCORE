@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { format } from "date-fns";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
@@ -31,12 +32,14 @@ import {
 } from "@/lib/schemas";
 import type { EventOut } from "@/lib/types";
 
-function defaultsOf(event?: EventOut): EventFormInput {
+/** `day` pre-fills a new event from the calendar (#70): 18:00 to 20:00 that day. */
+function defaultsOf(event?: EventOut, day?: Date): EventFormInput {
+  const at = (h: number) => (day ? `${format(day, "yyyy-MM-dd")}T${h}:00` : "");
   return {
     title: event?.title ?? "",
     description: event?.description ?? "",
-    start_date: event ? toLocalInput(event.start_date) : "",
-    end_date: event ? toLocalInput(event.end_date) : "",
+    start_date: event ? toLocalInput(event.start_date) : at(18),
+    end_date: event ? toLocalInput(event.end_date) : at(20),
     registrations_limits: event ? String(event.registrations_limits) : "",
   };
 }
@@ -46,17 +49,24 @@ export function EventFormSheet({
   open,
   onOpenChange,
   event,
+  defaultDay,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   event?: EventOut;
+  /** New events only: the calendar day to start from. */
+  defaultDay?: Date;
 }) {
   // SheetContent unmounts when closed, so the form below starts fresh — from the
   // event as it is now — every time the sheet opens.
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto">
-        <EventForm event={event} onDone={() => onOpenChange(false)} />
+        <EventForm
+          event={event}
+          defaultDay={defaultDay}
+          onDone={() => onOpenChange(false)}
+        />
       </SheetContent>
     </Sheet>
   );
@@ -64,16 +74,18 @@ export function EventFormSheet({
 
 function EventForm({
   event,
+  defaultDay,
   onDone,
 }: {
   event?: EventOut;
+  defaultDay?: Date;
   onDone: () => void;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<EventFormInput>({
     resolver: zodResolver(eventSchema),
-    defaultValues: defaultsOf(event),
+    defaultValues: defaultsOf(event, defaultDay),
   });
 
   function onSubmit(values: EventFormInput) {
