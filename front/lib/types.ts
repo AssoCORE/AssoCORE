@@ -583,3 +583,24 @@ export type LoanOut = {
   condition_note: string | null;
   requested_at: string;
 };
+
+// --- F11d payment requests (#310, not merged yet) ---
+
+/** `GET /payment/request/{id}` for finance roles; members get the subset they need. */
+export type PaymentRequestOut = {
+  id: number;
+  title: string;
+  description: string | null;
+  /** Null means the payer chooses the amount, within the global bounds. */
+  amount_cents: number | null;
+  audience: "members" | "public";
+  public_token: string | null;
+  active: boolean;
+  expires_at: string | null;
+  max_payments: number | null;
+  created_at: string;
+  /** `members` requests: who was asked and whether they paid. */
+  targets: { member: MemberCard; paid: boolean }[];
+  paid_count: number;
+  collected_cents: number;
+};

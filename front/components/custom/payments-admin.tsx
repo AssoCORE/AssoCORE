@@ -15,6 +15,7 @@ import {
   ManualPaymentDialog,
   RefundDialog,
 } from "@/components/custom/payment-dialogs";
+import { PaymentRequestsAdmin } from "@/components/custom/payment-requests-admin";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -69,7 +70,7 @@ const statusClass: Record<PaymentStatus, string> = {
 
 /** /payments for finance roles: payments (#298, #299) and plans (#297). */
 export function PaymentsAdmin() {
-  const [tab, setTab] = useState<"payments" | "plans">("payments");
+  const [tab, setTab] = useState<"payments" | "requests" | "plans">("payments");
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <header className="flex flex-wrap items-center gap-2">
@@ -79,6 +80,7 @@ export function PaymentsAdmin() {
           {(
             [
               ["payments", "Paiements"],
+              ["requests", "Demandes de paiement"],
               ["plans", "Formules de cotisation"],
             ] as const
           ).map(([id, label]) => (
@@ -95,7 +97,13 @@ export function PaymentsAdmin() {
           ))}
         </div>
       </header>
-      {tab === "payments" ? <PaymentsList /> : <PlansAdmin />}
+      {tab === "payments" ? (
+        <PaymentsList />
+      ) : tab === "requests" ? (
+        <PaymentRequestsAdmin />
+      ) : (
+        <PlansAdmin />
+      )}
     </div>
   );
 }
