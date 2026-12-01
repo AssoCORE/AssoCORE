@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { AccountSettings } from "@/components/custom/account-settings";
+import { DuesCard } from "@/components/custom/dues-card";
 import { NewsletterToggle } from "@/components/custom/newsletter-toggle";
 import { ProfileForm } from "@/components/custom/profile-form";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -58,27 +59,30 @@ export default async function ProfilePage() {
           </CardContent>
         </Card>
 
-        <Card className="h-full">
-          <CardContent className="flex h-full flex-col gap-4 overflow-y-auto p-6">
-            <h2 className="text-lg font-semibold">Statistiques :</h2>
-            <StatRow
-              label="Inscriptions à des évènements"
-              value={registered?.total ?? "—"}
-            />
-            <StatRow
-              label="Évènements à venir"
-              value={upcoming?.total ?? "—"}
-            />
-            <StatRow
-              label="Rappels à venir"
-              value={
-                <Link href="/calendar" className="hover:underline">
-                  {reminders?.total ?? "—"}
-                </Link>
-              }
-            />
-          </CardContent>
-        </Card>
+        <div className="flex min-h-0 flex-col gap-4 md:gap-6">
+          <DuesCard />
+          <Card>
+            <CardContent className="flex h-full flex-col gap-4 overflow-y-auto p-6">
+              <h2 className="text-lg font-semibold">Statistiques :</h2>
+              <StatRow
+                label="Inscriptions à des évènements"
+                value={registered?.total ?? "—"}
+              />
+              <StatRow
+                label="Évènements à venir"
+                value={upcoming?.total ?? "—"}
+              />
+              <StatRow
+                label="Rappels à venir"
+                value={
+                  <Link href="/calendar" className="hover:underline">
+                    {reminders?.total ?? "—"}
+                  </Link>
+                }
+              />
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
       <div className="flex items-center justify-between border-t border-border pt-4 text-sm">

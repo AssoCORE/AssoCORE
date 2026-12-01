@@ -447,3 +447,73 @@ export type BudgetSummaryOut = {
   income_total_cents?: number;
   balance_cents?: number;
 };
+
+// --- F11 payments and dues (#291 / #292, not merged yet) ---
+
+export type PaymentKind =
+  | "dues"
+  | "ticket"
+  | "donation"
+  | "request"
+  | "invoice";
+export type PaymentMethod = "stripe" | "cash" | "cheque" | "transfer";
+export type PaymentStatus =
+  | "pending"
+  | "succeeded"
+  | "failed"
+  | "canceled"
+  | "refunded"
+  | "partially_refunded";
+
+/** `GET /payment/` (finance) and `GET /payment/me`, a `Page`. Integer cents, EUR. */
+export type PaymentOut = {
+  id: number;
+  kind: PaymentKind;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount_cents: number;
+  refunded_cents: number;
+  user: MemberCard | null;
+  /** Public payers (donations, public links) leave a name instead of an account. */
+  payer_name: string | null;
+  /** Snapshot, e.g. "Billet — Gala 2026": still readable once the event is gone. */
+  description: string;
+  recorded_by: MemberCard | null;
+  note: string | null;
+  created_at: string;
+  paid_at: string | null;
+};
+
+export type MembershipPlanOut = {
+  id: number;
+  name: string;
+  description: string | null;
+  amount_cents: number;
+  billing: "one_off" | "subscription" | "both";
+  period: "fiscal_year" | "rolling";
+  rolling_interval: "month" | "year" | null;
+  rolling_count: number | null;
+  active: boolean;
+};
+
+export type MembershipOut = {
+  plan_name: string;
+  valid_from: string;
+  valid_until: string;
+};
+
+/** `GET /membership/me`. */
+export type MyMembershipOut = {
+  up_to_date: boolean;
+  current: MembershipOut | null;
+  history: MembershipOut[];
+  subscription: {
+    plan_name: string;
+    status: "active" | "past_due" | "canceled";
+    current_period_end: string;
+    cancel_at_period_end: boolean;
+  } | null;
+};
+
+/** A member's dues state, for the members list (`GET /membership/?status=`). */
+export type DuesStatus = "up_to_date" | "expired" | "never";
