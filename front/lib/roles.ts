@@ -96,3 +96,11 @@ export const INVENTORY_MANAGERS = [
   ROLE_TREASURER,
   ROLE_ADMIN,
 ] as const;
+
+// F12 (#273): who may ask for a purchase or a reimbursement.
+export const EXPENSE_SUBMITTERS = [
+  ROLE_STAFF,
+  ROLE_COMMUNICATION,
+  ROLE_TREASURER,
+  ROLE_ADMIN,
+] as const;
