@@ -14,6 +14,7 @@ import {
 import { useId, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
+import { StockArrival } from "@/components/custom/stock-arrival";
 import { UserImage } from "@/components/custom/user-image";
 import { Button } from "@/components/ui/button";
 import {
@@ -241,6 +242,10 @@ function Detail({
           </ul>
         )}
       </section>
+
+      {finance && e.kind === "purchase" && e.status === "paid" && (
+        <StockArrival expenseId={e.id} />
+      )}
 
       {mode === "approve" && (
         <div className="grid gap-2 rounded-md border p-3">
