@@ -13,6 +13,7 @@ import {
   LogOut,
   MailOpen,
   MessagesSquare,
+  Newspaper,
   Package,
   Receipt,
   Search,
@@ -55,6 +56,7 @@ import {
   hasRole,
   labelOf,
   NEWSLETTER_SENDERS,
+  NEWSLETTER_WRITERS,
 } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -66,6 +68,8 @@ type NavItem = {
   roles?: readonly string[];
   /** Unread count shown next to the label. */
   badge?: number;
+  /** Sub-paths that belong to another item, so only that one is highlighted. */
+  exclude?: string[];
 };
 
 const publicItems: NavItem[] = [
@@ -105,6 +109,13 @@ const financeItems: NavItem[] = [
 
 // Grows with F5 (newsletters), F8 (polls) and the other communication tools.
 const communicationItems: NavItem[] = [
+  {
+    label: "Newsletter",
+    href: "/newsletter",
+    icon: Newspaper,
+    roles: NEWSLETTER_WRITERS,
+    exclude: ["/newsletter/subscribers"],
+  },
   {
     label: "Abonnés newsletter",
     href: "/newsletter/subscribers",
@@ -297,7 +308,9 @@ function NavItemRow({ item, pathname }: { item: NavItem; pathname: string }) {
   // Sub-pages (/event/12, /adminUser/3) keep their section highlighted.
   const active =
     pathname === item.href ||
-    (item.href !== "/" && pathname.startsWith(`${item.href}/`));
+    (item.href !== "/" &&
+      pathname.startsWith(`${item.href}/`) &&
+      !item.exclude?.some((x) => pathname.startsWith(x)));
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
