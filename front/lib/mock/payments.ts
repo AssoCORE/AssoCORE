@@ -351,3 +351,13 @@ export function mockDuesOf(username: string): DuesStatus {
   const n = [...username].reduce((s, c) => s + c.charCodeAt(0), 0);
   return (["up_to_date", "expired", "never"] as const)[n % 3];
 }
+
+/** For the F11b/c/d mocks: ticket, donation and request payments share this list. */
+export function mockRecordPayment(p: Omit<PaymentOut, "id">): PaymentOut {
+  const created = { ...p, id: nextId++ };
+  payments.push(created);
+  return created;
+}
+
+export const mockPaymentsWhere = (pred: (p: PaymentOut) => boolean) =>
+  payments.filter(pred).map((p) => ({ ...p }));
