@@ -142,10 +142,10 @@ export function UserDetail({
               </Button>
               <Button asChild variant="outline" size="sm">
                 <Link
-                  href={`/adminEvent?${new URLSearchParams({ user: user.username })}`}
+                  href={`/adminStorage?${new URLSearchParams({ user: user.username })}`}
                 >
                   <Folder />
-                  Voir ses dossiers
+                  Voir son espace
                 </Link>
               </Button>
               {user.id !== me.id && (

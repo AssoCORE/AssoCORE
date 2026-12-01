@@ -293,6 +293,6 @@ export async function setNextcloudUserEnabled(
           method: "PUT",
         }
       ),
-    "/adminEvent"
+    "/adminStorage"
   );
 }
