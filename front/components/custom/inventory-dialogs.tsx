@@ -1,0 +1,611 @@
+"use client";
+
+import { ImagePlus, X } from "lucide-react";
+import { useId, useRef, useState } from "react";
+
+import { useAuth } from "@/components/auth/AuthProvider";
+import { MemberSearch } from "@/components/custom/member-search";
+import { UserImage } from "@/components/custom/user-image";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  mockMovement,
+  mockRequestLoan,
+  mockSaveItem,
+} from "@/lib/mock/inventory";
+import { fullName } from "@/lib/roles";
+import type {
+  ItemKind,
+  ItemOut,
+  LoanOut,
+  MemberCard,
+  MovementReason,
+} from "@/lib/types";
+
+const card = (u: {
+  id: number;
+  firstname: string;
+  name: string;
+  username: string;
+}): MemberCard => ({
+  id: u.id,
+  firstname: u.firstname,
+  name: u.name,
+  username: u.username,
+});
+
+export const reasonLabel: Record<MovementReason, string> = {
+  purchase: "Achat / arrivée",
+  use: "Utilisation",
+  loss: "Perte / casse",
+  adjustment: "Correction d’inventaire",
+};
+
+/** Create or edit an item (#285). Owned quantity changes only through movements. */
+export function ItemSheet({
+  open,
+  onOpenChange,
+  item,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item?: ItemOut;
+  onSaved: (item: ItemOut) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle>{item ? "Modifier l’objet" : "Nouvel objet"}</SheetTitle>
+          <SheetDescription>
+            Visible par tous les membres, avec sa disponibilité.
+          </SheetDescription>
+        </SheetHeader>
+        {open && (
+          <ItemForm
+            item={item}
+            onSaved={onSaved}
+            onCancel={() => onOpenChange(false)}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function ItemForm({
+  item,
+  onSaved,
+  onCancel,
+}: {
+  item?: ItemOut;
+  onSaved: (item: ItemOut) => void;
+  onCancel: () => void;
+}) {
+  const ids = {
+    name: useId(),
+    desc: useId(),
+    loc: useId(),
+    unit: useId(),
+    qty: useId(),
+    low: useId(),
+  };
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(item?.name ?? "");
+  const [description, setDescription] = useState(item?.description ?? "");
+  const [kind, setKind] = useState<ItemKind>(item?.kind ?? "equipment");
+  const [location, setLocation] = useState(item?.location ?? "");
+  const [unit, setUnit] = useState(item?.unit ?? "pièce");
+  const [quantity, setQuantity] = useState(String(item?.quantity ?? 0));
+  const [low, setLow] = useState(
+    item?.low_stock_threshold != null ? String(item.low_stock_threshold) : ""
+  );
+  const [loanable, setLoanable] = useState(item?.loanable ?? true);
+  const [responsible, setResponsible] = useState<MemberCard | null>(
+    item?.responsible ?? null
+  );
+  const [photo, setPhoto] = useState<string | null>(item?.photo_url ?? null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (!name.trim()) return setError("Le nom est obligatoire.");
+    if (!/^\d+$/.test(quantity)) return setError("Quantité invalide.");
+    if (low && !/^\d+$/.test(low)) return setError("Seuil invalide.");
+    setBusy(true);
+    onSaved(
+      await mockSaveItem(
+        {
+          name: name.trim(),
+          description: description.trim() || null,
+          kind,
+          location: location.trim() || null,
+          unit: unit.trim() || "pièce",
+          quantity: Number(quantity),
+          low_stock_threshold: low ? Number(low) : null,
+          loanable,
+          responsible_id: responsible?.id ?? null,
+          responsible,
+          photo_url: photo,
+        },
+        item?.id
+      )
+    );
+  }
+
+  return (
+    <>
+      <div className="grid gap-4 px-4 pb-4 sm:grid-cols-2">
+        <div className="grid gap-1.5 sm:col-span-2">
+          <Label htmlFor={ids.name}>Nom</Label>
+          <Input
+            id={ids.name}
+            value={name}
+            maxLength={120}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5 sm:col-span-2">
+          <Label htmlFor={ids.desc}>Description</Label>
+          <Textarea
+            id={ids.desc}
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <span className="text-sm font-medium">Type</span>
+          <Select
+            value={kind}
+            onValueChange={(v) => {
+              setKind(v as ItemKind);
+              setLoanable(v === "equipment");
+            }}
+          >
+            <SelectTrigger aria-label="Type d’objet">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="equipment">Matériel (revient)</SelectItem>
+              <SelectItem value="consumable">Consommable</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.loc}>Emplacement</Label>
+          <Input
+            id={ids.loc}
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+          />
+        </div>
+        {!item && (
+          <div className="grid gap-1.5">
+            <Label htmlFor={ids.qty}>Stock initial</Label>
+            <Input
+              id={ids.qty}
+              inputMode="numeric"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.unit}>Unité</Label>
+          <Input
+            id={ids.unit}
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.low}>
+            Alerte stock bas{" "}
+            <span className="font-normal text-muted-foreground">
+              (facultatif)
+            </span>
+          </Label>
+          <Input
+            id={ids.low}
+            inputMode="numeric"
+            value={low}
+            onChange={(e) => setLow(e.target.value)}
+          />
+        </div>
+        <Label className="flex items-center gap-3 sm:col-span-2">
+          <Switch checked={loanable} onCheckedChange={setLoanable} />
+          Peut être emprunté par les membres
+        </Label>
+        <div className="grid gap-1.5 sm:col-span-2">
+          <span className="text-sm font-medium">
+            Responsable{" "}
+            <span className="font-normal text-muted-foreground">
+              (reçoit les alertes ; sinon tous les gestionnaires)
+            </span>
+          </span>
+          {responsible ? (
+            <div className="flex items-center justify-between rounded-md border px-3 py-1.5 text-sm">
+              {fullName(responsible)}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setResponsible(null)}
+              >
+                Retirer
+              </Button>
+            </div>
+          ) : (
+            <MemberSearch onPick={setResponsible} />
+          )}
+        </div>
+        <div className="grid gap-2 sm:col-span-2">
+          <span className="text-sm font-medium">Photo</span>
+          <div className="flex items-center gap-3">
+            {photo ? (
+              <div className="relative">
+                <UserImage
+                  src={photo}
+                  alt={name}
+                  className="size-20 rounded-md border object-cover"
+                />
+                <button
+                  type="button"
+                  aria-label="Retirer la photo"
+                  className="absolute -top-2 -right-2 rounded-full bg-background p-0.5 shadow"
+                  onClick={() => setPhoto(null)}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => fileInput.current?.click()}
+            >
+              <ImagePlus /> {photo ? "Changer" : "Ajouter"}
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) setPhoto(URL.createObjectURL(f));
+                e.target.value = "";
+              }}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Les données de localisation de la photo sont supprimées à l’envoi.
+          </p>
+        </div>
+        {error && (
+          <p className="text-sm text-destructive sm:col-span-2">{error}</p>
+        )}
+      </div>
+      <SheetFooter className="border-t sm:flex-row sm:justify-end">
+        <Button variant="outline" onClick={onCancel} disabled={busy}>
+          Annuler
+        </Button>
+        <Button onClick={save} disabled={busy}>
+          {busy ? "Enregistrement…" : "Enregistrer"}
+        </Button>
+      </SheetFooter>
+    </>
+  );
+}
+
+/**
+ * A stock movement (#286): the only way owned quantity changes. `expenseId`
+ * links a purchase to the paid F12 expense that bought it (#289).
+ */
+export function MovementDialog({
+  item,
+  onOpenChange,
+  onSaved,
+  defaultReason = "use",
+  expenseId,
+}: {
+  item: ItemOut | null;
+  onOpenChange: (open: boolean) => void;
+  onSaved: (item: ItemOut) => void;
+  defaultReason?: MovementReason;
+  expenseId?: number;
+}) {
+  return (
+    <Dialog open={item !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {item && (
+          <MovementForm
+            key={item.id}
+            item={item}
+            onSaved={onSaved}
+            defaultReason={defaultReason}
+            expenseId={expenseId}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MovementForm({
+  item,
+  onSaved,
+  defaultReason,
+  expenseId,
+}: {
+  item: ItemOut;
+  onSaved: (item: ItemOut) => void;
+  defaultReason: MovementReason;
+  expenseId?: number;
+}) {
+  const me = useAuth();
+  const ids = { qty: useId(), note: useId() };
+  const [reason, setReason] = useState<MovementReason>(defaultReason);
+  const [qty, setQty] = useState("1");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Purchases add, uses and losses remove; a correction carries its own sign.
+  const signed = reason === "adjustment";
+
+  async function save() {
+    if (!(signed ? /^-?\d+$/ : /^\d+$/).test(qty.trim()) || Number(qty) === 0)
+      return setError("Quantité invalide.");
+    const n = Number(qty);
+    const delta = signed ? n : reason === "purchase" ? n : -n;
+    setBusy(true);
+    const res = await mockMovement(item.id, card(me), {
+      delta,
+      reason,
+      note: note.trim() || null,
+      expense_id: expenseId ?? null,
+    });
+    setBusy(false);
+    if (res.ok) onSaved(res.data);
+    else setError(res.error);
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Mouvement de stock</DialogTitle>
+        <DialogDescription>
+          {item.name} : {item.quantity} {item.unit}(s) en stock,{" "}
+          {item.available} disponible(s).
+          {expenseId && ` Lié à la dépense n°${expenseId}.`}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <span className="text-sm font-medium">Motif</span>
+          <Select
+            value={reason}
+            onValueChange={(v) => setReason(v as MovementReason)}
+          >
+            <SelectTrigger aria-label="Motif du mouvement">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(reasonLabel) as MovementReason[]).map((r) => (
+                <SelectItem key={r} value={r}>
+                  {reasonLabel[r]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.qty}>
+            {signed
+              ? "Écart (+ ou −)"
+              : reason === "purchase"
+                ? "Quantité ajoutée"
+                : "Quantité retirée"}
+          </Label>
+          <Input
+            id={ids.qty}
+            inputMode="numeric"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5 sm:col-span-2">
+          <Label htmlFor={ids.note}>Note</Label>
+          <Textarea
+            id={ids.note}
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <DialogFooter>
+        <Button onClick={save} disabled={busy}>
+          {busy ? "Enregistrement…" : "Enregistrer"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/**
+ * "Emprunter" (#287): any account requests. Managers may instead record a
+ * direct loan for someone, straight to "out" (#288).
+ */
+export function BorrowDialog({
+  item,
+  canLendDirectly,
+  onOpenChange,
+  onSaved,
+}: {
+  item: ItemOut | null;
+  canLendDirectly: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSaved: (loan: LoanOut) => void;
+}) {
+  return (
+    <Dialog open={item !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {item && (
+          <BorrowForm
+            key={item.id}
+            item={item}
+            canLendDirectly={canLendDirectly}
+            onSaved={onSaved}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function BorrowForm({
+  item,
+  canLendDirectly,
+  onSaved,
+}: {
+  item: ItemOut;
+  canLendDirectly: boolean;
+  onSaved: (loan: LoanOut) => void;
+}) {
+  const me = useAuth();
+  const ids = { qty: useId(), from: useId(), due: useId() };
+  const today = new Date().toISOString().slice(0, 10);
+  const [qty, setQty] = useState("1");
+  const [from, setFrom] = useState(today);
+  const [due, setDue] = useState(today);
+  const [direct, setDirect] = useState(false);
+  const [borrower, setBorrower] = useState<MemberCard | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (!/^\d+$/.test(qty) || Number(qty) < 1)
+      return setError("Quantité invalide.");
+    if (direct && !borrower) return setError("Choisissez l’emprunteur.");
+    setBusy(true);
+    const res = await mockRequestLoan(
+      item.id,
+      direct && borrower ? borrower : card(me),
+      {
+        quantity: Number(qty),
+        from_date: new Date(from).toISOString(),
+        due_at: new Date(due).toISOString(),
+      },
+      direct
+    );
+    setBusy(false);
+    if (res.ok) onSaved(res.data);
+    else setError(res.error);
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Emprunter : {item.name}</DialogTitle>
+        <DialogDescription>
+          {item.available} {item.unit}(s) disponible(s) aujourd’hui. Un
+          gestionnaire valide la demande puis vous remet l’objet.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.qty}>Quantité</Label>
+          <Input
+            id={ids.qty}
+            inputMode="numeric"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.from}>Du</Label>
+          <Input
+            id={ids.from}
+            type="date"
+            value={from}
+            min={today}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.due}>Retour le</Label>
+          <Input
+            id={ids.due}
+            type="date"
+            value={due}
+            min={from}
+            onChange={(e) => setDue(e.target.value)}
+          />
+        </div>
+        {canLendDirectly && (
+          <div className="grid gap-2 sm:col-span-3">
+            <Label className="flex items-center gap-3">
+              <Switch checked={direct} onCheckedChange={setDirect} />
+              Prêt direct (remis tout de suite, sans demande)
+            </Label>
+            {direct &&
+              (borrower ? (
+                <div className="flex items-center justify-between rounded-md border px-3 py-1.5 text-sm">
+                  {fullName(borrower)}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setBorrower(null)}
+                  >
+                    Changer
+                  </Button>
+                </div>
+              ) : (
+                <MemberSearch placeholder="Emprunteur…" onPick={setBorrower} />
+              ))}
+          </div>
+        )}
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <DialogFooter>
+        <Button onClick={save} disabled={busy}>
+          {busy
+            ? "Envoi…"
+            : direct
+              ? "Enregistrer le prêt"
+              : "Demander l’emprunt"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}

@@ -13,6 +13,7 @@ import {
   LogOut,
   MailOpen,
   MessagesSquare,
+  Package,
   Search,
   Settings,
   ShieldCheck,
@@ -73,6 +74,7 @@ const publicItems: NavItem[] = [
   { label: "Messages", href: "/messages", icon: MessagesSquare },
   { label: "Dossiers", href: "/file", icon: FileText },
   { label: "Sondages", href: "/poll", icon: Vote },
+  { label: "Inventaire", href: "/inventory", icon: Package },
   { label: "Profile", href: "/profile", icon: UserIcon },
 ];
 
