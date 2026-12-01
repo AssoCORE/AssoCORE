@@ -5,14 +5,15 @@ import { UsersTable } from "@/components/custom/users-table";
 import { Card, CardContent } from "@/components/ui/card";
 import { listUsers } from "@/lib/auth/admin";
 import { mockInvitations } from "@/lib/mock/invitations";
+import { mockDuesOf } from "@/lib/mock/payments";
 import { ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
 
 export default async function AdminUserPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; role?: string }>;
+  searchParams: Promise<{ q?: string; role?: string; dues?: string }>;
 }) {
-  const { q, role } = await searchParams;
+  const { q, role, dues } = await searchParams;
 
   // Counts read `total` with limit=1; the backend filters by role in SQL.
   const [page, all, staff, admins] = await Promise.all([
@@ -40,7 +41,14 @@ export default async function AdminUserPage({
             </p>
           ) : (
             <>
-              <UsersTable users={page.items} />
+              <UsersTable
+                users={
+                  // Mock until #292: the real filter is GET /membership/?status=.
+                  dues
+                    ? page.items.filter((u) => mockDuesOf(u.username) === dues)
+                    : page.items
+                }
+              />
               {page.total > page.items.length && (
                 <p className="px-4 py-2 text-xs text-muted-foreground">
                   {page.items.length} affichés sur {page.total} — affinez la

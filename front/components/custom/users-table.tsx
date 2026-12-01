@@ -19,10 +19,23 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { deleteUser, sendNotification } from "@/lib/actions";
+import { mockDuesOf } from "@/lib/mock/payments";
 import { fullName, initialsOf, labelOf, roleToneClass } from "@/lib/roles";
 import { notificationMessageError } from "@/lib/schemas";
-import type { UserOut } from "@/lib/types";
+import type { DuesStatus, UserOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+export const duesLabel: Record<DuesStatus, string> = {
+  up_to_date: "À jour",
+  expired: "Expirée",
+  never: "Jamais",
+};
+
+const duesClass: Record<DuesStatus, string> = {
+  up_to_date: "bg-primary/10 text-primary",
+  expired: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  never: "bg-muted text-muted-foreground",
+};
 
 export function UsersTable({ users }: { users: UserOut[] }) {
   const me = useAuth();
@@ -118,6 +131,24 @@ export function UsersTable({ users }: { users: UserOut[] }) {
           ))}
         </div>
       ),
+    },
+    {
+      key: "dues",
+      header: "Cotisation",
+      // Mock until #292: GET /membership/?status= gives each member's state.
+      render: (u) => {
+        const dues = mockDuesOf(u.username);
+        return (
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+              duesClass[dues]
+            )}
+          >
+            {duesLabel[dues]}
+          </span>
+        );
+      },
     },
     {
       key: "actions",

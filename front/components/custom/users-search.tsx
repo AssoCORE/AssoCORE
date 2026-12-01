@@ -28,6 +28,8 @@ export function UsersSearch() {
   const search = useUrlSearch();
   // GET /user/?role= filters in SQL; "" means every role.
   const role = useUrlParam("role");
+  // Dues state (#300); mock filtering in the page until #292.
+  const dues = useUrlParam("dues");
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
     null
@@ -66,7 +68,7 @@ export function UsersSearch() {
           value={search.value}
           onChange={search.setValue}
           placeholder="Rechercher par nom, utilisateur ou email"
-          filterActive={!!role.value}
+          filterActive={!!role.value || !!dues.value}
           filters={
             <>
               <DropdownMenuLabel>Rôle</DropdownMenuLabel>
@@ -83,6 +85,23 @@ export function UsersSearch() {
                     {roleLabel[r]}
                   </DropdownMenuRadioItem>
                 ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Cotisation</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={dues.value}
+                onValueChange={dues.setValue}
+              >
+                <DropdownMenuRadioItem value="">Toutes</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="up_to_date">
+                  À jour
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="expired">
+                  Expirée
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="never">
+                  Jamais cotisé
+                </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
             </>
           }
