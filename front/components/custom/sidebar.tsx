@@ -46,6 +46,7 @@ import {
 import { useLogout } from "@/hooks/use-logout";
 import { mockUnreadTotal } from "@/lib/mock/messages";
 import {
+  FINANCE_ROLES,
   isAdmin as hasAdminRole,
   hasRole,
   labelOf,
@@ -76,9 +77,13 @@ const publicItems: NavItem[] = [
 const adminItems: NavItem[] = [
   { label: "Gestion d'Adhérents", href: "/adminUser", icon: Users },
   { label: "Stockage", href: "/adminStorage", icon: Folder },
-  { label: "Budget", href: "/budget", icon: Wallet },
   { label: "Paramètres", href: "/settings", icon: Settings },
   { label: "Documentation API", href: "/admin/api-docs", icon: BookOpen },
+];
+
+// Treasurer or admin (#271); F11, F12 and F10 add their pages here.
+const financeItems: NavItem[] = [
+  { label: "Budget", href: "/budget", icon: Wallet, roles: FINANCE_ROLES },
 ];
 
 // Grows with F5 (newsletters), F8 (polls) and the other communication tools.
@@ -102,6 +107,7 @@ export function AppSidebar() {
   const visible = (items: NavItem[]) =>
     items.filter((i) => !i.roles || hasRole(user, ...i.roles));
   const commItems = visible(communicationItems);
+  const finItems = visible(financeItems);
   // Mock until #237: the real count comes with the conversation list.
   const unread = mockUnreadTotal({ id: user.id, admin: isAdmin, staff: false });
   const mainItems = publicItems.map((i) =>
@@ -153,7 +159,12 @@ export function AppSidebar() {
         <SearchPalette
           open={searchOpen}
           onOpenChange={setSearchOpen}
-          pages={[...mainItems, ...commItems, ...(isAdmin ? adminItems : [])]}
+          pages={[
+            ...mainItems,
+            ...commItems,
+            ...finItems,
+            ...(isAdmin ? adminItems : []),
+          ]}
         />
       </SidebarHeader>
 
@@ -173,6 +184,9 @@ export function AppSidebar() {
             items={commItems}
             collapsed={collapsed}
           />
+        )}
+        {finItems.length > 0 && (
+          <NavSection title="Finance" items={finItems} collapsed={collapsed} />
         )}
         {isAdmin && (
           <NavSection title="Admin" items={adminItems} collapsed={collapsed} />
