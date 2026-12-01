@@ -57,6 +57,7 @@ const segmentLabel: Record<string, string> = {
   adminUser: "Gestionnaire d'Adhérent",
   adminStorage: "Stockage",
   budget: "Budget",
+  payments: "Paiements",
 };
 
 function humanize(segment: string) {

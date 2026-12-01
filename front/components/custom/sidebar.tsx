@@ -5,6 +5,7 @@ import {
   Calendar,
   CalendarDays,
   ChevronDown,
+  CreditCard,
   FileText,
   Folder,
   ImageIcon,
@@ -47,6 +48,7 @@ import { useLogout } from "@/hooks/use-logout";
 import { mockUnreadTotal } from "@/lib/mock/messages";
 import {
   EXPENSE_SUBMITTERS,
+  FINANCE_ROLES,
   isAdmin as hasAdminRole,
   hasRole,
   labelOf,
@@ -84,6 +86,12 @@ const adminItems: NavItem[] = [
 // Treasurer or admin (#271); F11, F12 and F10 add their pages here.
 const financeItems: NavItem[] = [
   { label: "Budget", href: "/budget", icon: Wallet, roles: EXPENSE_SUBMITTERS },
+  {
+    label: "Paiements",
+    href: "/payments",
+    icon: CreditCard,
+    roles: FINANCE_ROLES,
+  },
 ];
 
 // Grows with F5 (newsletters), F8 (polls) and the other communication tools.
