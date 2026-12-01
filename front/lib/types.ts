@@ -70,14 +70,6 @@ export type NcLinkStatus = {
 
 // --- Not backed by the API yet (mock data only) ---
 
-export type BudgetRequest = {
-  id: string;
-  date: Date;
-  name: string;
-  reason: string;
-  amountEur: number;
-};
-
 /** Display names by user id, for lists of participants. Only admins can build it. */
 export type PeopleById = Record<
   number,
@@ -375,4 +367,83 @@ export type MemberStorageOut = {
   used_bytes: number;
   quota_bytes: number;
   enabled: boolean;
+};
+
+// --- F12 expenses and budget (#274 / #275, not merged yet) ---
+
+export type ExpenseKind = "purchase" | "reimbursement";
+export type ExpenseStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "paid"
+  | "canceled";
+
+/** Through the BFF: `GET /expense/receipt/{id}` checks access. */
+export type ReceiptOut = {
+  id: number;
+  filename: string;
+  content_type: string;
+  size: number;
+  url: string;
+};
+
+/** One row of `GET /expense/` (a `Page`). Money is integer cents, EUR. */
+export type ExpenseOut = {
+  id: number;
+  kind: ExpenseKind;
+  requester: MemberCard | null;
+  /** Snapshot kept on paid reimbursements, even after the account is deleted. */
+  beneficiary_name: string | null;
+  category_id: number;
+  category_name: string;
+  title: string;
+  reason: string;
+  amount_cents: number;
+  spent_on: string | null;
+  event: { id: number; title: string } | null;
+  fiscal_year: number;
+  status: ExpenseStatus;
+  decided_by: MemberCard | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  paid_at: string | null;
+  payment_reference: string | null;
+  receipts: ReceiptOut[];
+  created_at: string;
+};
+
+/** `POST /expense/` and `PUT /expense/{id}`; receipts are uploaded separately. */
+export type ExpenseCreate = {
+  kind: ExpenseKind;
+  category_id: number;
+  title: string;
+  reason: string;
+  amount_cents: number;
+  spent_on: string | null;
+  event_id: number | null;
+};
+
+export type ExpenseCategoryOut = {
+  id: number;
+  name: string;
+  archived: boolean;
+};
+
+export type BudgetLine = {
+  allocated_cents: number;
+  /** Approved, not paid yet. */
+  committed_cents: number;
+  spent_cents: number;
+  remaining_cents: number;
+};
+
+/** `GET /budget/summary?fiscal_year=`; `income` and `balance` for finance roles only. */
+export type BudgetSummaryOut = {
+  fiscal_year: number;
+  categories: ({ category_id: number; name: string } & BudgetLine)[];
+  total: BudgetLine;
+  income?: { kind: string; amount_cents: number }[];
+  income_total_cents?: number;
+  balance_cents?: number;
 };

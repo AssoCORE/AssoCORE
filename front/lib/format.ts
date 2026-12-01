@@ -25,14 +25,6 @@ export function formatRelativeFromNow(date: Date): string {
   return `Il y a ${formatDistanceToNow(date, { locale: fr })}`;
 }
 
-export function formatEuros(amount: number): string {
-  return new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: "EUR",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
 export function formatEventRange(
   event: { start_date: string; end_date: string },
   dayFormat = "d MMMM yyyy"
