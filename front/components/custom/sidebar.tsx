@@ -14,6 +14,7 @@ import {
   MailOpen,
   MessagesSquare,
   Package,
+  Receipt,
   Search,
   Settings,
   ShieldCheck,
@@ -92,6 +93,12 @@ const financeItems: NavItem[] = [
     label: "Paiements",
     href: "/payments",
     icon: CreditCard,
+    roles: FINANCE_ROLES,
+  },
+  {
+    label: "Documents",
+    href: "/documents",
+    icon: Receipt,
     roles: FINANCE_ROLES,
   },
 ];
