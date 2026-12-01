@@ -220,7 +220,10 @@ function DocumentsList({ invoicesOnly }: { invoicesOnly: boolean }) {
               <>
                 {" "}
                 À compléter : {missing.join(", ")}.{" "}
-                <Link href="/settings" className="underline underline-offset-2">
+                <Link
+                  href="/settings#identity"
+                  className="underline underline-offset-2"
+                >
                   Paramètres
                 </Link>
               </>
