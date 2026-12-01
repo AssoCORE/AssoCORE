@@ -55,7 +55,7 @@ const segmentLabel: Record<string, string> = {
   file: "Dossiers",
   profile: "Profil",
   adminUser: "Gestionnaire d'Adhérent",
-  adminEvent: "Gestionnaire Dossier",
+  adminStorage: "Stockage",
   budget: "Budget",
 };
 

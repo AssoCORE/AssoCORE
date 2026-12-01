@@ -75,7 +75,7 @@ const publicItems: NavItem[] = [
 
 const adminItems: NavItem[] = [
   { label: "Gestion d'Adhérents", href: "/adminUser", icon: Users },
-  { label: "Gestionnaire Dossier", href: "/adminEvent", icon: Folder },
+  { label: "Stockage", href: "/adminStorage", icon: Folder },
   { label: "Budget", href: "/budget", icon: Wallet },
   { label: "Paramètres", href: "/settings", icon: Settings },
   { label: "Documentation API", href: "/admin/api-docs", icon: BookOpen },

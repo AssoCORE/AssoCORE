@@ -50,13 +50,6 @@ export type StorageNode = {
   file_id: string;
 };
 
-/** Shape returned by the admin-only `GET /nextcloud/files/{username}`. */
-export type AdminFileEntry = {
-  name: string;
-  is_dir: boolean;
-  size: number;
-};
-
 /** `POST /nextcloud/link/init` — open `login_url`, then poll with `handle`. */
 export type NcLinkInit = {
   login_url: string;
