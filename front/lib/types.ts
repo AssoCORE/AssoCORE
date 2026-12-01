@@ -517,3 +517,69 @@ export type MyMembershipOut = {
 
 /** A member's dues state, for the members list (`GET /membership/?status=`). */
 export type DuesStatus = "up_to_date" | "expired" | "never";
+
+// --- F13 inventory and loans (#283, not merged yet) ---
+
+export type ItemKind = "consumable" | "equipment";
+export type MovementReason = "purchase" | "use" | "loss" | "adjustment";
+export type LoanStatus =
+  | "requested"
+  | "approved"
+  | "rejected"
+  | "canceled"
+  | "out"
+  | "returned"
+  | "lost";
+
+/** `GET /inventory/` (a `Page`), open to every account. */
+export type ItemOut = {
+  id: number;
+  name: string;
+  description: string | null;
+  kind: ItemKind;
+  location: string | null;
+  unit: string;
+  /** Owned stock; only movements change it. */
+  quantity: number;
+  /** quantity − reserved − out, computed by the server. */
+  available: number;
+  low_stock_threshold: number | null;
+  loanable: boolean;
+  responsible: MemberCard | null;
+  photo_url: string | null;
+  archived: boolean;
+};
+
+export type ItemCreate = Omit<
+  ItemOut,
+  "id" | "available" | "photo_url" | "archived" | "responsible"
+> & {
+  responsible_id: number | null;
+};
+
+/** Managers only, on `GET /inventory/{id}`. */
+export type MovementOut = {
+  id: number;
+  delta: number;
+  reason: MovementReason;
+  note: string | null;
+  user: MemberCard | null;
+  expense_id: number | null;
+  created_at: string;
+};
+
+/** `GET /inventory/loan/` (a `Page`); borrower names reach managers only. */
+export type LoanOut = {
+  id: number;
+  item: { id: number; name: string; unit: string };
+  borrower: MemberCard | null;
+  quantity: number;
+  status: LoanStatus;
+  from_date: string;
+  due_at: string;
+  event: { id: number; title: string } | null;
+  decision_note: string | null;
+  returned_quantity: number | null;
+  condition_note: string | null;
+  requested_at: string;
+};
