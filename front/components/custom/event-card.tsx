@@ -1,14 +1,17 @@
 "use client";
 
-import { Calendar, Users } from "lucide-react";
+import { Calendar, Ticket, Users } from "lucide-react";
 import Link from "next/link";
 
 import { EventManageMenu } from "@/components/custom/event-manage-menu";
+import { TicketButton } from "@/components/custom/ticket-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { eventStatus, useEventActions } from "@/hooks/use-event-actions";
+import { formatCents } from "@/lib/finance";
 import { formatEventRange } from "@/lib/format";
+import { mockPriceOf } from "@/lib/mock/tickets";
 import type { EventOut, PeopleById } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +24,8 @@ export function EventCard({
 }) {
   const actions = useEventActions(event);
   const { registered, past, pending, error } = actions;
+  // Mock until #302 adds the price to EventOut.
+  const price = mockPriceOf(event.id);
   const status = eventStatus(event, registered);
 
   return (
@@ -65,12 +70,23 @@ export function EventCard({
               <Users className="size-3.5" />
               {event.registered_count}/{event.registrations_limits} participants
             </span>
+            <span className="flex items-center gap-1.5">
+              <Ticket className="size-3.5" />
+              {price ? formatCents(price) : "Gratuit"}
+            </span>
           </div>
           <div className="mt-1 flex gap-2">
             <Button asChild size="sm" variant="secondary" className="flex-1">
               <Link href={`/event/${event.id}`}>Voir plus</Link>
             </Button>
-            {!past && (
+            {!past && price && !registered && (
+              <TicketButton
+                event={event}
+                priceCents={price}
+                className="flex-1"
+              />
+            )}
+            {!past && !(price && !registered) && (
               <Button
                 size="sm"
                 variant={registered ? "outline" : "default"}

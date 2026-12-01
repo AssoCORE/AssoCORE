@@ -5,6 +5,8 @@ import { format } from "date-fns";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
+import { eurosToCents } from "@/components/custom/expense-sheet";
+import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -15,6 +17,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetContent,
@@ -24,6 +27,7 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { createEvent, type EventInput, updateEvent } from "@/lib/actions";
+import { mockPriceOf, mockSetPrice } from "@/lib/mock/tickets";
 import {
   type EventFormInput,
   eventSchema,
@@ -83,6 +87,12 @@ function EventForm({
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Ticket price (#303): its own table and route (#302), so it isn't part of
+  // the event schema. Empty means free. Mock until #302 merges.
+  const initialPrice = event ? mockPriceOf(event.id) : null;
+  const [price, setPrice] = useState(
+    initialPrice ? (initialPrice / 100).toFixed(2).replace(".", ",") : ""
+  );
   const form = useForm<EventFormInput>({
     resolver: zodResolver(eventSchema),
     defaultValues: defaultsOf(event, defaultDay),
@@ -96,13 +106,20 @@ function EventForm({
       end_date: toBackendDatetime(values.end_date),
       registrations_limits: Number(values.registrations_limits),
     };
+    const priceCents = price.trim() ? eurosToCents(price) : null;
+    if (price.trim() && (priceCents === null || priceCents < 100)) {
+      setError("Prix invalide (1 € minimum, vide si gratuit).");
+      return;
+    }
     setError(null);
     startTransition(async () => {
       const res = event
         ? await updateEvent(event.id, body)
         : await createEvent(body);
-      if (res.ok) onDone();
-      else setError(res.error);
+      if (res.ok) {
+        mockSetPrice(res.data.id, priceCents);
+        onDone();
+      } else setError(res.error);
     });
   }
 
@@ -204,6 +221,21 @@ function EventForm({
               </FormItem>
             )}
           />
+          <div className="grid gap-2">
+            <Label
+              htmlFor="event-price"
+              className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground"
+            >
+              Prix du billet (€, vide si gratuit) <NotWired issue={302} />
+            </Label>
+            <Input
+              id="event-price"
+              inputMode="decimal"
+              placeholder="Gratuit"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+            />
+          </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <Button type="submit" disabled={pending}>
             {pending
