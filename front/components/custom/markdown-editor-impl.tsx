@@ -25,11 +25,13 @@ export function MarkdownEditorImpl({
   onChange,
   placeholder,
   imageUploadHandler,
+  imagePreviewHandler,
 }: {
   value: string;
   onChange: (markdown: string) => void;
   placeholder?: string;
   imageUploadHandler?: (file: File) => Promise<string>;
+  imagePreviewHandler?: (src: string) => Promise<string>;
 }) {
   return (
     <MDXEditor
@@ -45,7 +47,12 @@ export function MarkdownEditorImpl({
         linkPlugin(),
         linkDialogPlugin(),
         thematicBreakPlugin(),
-        imagePlugin(imageUploadHandler ? { imageUploadHandler } : {}),
+        // Resizing writes an HTML <img>, which CommonMark-only rendering drops.
+        imagePlugin({
+          imageUploadHandler,
+          imagePreviewHandler,
+          disableImageResize: true,
+        }),
         markdownShortcutPlugin(),
         toolbarPlugin({
           toolbarContents: () => (

@@ -174,6 +174,48 @@ export type NewsletterSubscriberOut = {
   confirmed_at: string | null;
 };
 
+export type NewsletterStatus =
+  | "draft"
+  | "scheduled"
+  | "sending"
+  | "sent"
+  | "canceled"
+  | "failed";
+
+/** Resolved when sending starts, de-duplicated by lower-cased email. */
+export type NewsletterAudience = {
+  members: boolean;
+  event_ids: number[];
+  external: boolean;
+};
+
+/** `GET /newsletter/{id}` (#261); the list returns the same rows in a `Page`. */
+export type NewsletterOut = {
+  id: number;
+  author: MemberCard | null;
+  subject: string;
+  body_md: string;
+  audience: NewsletterAudience;
+  status: NewsletterStatus;
+  scheduled_at: string | null;
+  sent_by: MemberCard | null;
+  started_at: string | null;
+  finished_at: string | null;
+  recipients_count: number;
+  sent_count: number;
+  failed_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** `POST /newsletter/{id}/images`: re-encoded, EXIF stripped; the body cites `asset:<id>`. */
+export type NewsletterImageOut = {
+  id: number;
+  filename: string;
+  content_type: string;
+  size: number;
+};
+
 // --- F9 activity feed (#222, not merged yet) ---
 
 export const REACTION_EMOJIS = ["👍", "❤️", "🎉", "😂", "😮"] as const;

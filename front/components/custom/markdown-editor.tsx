@@ -21,8 +21,10 @@ export function MarkdownEditor(props: {
   value: string;
   onChange: (markdown: string) => void;
   placeholder?: string;
-  /** Shown in the image dialog; F5 resolves `asset:` references. */
+  /** Shown in the image dialog; F5 returns an `asset:<id>` reference. */
   imageUploadHandler?: (file: File) => Promise<string>;
+  /** Turns a stored src (F5: `asset:<id>`) into a URL the editor can display. */
+  imagePreviewHandler?: (src: string) => Promise<string>;
 }) {
   return <Editor {...props} />;
 }
