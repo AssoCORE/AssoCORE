@@ -1,8 +1,12 @@
+import { QuotaSettings } from "@/components/custom/quota-settings";
 import { RetentionSettings } from "@/components/custom/retention-settings";
 import { retentionRules } from "@/lib/mock/retention";
+import { mockRoleQuotas } from "@/lib/mock/storage";
+
+const isStorage = (key: string) => key.startsWith("nextcloud_");
 
 // Admin "Paramètres". Each later story adds its own section here: the fiscal
-// year (#272), storage (#258), the association's legal identity (#321)…
+// year (#272), the association's legal identity (#321)…
 export default function SettingsPage() {
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
@@ -12,7 +16,17 @@ export default function SettingsPage() {
           Réglages de l’association, réservés aux admins.
         </p>
       </header>
-      <RetentionSettings initialRules={retentionRules} />
+      <RetentionSettings
+        initialRules={retentionRules.filter((r) => !isStorage(r.key))}
+      />
+      <RetentionSettings
+        title="Stockage"
+        description="Espace personnel de chaque rôle, et durée de conservation de la corbeille, des versions et de l’activité de Nextcloud."
+        issue={250}
+        initialRules={retentionRules.filter((r) => isStorage(r.key))}
+      >
+        <QuotaSettings initial={mockRoleQuotas} />
+      </RetentionSettings>
     </div>
   );
 }

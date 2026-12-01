@@ -13,11 +13,21 @@ import { cn } from "@/lib/utils";
 
 const unitShort = { days: "jours", months: "mois", years: "ans" } as const;
 
-/** "Données personnelles" section of /settings: one row per retention key. */
+/** A section of /settings with one row per retention key. */
 export function RetentionSettings({
   initialRules,
+  title = "Données personnelles",
+  description = "Durée de conservation de chaque donnée. Passé ce délai, elle est supprimée automatiquement chaque nuit. La politique de confidentialité affiche ces valeurs.",
+  issue = 199,
+  children,
 }: {
   initialRules: RetentionRule[];
+  title?: string;
+  description?: string;
+  /** The backend issue the section waits for. */
+  issue?: number;
+  /** Extra rows above the retention list (e.g. storage quotas). */
+  children?: React.ReactNode;
 }) {
   const [saved, setSaved] = useState(initialRules);
   const [draft, setDraft] = useState<Record<string, string>>(() =>
@@ -61,15 +71,13 @@ export function RetentionSettings({
       <CardContent className="flex flex-col gap-4 p-6">
         <header className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold">Données personnelles</h2>
-            <NotWired issue={199} />
+            <h2 className="text-lg font-semibold">{title}</h2>
+            <NotWired issue={issue} />
           </div>
-          <p className="text-sm text-muted-foreground">
-            Durée de conservation de chaque donnée. Passé ce délai, elle est
-            supprimée automatiquement chaque nuit. La politique de
-            confidentialité affiche ces valeurs.
-          </p>
+          <p className="text-sm text-muted-foreground">{description}</p>
         </header>
+
+        {children}
 
         <ul className="divide-y rounded-lg border">
           {saved.map((rule) => {
