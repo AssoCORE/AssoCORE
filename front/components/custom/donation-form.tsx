@@ -10,10 +10,12 @@ import { eurosToCents } from "@/components/custom/expense-sheet";
 import { NotWired } from "@/components/custom/not-wired";
 import { PublicCard } from "@/components/custom/public-card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatCents } from "@/lib/finance";
+import { taxReceipts } from "@/lib/mock/documents";
 import {
   mockCheckoutUrl,
   mockRecordPayment,
@@ -29,10 +31,29 @@ const emailSchema = z.email();
  * /don (#308): `POST /public/donation/checkout {amount_cents, name, email,
  * message?}`, unauthenticated and rate-limited. Donations are never linked to
  * an account by email.
+ *
+ * When tax receipts are on (#322), #323 adds `tax_receipt: true` and the
+ * donor's postal address, which the CERFA 11580 needs. The address is only
+ * asked for, and only sent, when the donor ticks the box.
  */
 export function DonationForm() {
   const router = useRouter();
-  const ids = { amount: useId(), name: useId(), email: useId(), msg: useId() };
+  const ids = {
+    amount: useId(),
+    name: useId(),
+    email: useId(),
+    msg: useId(),
+    tax: useId(),
+    street: useId(),
+    zip: useId(),
+    city: useId(),
+  };
+  // Mock until #316: the public page reads whether tax receipts are on.
+  const taxEnabled = taxReceipts.tax_receipts_enabled;
+  const [wantsTax, setWantsTax] = useState(false);
+  const [street, setStreet] = useState("");
+  const [zip, setZip] = useState("");
+  const [city, setCity] = useState("");
   const [preset, setPreset] = useState<number | null>(2000);
   const [custom, setCustom] = useState("");
   const [name, setName] = useState("");
@@ -56,6 +77,9 @@ export function DonationForm() {
     if (!name.trim()) return setError("Indiquez votre nom.");
     if (!emailSchema.safeParse(email.trim()).success)
       return setError("Adresse email invalide (pour le reçu).");
+    const taxReceipt = taxEnabled && wantsTax;
+    if (taxReceipt && (!street.trim() || !zip.trim() || !city.trim()))
+      return setError("Le reçu fiscal demande votre adresse postale complète.");
     setError(null);
     setBusy(true);
     // Mock until #307: the server creates the pending donation and returns
@@ -155,6 +179,63 @@ export function DonationForm() {
             onChange={(e) => setMessage(e.target.value)}
           />
         </div>
+        {taxEnabled && (
+          <fieldset className="grid gap-3 rounded-md border p-3">
+            <legend className="sr-only">Reçu fiscal</legend>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id={ids.tax}
+                checked={wantsTax}
+                onCheckedChange={(v) => setWantsTax(v === true)}
+                className="mt-0.5"
+              />
+              <div className="grid gap-0.5">
+                <Label htmlFor={ids.tax}>Je souhaite un reçu fiscal</Label>
+                <p className="text-xs text-muted-foreground">
+                  Pour un particulier imposable, 66 % du don est déductible de
+                  l’impôt sur le revenu
+                  {cents
+                    ? ` : ce don vous revient à ${formatCents(Math.round(cents * 0.34))}`
+                    : ""}
+                  .
+                </p>
+              </div>
+            </div>
+            {wantsTax && (
+              <div className="grid gap-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor={ids.street}>Adresse</Label>
+                  <Input
+                    id={ids.street}
+                    autoComplete="street-address"
+                    value={street}
+                    onChange={(e) => setStreet(e.target.value)}
+                  />
+                </div>
+                <div className="grid grid-cols-[8rem_1fr] gap-2">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={ids.zip}>Code postal</Label>
+                    <Input
+                      id={ids.zip}
+                      autoComplete="postal-code"
+                      value={zip}
+                      onChange={(e) => setZip(e.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={ids.city}>Ville</Label>
+                    <Input
+                      id={ids.city}
+                      autoComplete="address-level2"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </fieldset>
+        )}
         {error && <p className="text-sm text-destructive">{error}</p>}
         <Button type="submit" disabled={busy}>
           {busy
@@ -162,8 +243,9 @@ export function DonationForm() {
             : `Donner ${cents ? formatCents(cents) : ""}`.trim()}
         </Button>
         <p className="text-xs text-muted-foreground">
-          Votre nom et votre email servent au reçu et au remerciement, rien
-          d’autre.{" "}
+          {taxEnabled && wantsTax
+            ? "Votre nom, votre email et votre adresse servent au reçu, au reçu fiscal et au remerciement, rien d’autre. Le reçu fiscal est conservé avec la comptabilité."
+            : "Votre nom et votre email servent au reçu et au remerciement, rien d’autre."}{" "}
           <Link
             href="/confidentialite"
             className="underline underline-offset-2"
