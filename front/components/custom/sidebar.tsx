@@ -22,14 +22,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ComponentType } from "react";
+import { type ComponentType, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { SearchPalette } from "@/components/custom/search-palette";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
 import {
   Sidebar,
   SidebarContent,
@@ -98,6 +98,7 @@ export function AppSidebar() {
   // UX only — the backend's require_admin enforces it on every admin call.
   const isAdmin = hasAdminRole(user);
   const collapsed = state === "collapsed";
+  const [searchOpen, setSearchOpen] = useState(false);
   const visible = (items: NavItem[]) =>
     items.filter((i) => !i.roles || hasRole(user, ...i.roles));
   const commItems = visible(communicationItems);
@@ -131,19 +132,29 @@ export function AppSidebar() {
           <button
             type="button"
             className="mx-auto flex size-8 items-center justify-center rounded-md bg-white/10 text-white/70 transition hover:bg-white/15"
-            aria-label="Rechercher"
+            aria-label="Rechercher (Ctrl+/)"
+            onClick={() => setSearchOpen(true)}
           >
             <Search className="size-4" />
           </button>
         ) : (
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-sidebar-foreground/50" />
-            <Input
-              placeholder="Recherche (Ctrl+/)"
-              className="h-9 border-white/10 bg-white/5 pl-8 text-sidebar-foreground placeholder:text-sidebar-foreground/50 focus-visible:ring-white/20"
-            />
-          </div>
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="flex h-9 items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2.5 text-left text-sm text-sidebar-foreground/50 transition hover:bg-white/10"
+          >
+            <Search className="size-4" />
+            <span className="flex-1">Recherche</span>
+            <kbd className="rounded border border-white/10 px-1 text-[10px]">
+              Ctrl+/
+            </kbd>
+          </button>
         )}
+        <SearchPalette
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          pages={[...mainItems, ...commItems, ...(isAdmin ? adminItems : [])]}
+        />
       </SidebarHeader>
 
       <div className="relative">
