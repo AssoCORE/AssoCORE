@@ -87,3 +87,12 @@ export const NEWSLETTER_WRITERS = [
   ROLE_ADMIN,
 ] as const;
 export const NEWSLETTER_SENDERS = [ROLE_COMMUNICATION, ROLE_ADMIN] as const;
+
+// B0 (#269): finance needs treasurer or admin, never admin alone. Inventory
+// isn't finance: staff and above manage it (F13).
+export const FINANCE_ROLES = [ROLE_TREASURER, ROLE_ADMIN] as const;
+export const INVENTORY_MANAGERS = [
+  ROLE_STAFF,
+  ROLE_TREASURER,
+  ROLE_ADMIN,
+] as const;
