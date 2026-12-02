@@ -106,6 +106,9 @@ redis isn't persistent in our deployments, so domain rows are the queue.
   `storage.py` prefers.
 - Login re-checks the account at most every `NC_PROBE_INTERVAL_HOURS` and re-provisions it when missing,
   but never resets a linked account's password.
+- Nextcloud answers 400 to a `Host` it doesn't trust, so the host in `NEXTCLOUD_URL` must be trusted: in
+  compose `nextcloud` is in `NEXTCLOUD_TRUSTED_DOMAINS`. In k8s `OVERWRITEHOST` does it and makes Nextcloud's
+  links public by itself, so `to_public_url()` (an `http://` prefix swap) only matters in compose (#350).
 
 ## Production secrets
 

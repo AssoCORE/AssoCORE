@@ -22,7 +22,8 @@ data:
   AUTH_REDIS_STRICT: "true"
   # Internal URL for API -> Nextcloud calls; public URL for links handed to a browser.
   NEXTCLOUD_URL: "http://nextcloud.assocore.svc.cluster.local"
-  NEXTCLOUD_PUBLIC_URL: "https://cloud.assocore.local"
+  # Nextcloud's OVERWRITEHOST already makes its links public; keep the two equal.
+  NEXTCLOUD_PUBLIC_URL: "https://files.assocore.localhost"
   NEXTCLOUD_ADMIN_USER: "admin"
   NC_LOGIN_SELF_HEAL: "true"
   ADMIN_USERNAME: "admin"
