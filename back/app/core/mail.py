@@ -2,8 +2,11 @@
 
 `send_mail()` is the single outbound path for all email in AssoCORE.
 
-Behaviour when MAIL_ENABLED=false (the default): logs at INFO and returns False
-without connecting — safe on a bare dev box with no SMTP anywhere.
+Behaviour when MAIL_ENABLED=false: logs at INFO and returns False without
+connecting — safe on a bare dev box with no SMTP anywhere.
+
+Logs never contain the recipient, the subject or the body: they are personal
+data. Callers pass a `purpose` ("password reset", ...) and log their own IDs.
 
 Behaviour on transport failure: logs at ERROR and returns False. The caller
 decides whether that matters; a courtesy side-effect (event confirmation) should
@@ -34,10 +37,15 @@ async def send_mail(
     subject: str,
     body: str,
     html: str | None = None,
+    *,
+    purpose: str = "mail",
 ) -> bool:
-    """Send an email. Returns True on success, False otherwise. Never raises."""
+    """Send an email. Returns True on success, False otherwise. Never raises.
+
+    `purpose` is the only thing logged about the message.
+    """
     if not MAIL_ENABLED:
-        log.info("MAIL_ENABLED=false — skipping send to %s: %s", to, subject)
+        log.info("MAIL_ENABLED=false: %s not sent", purpose)
         return False
 
     msg = EmailMessage()
@@ -60,6 +68,8 @@ async def send_mail(
             start_tls=SMTP_STARTTLS,
         )
         return True
-    except Exception:
-        log.error("Failed to send mail to %s (subject: %s)", to, subject, exc_info=True)
+    except Exception as exc:
+        # exc_info carries the exception, whose text can name the recipient (an
+        # SMTP 550 echoes the address): log its type only.
+        log.error("Failed to send %s (%s)", purpose, type(exc).__name__)
         return False
