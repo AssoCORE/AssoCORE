@@ -1,0 +1,70 @@
+---
+title: GDPR processing register
+description: Every processing of personal data in AssoCORE, with its purpose, lawful basis, data, recipients and retention (GDPR art. 30)
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The association running AssoCORE is the **data controller** for its members' personal data, under the GDPR and
+the French *Loi Informatique et Libertés*. This register lists each processing that AssoCORE carries out, as
+article 30 requires. An association deploying AssoCORE completes it with its own details (name, contact,
+data protection contact) and keeps it up to date.
+
+Every change that adds or changes personal data updates this page in the same pull request
+(`.claude/rules/gdpr.md`).
+
+<Aside type="caution">
+  The register is being filled in. It was created with the role audit log (R1) and password reset (A1). The
+  processings that existed before them (accounts, notifications, reminders, events, Nextcloud storage) are
+  added by the GDPR baseline (#200).
+</Aside>
+
+## Rights of the people concerned
+
+| Right | How AssoCORE provides it |
+|---|---|
+| Access and portability (art. 15, 20) | `GET /user/me/export` returns everything listed here about the user, as JSON |
+| Erasure (art. 17) | `DELETE /user/me`, or an admin's `DELETE /user/{id}` |
+| Rectification (art. 16) | The profile page (`PUT /user/me`) |
+
+## Accounts
+
+### Role-change audit log
+
+| | |
+|---|---|
+| **Purpose** | Security traceability: knowing who gave whom which role, admin rights in particular |
+| **Lawful basis** | Legitimate interest of the association in securing access to its members' data (art. 6(1)(f), art. 32) |
+| **People concerned** | Members whose roles changed, and the admins who changed them |
+| **Data** | Member ID, role, grant or revoke, admin ID, date and time |
+| **Recipients** | The association's admins (`GET /user/{id}/role-history`). The member, in their export, without the admin's ID |
+| **Processors** | None |
+| **Retention** | 24 months after the change, then deleted daily by the `purge_role_history` worker job. Configurable once the settings page exists (#199) |
+| **Erasure** | Deleting the account deletes the member's own history. Rows the account wrote about other members are kept, with the admin ID removed |
+| **Where** | `role_changes` table, `back/app/core/roles.py` |
+
+### Password reset
+
+| | |
+|---|---|
+| **Purpose** | Let a member regain access to their account when they forget their password |
+| **Lawful basis** | Performance of the service the member signed up for (art. 6(1)(b)) |
+| **People concerned** | Members who request a reset |
+| **Data** | The member's email address (to send the link). A single-use token, stored only as its SHA-256 hash in redis together with the member's ID |
+| **Recipients** | The member |
+| **Processors** | The SMTP relay that delivers the email (see *Processors*) |
+| **Retention** | The token expires after `PASSWORD_RESET_EXPIRE_MINUTES` (30 by default) and is deleted when used. AssoCORE stores neither the email nor its content |
+| **Export** | Nothing to export: nothing is kept beyond the token's 30 minutes |
+| **Erasure** | A token still pending for a deleted account no longer works, and it expires on its own |
+| **Where** | `POST /user/password/forgot` and `/reset`, `back/app/core/mail.py`, `back/app/core/tokens.py` |
+
+## Processors
+
+Personal data leaves AssoCORE only to these services, under a data-processing agreement (art. 28), and only with
+the fields each one needs.
+
+| Processor | Receives | For |
+|---|---|---|
+| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
+
+In development, mail goes to Mailpit, a local container that catches it and sends nothing out.

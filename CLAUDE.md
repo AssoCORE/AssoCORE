@@ -21,7 +21,7 @@ It processes members' personal data, so GDPR applies to every change (see the la
 - `.env` sets `COMPOSE_PROFILES=dev`, so `docker compose up --wait` runs the hot-reload app.
   `--profile prod` builds the production images; `--profile mobile` / `mobile-prod` builds the APK into `build/mobile/`.
 - Compose stops and names any missing required variable (`${VAR:?}`). Fill it in `.env`.
-- API on :8000 (Swagger at `/docs`), front on :3000, Nextcloud on :8081.
+- API on :8000 (Swagger at `/docs`), front on :3000, Nextcloud on :8081, Mailpit (caught mail) on :8025.
 
 ## Done means green
 
