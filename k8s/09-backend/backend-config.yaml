@@ -20,6 +20,11 @@ data:
   REFRESH_TOKEN_EXPIRE_DAYS: "30"
   REFRESH_GRACE_SECONDS: "10"
   AUTH_REDIS_STRICT: "true"
+  # Proxies uvicorn takes the client IP from (X-Forwarded-For): the pod network
+  # (k3s/k3d default), so Traefik. Without it, every client reaching the API
+  # through Traefik (the mobile app) shares one rate-limit bucket: Traefik's.
+  # The BFF's X-Client-IP still wins for requests from the frontend.
+  FORWARDED_ALLOW_IPS: "10.42.0.0/16"
   # Internal URL for API -> Nextcloud calls; public URL for links handed to a browser.
   NEXTCLOUD_URL: "http://nextcloud.assocore.svc.cluster.local"
   # Nextcloud's OVERWRITEHOST already makes its links public; keep the two equal.

@@ -18,7 +18,14 @@ metadata:
     # cloud.google.com/load-balancer-type: "External"
 spec:
   type: LoadBalancer
-  # externalTrafficPolicy: Local  # Uncomment for better performance and source IP preservation
+  # Cluster (the default) lets kube-proxy replace the client's IP with a node's, so
+  # Traefik's api-rate-limit, and the IP the frontend forwards to the backend, see
+  # node addresses: clients behind one node share a bucket (#351).
+  # Local keeps the client IP, but a node without a Traefik pod then drops traffic
+  # unless whatever fronts the cluster health-checks nodes (cloud load balancers,
+  # MetalLB do; nothing documents it for k3s ServiceLB). Switch once the production
+  # cluster's load balancer is known, or run Traefik on every node.
+  # externalTrafficPolicy: Local
   selector:
     app.kubernetes.io/name: traefik
     app.kubernetes.io/instance: traefik

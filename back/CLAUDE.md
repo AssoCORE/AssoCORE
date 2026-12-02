@@ -96,7 +96,8 @@ redis isn't persistent in our deployments, so domain rows are the queue.
   (`AUTH_REDIS_STRICT=false`) but refresh and logout return 503.
 - Rate limits key on the real client IP. The BFF sends it in `X-Client-IP`, proven by `BFF_SHARED_SECRET` in
   `X-BFF-Secret`. Without the right secret the header is ignored and the socket address is used, which is
-  the Next.js server's and so one limit for everyone.
+  the Next.js server's and so one limit for everyone. In k8s, uvicorn rewrites the socket address from
+  Traefik's `X-Forwarded-For` (`FORWARDED_ALLOW_IPS`), so the mobile app's clients are told apart too (#351).
 
 ## Nextcloud
 
