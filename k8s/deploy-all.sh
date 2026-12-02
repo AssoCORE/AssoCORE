@@ -578,6 +578,31 @@ if [ "$SKIP_CONFIG" = false ]; then
     prompt_password "TRAEFIK_DASHBOARD_PASSWORD" "Traefik dashboard password"
     echo ""
 
+    # Outgoing mail (password reset, later newsletters and receipts)
+    echo -e "${YELLOW}Outgoing Mail (SMTP relay)${NC}"
+    echo "In production, the relay EPITECH provides. Without one, the backend only logs"
+    echo "that a mail was not sent, and password reset doesn't work."
+    echo ""
+
+    SMTP_HOST=""; SMTP_PORT="587"; SMTP_STARTTLS="true"; SMTP_USER=""; SMTP_PASSWORD=""; MAIL_FROM=""
+    if prompt_yes_no "Configure the SMTP relay now?" "y"; then
+        MAIL_ENABLED=true
+        while [ -z "$SMTP_HOST" ]; do read -p "SMTP host: " SMTP_HOST; done
+        read -p "SMTP port [587]: " SMTP_PORT
+        SMTP_PORT=${SMTP_PORT:-587}
+        if prompt_yes_no "Use STARTTLS?" "y"; then SMTP_STARTTLS=true; else SMTP_STARTTLS=false; fi
+        read -p "SMTP username (empty if the relay needs no login): " SMTP_USER
+        if [ -n "$SMTP_USER" ]; then
+            read -p "SMTP password: " -s SMTP_PASSWORD
+            echo ""
+        fi
+        while [ -z "$MAIL_FROM" ]; do read -p "Sender address (e.g. no-reply@assocore.org): " MAIL_FROM; done
+    else
+        MAIL_ENABLED=false
+        echo -e "${YELLOW}⊘ Mail off. Fill in the mail section of k8s/.env and re-run 01-secrets/create-app-secrets.sh later.${NC}"
+    fi
+    echo ""
+
     # Create .env file
     echo -e "${BLUE}Creating .env file...${NC}"
 
@@ -619,6 +644,15 @@ GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD
 # Traefik Dashboard
 TRAEFIK_DASHBOARD_USER=$TRAEFIK_DASHBOARD_USER
 TRAEFIK_DASHBOARD_PASSWORD=$TRAEFIK_DASHBOARD_PASSWORD
+
+# Outgoing mail
+MAIL_ENABLED=$MAIL_ENABLED
+SMTP_HOST=$SMTP_HOST
+SMTP_PORT=$SMTP_PORT
+SMTP_STARTTLS=$SMTP_STARTTLS
+SMTP_USER=$SMTP_USER
+SMTP_PASSWORD=$SMTP_PASSWORD
+MAIL_FROM=$MAIL_FROM
 EOF
 
     if [ "$DEPLOYMENT_MODE" = "prod" ]; then

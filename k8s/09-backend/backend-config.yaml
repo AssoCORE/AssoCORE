@@ -33,3 +33,11 @@ data:
   NC_LOGIN_SELF_HEAL: "true"
   ADMIN_USERNAME: "admin"
   ADMIN_EMAIL: "admin@assocore.local"
+  # Outgoing mail (core/mail.py) is on. The relay (EPITECH's in production) differs
+  # per deployment, so MAIL_ENABLED, SMTP_HOST/PORT/STARTTLS/USER/PASSWORD and
+  # MAIL_FROM come from k8s/.env, through mail-secret (create-app-secrets.sh).
+  MAIL_FROM_NAME: "AssoCORE"
+  # Base of the links in emails (password reset): the frontend's public URL,
+  # matching the frontend IngressRoute in 12-ingress-apps.
+  FRONTEND_URL: "https://assocore.localhost"
+  PASSWORD_RESET_EXPIRE_MINUTES: "30"
