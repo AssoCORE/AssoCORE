@@ -15,11 +15,13 @@ tests {
     expect(res.status).to.equal(200);
   });
 
-  test("reports ok", function () {
+  test("reports ok, with the background worker running", function () {
     expect(res.body.status).to.equal("ok");
+    expect(res.body.worker.running).to.equal(true);
   });
 }
 
 docs {
   The Kubernetes liveness probe. Deliberately static: it never checks the database.
+  `worker` is the background loop's heartbeat: a growing `seconds_since_tick` means it stalled.
 }

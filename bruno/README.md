@@ -36,6 +36,8 @@ Folders run in order, and each uses what the previous ones created:
 | 05 Reminders | A member's own reminders |
 | 06 Events | Create, register, double registration refused, check-in, members can't create |
 | 07 Storage | Folder, upload, list, download, delete in the member's Nextcloud space (needs Nextcloud) |
+| 08 Roles | The role list, an admin making the member staff, refusals (member, unknown role, last admin), the audit history, the member's notification |
+| 09 My data | The member's GDPR export: profile, roles and role history |
 | 10 Password reset | Same answer for a real and an unknown address; the email read from Mailpit; the new password works and the old session is revoked (needs Mailpit and `MAIL_ENABLED=true`) |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure) |
 

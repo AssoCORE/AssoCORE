@@ -1,0 +1,26 @@
+meta {
+  name: The member was told
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/user/notification/
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("has the role notification", function () {
+    const messages = res.body.items.map((n) => n.message);
+    expect(messages).to.include("Vous avez maintenant le rôle Staff.");
+  });
+}

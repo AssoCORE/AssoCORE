@@ -1,0 +1,30 @@
+meta {
+  name: List the roles
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/role/
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("includes admin, staff and member", function () {
+    const names = res.body.items.map((r) => r.name);
+    expect(names).to.include.members(["admin", "staff", "member"]);
+  });
+}
+
+docs {
+  Any logged-in user can read the role list, so clients can label roles.
+}

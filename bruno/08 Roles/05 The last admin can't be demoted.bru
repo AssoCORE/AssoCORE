@@ -1,0 +1,28 @@
+meta {
+  name: The last admin can't be demoted
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{baseUrl}}/user/{{adminId}}/roles
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "roles": []
+  }
+}
+
+tests {
+  test("answers 409", function () {
+    expect(res.status).to.equal(409);
+  });
+}
+
+docs {
+  So the association can never lock itself out. On a stack with a second admin this answers 200 and
+  demotes the seeded admin: run it only where the seeded admin is the only one.
+}
