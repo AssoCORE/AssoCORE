@@ -3,7 +3,15 @@ import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 from fastapi.security import HTTPAuthorizationCredentials
 from jwt import ExpiredSignatureError, InvalidTokenError
 from sqlalchemy import or_
@@ -40,6 +48,7 @@ from app.core.security import (
 from app.core.pagination import limit_param, offset_param, paginate
 from app.core.rate_limit import limiter
 from app.core.tokens import (
+    PASSWORD_RESET_EXPIRE_MINUTES,
     RedisUnavailable,
     TokenStore,
     get_token_store,
@@ -333,50 +342,52 @@ async def logout_all(
 async def forgot_password(
     request: Request,
     body: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_session),
     store: TokenStore = Depends(get_token_store),
 ):
-    """Always returns 202 — revealing whether the address exists would let attackers
-    enumerate accounts. Log SMTP failures at ERROR so operators notice the outage.
+    """Always 202, and just as fast for an unknown address: anything else would let
+    an attacker enumerate accounts. The token and the email are handled after the
+    response, so a known address costs no extra time before it.
     """
     result = await session.execute(select(User).where(User.mail == str(body.mail)))
     user = result.scalars().first()
-
     if user:
-        token = secrets.token_urlsafe(32)
-        token_hash = hash_reset_token(token)
-        try:
-            await store.store_pwreset(token_hash, user.id)
-        except RedisUnavailable:
-            # Fail closed: we cannot store the token, so we must not send a link
-            # that will never work. Return 202 anyway — the enumeration protection
-            # must hold even during a backend outage.
-            log.error(
-                "Redis unavailable — could not issue password-reset for user %d",
-                user.id,
-            )
-            return
+        background_tasks.add_task(
+            _send_password_reset, store, user.id, user.firstname, user.mail
+        )
 
-        reset_link = f"{FRONTEND_URL}/reset-password?token={token}"
-        body_text = (
-            f"Hi {user.firstname},\n\n"
-            f"Someone requested a password reset for your AssoCORE account.\n\n"
-            f"Click the link below to set a new password (valid for 30 minutes):\n"
-            f"{reset_link}\n\n"
-            f"If you did not request this, you can safely ignore this email.\n\n"
-            f"— AssoCORE"
-        )
-        sent = await send_mail(
-            to=str(body.mail),
-            subject="Reset your AssoCORE password",
-            body=body_text,
-        )
-        if not sent:
-            log.error(
-                "Password-reset email delivery failed for user %d (%s)",
-                user.id,
-                body.mail,
-            )
+
+async def _send_password_reset(
+    store: TokenStore, user_id: int, firstname: str, mail: str
+) -> None:
+    """Issue a reset token and email its link. Runs after the 202 is sent."""
+    token = secrets.token_urlsafe(32)
+    try:
+        await store.store_pwreset(hash_reset_token(token), user_id)
+    except RedisUnavailable:
+        # Fail closed: a link to a token we couldn't store would never work.
+        log.error("Redis unavailable: no password reset issued for user %d", user_id)
+        return
+
+    reset_link = f"{FRONTEND_URL}/reset-password?token={token}"
+    body_text = (
+        f"Hi {firstname},\n\n"
+        f"Someone requested a password reset for your AssoCORE account.\n\n"
+        f"Click the link below to set a new password "
+        f"(valid for {PASSWORD_RESET_EXPIRE_MINUTES} minutes):\n"
+        f"{reset_link}\n\n"
+        f"If you did not request this, you can safely ignore this email.\n\n"
+        f"— AssoCORE"
+    )
+    sent = await send_mail(
+        to=mail,
+        subject="Reset your AssoCORE password",
+        body=body_text,
+        purpose="password reset",
+    )
+    if not sent:
+        log.error("Password-reset email for user %d was not delivered", user_id)
 
 
 @router.post(

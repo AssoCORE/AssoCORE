@@ -63,7 +63,7 @@ async def test_forgot_sends_email_with_reset_link(client):
 
     captured = {}
 
-    async def _capture(to, subject, body, html=None):
+    async def _capture(to, subject, body, html=None, **_):
         captured["to"] = to
         captured["subject"] = subject
         captured["body"] = body
@@ -88,7 +88,7 @@ async def _get_reset_token(client, mail: str) -> str:
     """Trigger forgot and capture the raw token from the emailed link."""
     token_holder = {}
 
-    async def _capture(to, subject, body, html=None):
+    async def _capture(to, subject, body, html=None, **_):
         # Link: {FRONTEND_URL}/reset-password?token=<token>\n
         if "token=" in body:
             token_holder["token"] = body.split("token=")[1].split()[0].strip()
@@ -190,3 +190,124 @@ async def test_reset_weak_password_rejected(client):
         json={"token": token, "password": "weak"},
     )
     assert resp.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# What #173 had to fix before merging (#193)
+# ---------------------------------------------------------------------------
+
+
+async def test_forgot_does_its_work_after_the_response(db_session):
+    """The token and the email run as a background task, so a known address
+    takes no longer to answer than an unknown one (no timing enumeration)."""
+    from fastapi import BackgroundTasks
+    from starlette.requests import Request
+
+    from app.routes.user import ForgotPasswordRequest, forgot_password
+    from app.db.models import User
+
+    user = User(
+        name="T", firstname="Timing", username="timing_user", password="x",
+        mail="timing_user@example.com",
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    tasks = BackgroundTasks()
+    store = AsyncMock()
+    request = Request({"type": "http", "headers": [], "client": ("1.2.3.4", 1)})
+    with patch("app.routes.user.send_mail", new_callable=AsyncMock) as send:
+        await forgot_password(
+            request,
+            ForgotPasswordRequest(mail="timing_user@example.com"),
+            tasks,
+            session=db_session,
+            store=store,
+        )
+        # Nothing done yet: only queued.
+        send.assert_not_awaited()
+        store.store_pwreset.assert_not_awaited()
+        assert len(tasks.tasks) == 1
+
+        await tasks()  # what Starlette runs after sending the 202
+        store.store_pwreset.assert_awaited_once()
+        send.assert_awaited_once()
+
+
+async def test_reset_email_states_the_configured_expiry(client):
+    payload = _unique_user("expiry")
+    await _register(client, payload)
+    captured = {}
+
+    async def _capture(to, subject, body, html=None, **_):
+        captured["body"] = body
+        return True
+
+    with (
+        patch("app.routes.user.PASSWORD_RESET_EXPIRE_MINUTES", 45),
+        patch("app.routes.user.send_mail", side_effect=_capture),
+    ):
+        await client.post("/user/password/forgot", json={"mail": payload["mail"]})
+    assert "valid for 45 minutes" in captured["body"]
+
+
+async def test_failed_delivery_logs_the_user_id_not_the_address(client, caplog):
+    payload = _unique_user("nolog")
+    user = await _register(client, payload)
+
+    with patch("app.routes.user.send_mail", new_callable=AsyncMock, return_value=False):
+        resp = await client.post(
+            "/user/password/forgot", json={"mail": payload["mail"]}
+        )
+    assert resp.status_code == 202
+    assert f"user {user['id']}" in caplog.text
+    assert payload["mail"] not in caplog.text
+    assert payload["firstname"] not in caplog.text
+
+
+async def test_send_mail_never_logs_the_message(caplog, monkeypatch):
+    from app.core import mail
+
+    caplog.set_level("INFO", logger="app.core.mail")
+    monkeypatch.setattr(mail, "MAIL_ENABLED", False)
+    assert await mail.send_mail(
+        "alice@example.com", "Hello Alice", "secret body", purpose="password reset"
+    ) is False
+
+    # A transport failure whose message echoes the address (as an SMTP 550 does).
+    monkeypatch.setattr(mail, "MAIL_ENABLED", True)
+
+    async def _refuse(*args, **kwargs):
+        raise OSError("550 alice@example.com: mailbox unavailable")
+
+    import aiosmtplib
+
+    monkeypatch.setattr(aiosmtplib, "send", _refuse)
+    assert await mail.send_mail(
+        "alice@example.com", "Hello Alice", "secret body", purpose="password reset"
+    ) is False
+
+    assert "password reset" in caplog.text
+    for secret in ("alice@example.com", "Hello Alice", "secret body"):
+        assert secret not in caplog.text
+
+
+async def test_no_mail_when_the_token_cannot_be_stored(client, caplog):
+    from app.core.tokens import RedisUnavailable
+
+    payload = _unique_user("redisdown")
+    user = await _register(client, payload)
+    with (
+        patch(
+            "app.core.tokens.TokenStore.store_pwreset",
+            new_callable=AsyncMock,
+            side_effect=RedisUnavailable("down"),
+        ),
+        patch("app.routes.user.send_mail", new_callable=AsyncMock) as send,
+    ):
+        resp = await client.post(
+            "/user/password/forgot", json={"mail": payload["mail"]}
+        )
+    assert resp.status_code == 202  # still: enumeration protection holds
+    send.assert_not_awaited()
+    assert f"user {user['id']}" in caplog.text
