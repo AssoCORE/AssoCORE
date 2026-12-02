@@ -15,3 +15,10 @@ data:
   APACHE_DISABLE_REWRITE_IP: "1"
   TRUSTED_PROXIES: "10.0.0.0/8"
   OVERWRITEPROTOCOL: "https"
+  # The public host, matching nextcloud-ingress and the backend's NEXTCLOUD_PUBLIC_URL.
+  # Nextcloud always trusts its overwritehost and builds every link on it, so the
+  # backend can call it as nextcloud.assocore.svc.cluster.local (otherwise 400,
+  # "untrusted domain") and gets back links a browser can open. Read on every
+  # request, unlike NEXTCLOUD_TRUSTED_DOMAINS, which only applies at install.
+  OVERWRITEHOST: "files.assocore.localhost"
+  OVERWRITECLIURL: "https://files.assocore.localhost"
