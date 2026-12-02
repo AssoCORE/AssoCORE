@@ -48,6 +48,19 @@ the end, so runs leave nothing behind.
 **Login is rate-limited** to 5 attempts per minute per client, and a run makes 4. Two full runs within the same
 minute therefore end in `429`: wait a minute between them.
 
+## Watching real-time events
+
+`GET /realtime/stream` stays open until the token expires (15 minutes), so it isn't part of a run. Watch it
+from a terminal instead: copy `accessToken` from Bruno's runtime variables (after *Log in as the admin*), then
+
+```bash
+curl -N -H "Authorization: Bearer <accessToken>" http://localhost:8000/realtime/stream
+```
+
+The stream starts with `event: ready`. Send the admin a notification from Bruno (*04 Notifications*, with
+`user_id` set to the admin's id) and an `event: notification` line appears right away. `: ping` lines keep the
+connection alive in between.
+
 ## Adding requests
 
 A backend PR that adds or changes a route adds its request here, in the matching folder, with tests for the

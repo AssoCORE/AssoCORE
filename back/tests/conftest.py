@@ -86,3 +86,21 @@ def _disable_rate_limiter():
     limiter.enabled = False
     yield
     limiter.enabled = True
+
+
+@pytest.fixture(autouse=True)
+def fake_shared_redis(monkeypatch):
+    """The process-wide redis client (real-time pub/sub) backed by fakeredis.
+
+    Returns the FakeServer, so a test can open a second client on it: a second
+    backend replica sharing the same redis.
+    """
+    from app.core import redis_client
+
+    server = fakeredis.FakeServer()
+    monkeypatch.setattr(
+        redis_client,
+        "_client",
+        fakeredis.FakeAsyncRedis(server=server, decode_responses=True),
+    )
+    return server

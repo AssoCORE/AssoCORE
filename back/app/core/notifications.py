@@ -16,6 +16,7 @@ from typing import Iterable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.realtime import publish, user_channel
 from app.db.models import Notification, Role, User
 
 log = logging.getLogger(__name__)
@@ -46,11 +47,9 @@ async def notify_many(
         return 0
 
     try:
-        session.add_all(
-            [Notification(user_id=uid, message=message, from_id=from_id) for uid in ids]
-        )
+        rows = [Notification(user_id=uid, message=message, from_id=from_id) for uid in ids]
+        session.add_all(rows)
         await session.commit()
-        return len(ids)
     except Exception:
         # Deliberately broad: a driver-level or connection error is not a
         # SQLAlchemyError, and letting one through would 500 a request whose
@@ -65,6 +64,12 @@ async def notify_many(
             "Failed to store notification for %d user(s)", len(ids), exc_info=True
         )
         return 0
+
+    # A live hint for whoever is connected; publish() never raises. Only the ID
+    # travels: clients fetch the notification itself over REST.
+    for row in rows:
+        await publish(user_channel(row.user_id), "notification", {"id": row.id})
+    return len(ids)
 
 
 async def notify_role(

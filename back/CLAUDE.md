@@ -56,6 +56,18 @@ logged by ID. Changes apply on the next request: `get_current_user` reads roles 
 
 Schemas for a new domain go in their own module (`schemas/roles.py` is the first), not in `classes.py`.
 
+## Real-time
+
+`GET /realtime/stream` is Server-Sent Events (`core/realtime.py`): the Next.js server proxies it for the
+browser, Flutter opens it directly, both with the usual bearer token.
+- After committing, call `publish(channel, event, payload)`. It never raises. Payloads are hints (IDs,
+  counters), never the only copy of the data: there is no replay, and clients refetch over REST after a
+  reconnect. Notifications already send `notification` with their ID.
+- Channels: `user_channel(id)`, which every stream follows, and topics `<kind>:<id>`. A feature makes its topic
+  followable with `@topic("poll")` on a guard deciding who may listen; unregistered kinds are refused.
+- Streams end at the token's expiry (`event: expired`) and ping every `REALTIME_PING_SECONDS`. The route closes
+  its DB session before streaming: a held session would pin a pooled connection for up to 15 minutes.
+
 ## Background worker
 
 `core/worker.py` runs one in-process loop, started in `lifespan`, on every backend replica. There is no broker:
