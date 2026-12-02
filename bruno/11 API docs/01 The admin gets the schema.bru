@@ -1,0 +1,27 @@
+meta {
+  name: The admin gets the schema
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/admin/openapi.json
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("is the OpenAPI schema", function () {
+    expect(res.body.openapi).to.be.a("string");
+    expect(res.body.paths).to.have.property("/user/login");
+  });
+}
+
+docs {
+  In production the public /docs, /redoc and /openapi.json are off (they would map every route for an
+  attacker), and this admin-only route is the way to get the schema. In development both work.
+}

@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 
@@ -34,7 +35,15 @@ async def lifespan(_: FastAPI):
     await redis_client.close()
 
 
-app = FastAPI(docs_url="/docs", lifespan=lifespan)
+def docs_urls(environment: str | None) -> dict:
+    """Public API docs in development only. In production the schema would map
+    every route for an attacker, so only admins get it, at /admin/openapi.json."""
+    if environment == "production":
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+
+
+app = FastAPI(lifespan=lifespan, **docs_urls(os.getenv("ENVIRONMENT")))
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
