@@ -64,6 +64,19 @@ spec:
       middlewares:
         - name: security-headers
         - name: api-rate-limit
+    # The real-time stream (Server-Sent Events), which the mobile app opens directly;
+    # the web app goes through the frontend instead. Its own rate limit, so that a
+    # wave of reconnects (every client after a backend rollout) neither gets throttled
+    # by nor drains api-rate-limit. No buffering or compress middleware here: they
+    # would hold text/event-stream back.
+    - match: Host(`api.assocore.localhost`) && Path(`/realtime/stream`)
+      kind: Rule
+      services:
+        - name: backend
+          port: 8000
+      middlewares:
+        - name: security-headers
+        - name: realtime-rate-limit
   tls:
     secretName: assocore-api-tls
 ---
@@ -187,4 +200,20 @@ spec:
   rateLimit:
     average: 100
     burst: 50
+    period: 1s
+---
+# Middleware: Rate limiting for opening real-time streams
+# A client opens one stream per token (at most every 15 min), so the steady rate is
+# low; the burst absorbs everyone reconnecting at once. Keyed like api-rate-limit on
+# the remote address, which every client may share while the traefik Service keeps
+# the default externalTrafficPolicy. Each attempt costs the backend one token check.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: realtime-rate-limit
+  namespace: assocore
+spec:
+  rateLimit:
+    average: 20
+    burst: 500
     period: 1s

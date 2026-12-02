@@ -30,6 +30,17 @@ data:
         http:
           tls:
             certResolver: letsencrypt
+        # The real-time stream (GET /realtime/stream, Server-Sent Events) stays open
+        # up to 15 min, until its token expires. These are Traefik's defaults, spelt
+        # out so they aren't tightened by accident:
+        # - writeTimeout must stay 0: any other value cuts every stream at that age.
+        # - readTimeout only bounds reading the request; it doesn't close a stream
+        #   that runs past it (checked: a 150 s stream through Traefik 3.0.4 and 3.8).
+        transport:
+          respondingTimeouts:
+            readTimeout: 60s
+            writeTimeout: 0s
+            idleTimeout: 180s
       traefik:
         address: ":9000"
 
