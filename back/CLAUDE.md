@@ -37,6 +37,14 @@ Only `core/notifications.py` writes the `notifications` table. Call `notify()` /
 swallow every exception, so a failed notification costs only itself, provided the triggering work is already
 committed. `POST /user/notification/` raises normally, since creating one is its whole purpose.
 
+## Mail
+
+- `core/mail.py` `send_mail(to, subject, body, html=None, *, purpose=...)` is the only way out. It never raises:
+  it returns False on failure, and logs only `purpose`, never the address, subject or body.
+- With `MAIL_ENABLED=false` nothing is sent. In dev, compose's Mailpit catches everything at http://localhost:8025.
+- Do slow or revealing mail work after the response (`BackgroundTasks`), as `/user/password/forgot` does: its
+  202 must take as long for an unknown address as for a real one.
+
 ## Background worker
 
 `core/worker.py` runs one in-process loop, started in `lifespan`, on every backend replica. There is no broker:
