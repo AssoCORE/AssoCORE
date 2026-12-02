@@ -28,6 +28,7 @@ from app.core.dependencies import (
 from app.core.crypto import decrypt_secret
 from app.core.mail import FRONTEND_URL, send_mail
 from app.core.notifications import notify, notify_role
+from app.core.realtime import publish, user_channel
 from app.core.nextcloud import get_admin_nc
 from app.core.nextcloud import (
     NC_PROBE_INTERVAL_HOURS,
@@ -688,6 +689,8 @@ async def create_notification(
     session.add(notification)
     await session.commit()
     await session.refresh(notification)
+    # The same live hint core/notifications.py sends for the notifications it writes.
+    await publish(user_channel(target.id), "notification", {"id": notification.id})
     return notification
 
 
