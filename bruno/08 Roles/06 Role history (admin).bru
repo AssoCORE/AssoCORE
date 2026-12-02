@@ -1,0 +1,28 @@
+meta {
+  name: Role history (admin)
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/user/{{memberId}}/role-history
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("records who granted staff", function () {
+    const last = res.body.items[0];
+    expect(last.action).to.equal("grant");
+    expect(last.role.name).to.equal("staff");
+    expect(last.changed_by).to.equal(bru.getVar("adminId"));
+  });
+}
+
+docs {
+  The role audit log (GDPR art. 32): kept 24 months, then purged daily by the background worker.
+}

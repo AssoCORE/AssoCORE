@@ -1,0 +1,23 @@
+meta {
+  name: An unknown role is refused
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/user/{{memberId}}/roles
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "roles": ["wizard"]
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}

@@ -1,0 +1,37 @@
+meta {
+  name: Export my data
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/user/me/export
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("is a JSON download of the member's own data", function () {
+    expect(res.headers["content-disposition"]).to.contain("attachment");
+    expect(res.body.profile.username).to.equal(bru.getVar("memberUsername"));
+    expect(res.body.profile).to.not.have.property("password");
+  });
+
+  test("includes their role history, without the admin's id", function () {
+    const history = res.body.role_history;
+    expect(history.map((h) => h.role)).to.include("staff");
+    expect(history[0]).to.not.have.property("changed_by");
+  });
+}
+
+docs {
+  Access and portability (GDPR art. 15 and 20). Each feature adds its own section to this export.
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Members can't assign roles
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{baseUrl}}/user/{{memberId}}/roles
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "roles": ["admin"]
+  }
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  Not even to themselves: only admins assign roles.
+}
