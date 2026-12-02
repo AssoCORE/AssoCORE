@@ -1,0 +1,23 @@
+meta {
+  name: Read the reset link
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{mailpitUrl}}/api/v1/message/{{mailpitMessageId}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const match = res.body.Text.match(/token=([A-Za-z0-9_-]+)/);
+  bru.setVar("resetToken", match ? match[1] : "");
+}
+
+tests {
+  test("contains a reset link with its expiry", function () {
+    expect(res.body.Text).to.contain("/reset-password?token=");
+    expect(res.body.Text).to.match(/valid for \d+ minutes/);
+  });
+}
