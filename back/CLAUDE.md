@@ -17,6 +17,8 @@ FastAPI with async SQLAlchemy (MariaDB in the stack, SQLite in tests), redis, an
   the schemas, and `front/lib/auth/schemas.ts` mirrors the password, phone and email rules exactly: change both
   together, or users get 422s the form didn't warn about.
 - `UserOut` deliberately carries no notifications or reminders: clients use their paginated routes.
+- With `ENVIRONMENT=production` (compose prod profile, k8s), `/docs`, `/redoc` and `/openapi.json` are off.
+  Admins get the schema from `GET /admin/openapi.json`.
 
 ## Database
 
