@@ -1,0 +1,27 @@
+meta {
+  name: An unknown address gets the same answer
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/user/password/forgot
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "mail": "nobody_at_all@example.com"
+  }
+}
+
+tests {
+  test("answers 202, like a real address", function () {
+    expect(res.status).to.equal(202);
+  });
+}
+
+docs {
+  Enumeration protection: the API never tells whether an address has an account.
+}

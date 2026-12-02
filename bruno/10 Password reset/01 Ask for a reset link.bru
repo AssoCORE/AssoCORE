@@ -1,0 +1,27 @@
+meta {
+  name: Ask for a reset link
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/user/password/forgot
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "mail": "{{memberMail}}"
+  }
+}
+
+tests {
+  test("answers 202", function () {
+    expect(res.status).to.equal(202);
+  });
+}
+
+docs {
+  The token and the email are handled after this response, so it takes as long as for an unknown address.
+}

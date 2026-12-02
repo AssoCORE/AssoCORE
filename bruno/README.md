@@ -36,13 +36,14 @@ Folders run in order, and each uses what the previous ones created:
 | 05 Reminders | A member's own reminders |
 | 06 Events | Create, register, double registration refused, check-in, members can't create |
 | 07 Storage | Folder, upload, list, download, delete in the member's Nextcloud space (needs Nextcloud) |
+| 10 Password reset | Same answer for a real and an unknown address; the email read from Mailpit; the new password works and the old session is revoked (needs Mailpit and `MAIL_ENABLED=true`) |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure) |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of
 view override it with `memberToken`. Each run registers a new demo member (`demo_<timestamp>`) and deletes it at
 the end, so runs leave nothing behind.
 
-**Login is rate-limited** to 5 attempts per minute per client, and a run makes 3. Two full runs within the same
+**Login is rate-limited** to 5 attempts per minute per client, and a run makes 4. Two full runs within the same
 minute therefore end in `429`: wait a minute between them.
 
 ## Adding requests

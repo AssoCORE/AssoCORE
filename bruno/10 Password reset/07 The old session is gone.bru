@@ -1,0 +1,25 @@
+meta {
+  name: The old session is gone
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/user/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 401", function () {
+    expect(res.status).to.equal(401);
+  });
+}
+
+docs {
+  Resetting a password kills every existing session, in case the old password was stolen.
+}

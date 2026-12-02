@@ -1,0 +1,36 @@
+meta {
+  name: Find the email in Mailpit
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{mailpitUrl}}/api/v1/search?query=to:{{memberMail}}
+  body: none
+  auth: none
+}
+
+params:query {
+  query: to:{{memberMail}}
+}
+
+script:pre-request {
+  // The email is sent just after the 202: give it a moment to arrive.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+}
+
+script:post-response {
+  bru.setVar("mailpitMessageId", res.body.messages[0].ID);
+}
+
+tests {
+  test("the reset email arrived", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.messages.length).to.be.greaterThan(0);
+  });
+}
+
+docs {
+  Needs Mailpit (part of `docker compose up`) and `MAIL_ENABLED=true` in the repo-root `.env`.
+  Mailpit catches every email in dev; its inbox is at http://localhost:8025.
+}
