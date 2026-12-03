@@ -169,6 +169,31 @@ kubectl create secret generic bff-secret \
 echo -e "${GREEN}✓ BFF shared secret created/updated${NC}"
 echo ""
 
+# Create the outgoing mail settings, read by the backend: the switch, the sender
+# and the SMTP relay. Checked here, not with REQUIRED_VARS, so that a cluster
+# can still be deployed with MAIL_ENABLED=false before the relay is known.
+echo -e "${YELLOW}Creating mail secret...${NC}"
+MAIL_ENABLED="${MAIL_ENABLED:-true}"
+if [ "$MAIL_ENABLED" = "true" ] && { [ -z "$SMTP_HOST" ] || [ -z "$MAIL_FROM" ]; }; then
+    echo -e "${RED}Error: MAIL_ENABLED=true needs SMTP_HOST and MAIL_FROM in $ENV_FILE${NC}"
+    echo -e "${YELLOW}Fill in the SMTP relay, or set MAIL_ENABLED=false to deploy without mail.${NC}"
+    exit 1
+fi
+
+kubectl create secret generic mail-secret \
+    --from-literal=MAIL_ENABLED="$MAIL_ENABLED" \
+    --from-literal=MAIL_FROM="$MAIL_FROM" \
+    --from-literal=SMTP_HOST="$SMTP_HOST" \
+    --from-literal=SMTP_PORT="${SMTP_PORT:-587}" \
+    --from-literal=SMTP_STARTTLS="${SMTP_STARTTLS:-true}" \
+    --from-literal=SMTP_USER="$SMTP_USER" \
+    --from-literal=SMTP_PASSWORD="$SMTP_PASSWORD" \
+    --namespace="$NAMESPACE" \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+echo -e "${GREEN}✓ Mail secret created/updated (MAIL_ENABLED=$MAIL_ENABLED)${NC}"
+echo ""
+
 echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}Secrets Created Successfully!${NC}"
 echo -e "${GREEN}========================================${NC}"

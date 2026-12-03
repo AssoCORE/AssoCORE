@@ -115,3 +115,5 @@ redis isn't persistent in our deployments, so domain rows are the queue.
 - `NC_APP_PASSWORD_KEY`: an independent Fernet key. It otherwise derives from `SECRET_KEY`, so one leak would
   decrypt every stored app password.
 - `ADMIN_PASSWORD`: without it no admin account is seeded.
+- Mail: in k8s, `MAIL_ENABLED`, `MAIL_FROM` and `SMTP_*` live in `mail-secret`, built from `k8s/.env` by
+  `create-app-secrets.sh`, which refuses `MAIL_ENABLED=true` without `SMTP_HOST` and `MAIL_FROM`.

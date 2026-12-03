@@ -111,6 +111,13 @@ spec:
             - secretRef:
                 name: bff-secret
                 optional: true
+            # MAIL_ENABLED, MAIL_FROM and the SMTP relay (SMTP_HOST, SMTP_PORT,
+            # SMTP_STARTTLS, SMTP_USER, SMTP_PASSWORD), from k8s/.env through
+            # k8s/01-secrets/create-app-secrets.sh. optional: true like the others:
+            # without it mail is off (MAIL_ENABLED defaults to false), the rollout isn't blocked.
+            - secretRef:
+                name: mail-secret
+                optional: true
           livenessProbe:
             httpGet:
               path: /health

@@ -578,57 +578,76 @@ if [ "$SKIP_CONFIG" = false ]; then
     prompt_password "TRAEFIK_DASHBOARD_PASSWORD" "Traefik dashboard password"
     echo ""
 
+    # Outgoing mail (password reset, later newsletters and receipts)
+    echo -e "${YELLOW}Outgoing Mail (SMTP relay)${NC}"
+    echo "In production, the relay EPITECH provides. Without one, the backend only logs"
+    echo "that a mail was not sent, and password reset doesn't work."
+    echo ""
+
+    SMTP_HOST=""; SMTP_PORT="587"; SMTP_STARTTLS="true"; SMTP_USER=""; SMTP_PASSWORD=""; MAIL_FROM=""
+    if prompt_yes_no "Configure the SMTP relay now?" "y"; then
+        MAIL_ENABLED=true
+        while [ -z "$SMTP_HOST" ]; do read -p "SMTP host: " SMTP_HOST; done
+        read -p "SMTP port [587]: " SMTP_PORT
+        SMTP_PORT=${SMTP_PORT:-587}
+        if prompt_yes_no "Use STARTTLS?" "y"; then SMTP_STARTTLS=true; else SMTP_STARTTLS=false; fi
+        read -p "SMTP username (empty if the relay needs no login): " SMTP_USER
+        if [ -n "$SMTP_USER" ]; then
+            read -p "SMTP password: " -s SMTP_PASSWORD
+            echo ""
+        fi
+        while [ -z "$MAIL_FROM" ]; do read -p "Sender address (e.g. no-reply@assocore.org): " MAIL_FROM; done
+    else
+        MAIL_ENABLED=false
+        echo -e "${YELLOW}⊘ Mail off. Fill in the mail section of k8s/.env and re-run 01-secrets/create-app-secrets.sh later.${NC}"
+    fi
+    echo ""
+
     # Create .env file
     echo -e "${BLUE}Creating .env file...${NC}"
 
-    cat > "$ENV_FILE" <<EOF
-# AssoCORE Environment Configuration
-# Generated on $(date)
+    # Values go in shell-quoted (%q): this script and create-app-secrets.sh `source`
+    # the file, where an unquoted password containing $, # or a space is silently
+    # truncated or run as a command.
+    env_var() { printf '%s=%q\n' "$1" "${!1}"; }
+    {
+        echo "# AssoCORE Environment Configuration"
+        echo "# Generated on $(date)"
+        echo ""
+        echo "# Deployment Mode: $DEPLOYMENT_MODE"
+        env_var DEPLOYMENT_MODE
+        echo ""
 
-# Deployment Mode: $DEPLOYMENT_MODE
-DEPLOYMENT_MODE=$DEPLOYMENT_MODE
+        # Add GitHub credentials only if configured
+        if [ "$SKIP_GHCR" = false ]; then
+            echo "# GitHub Container Registry"
+            env_var GITHUB_USER
+            env_var GITHUB_TOKEN
+            echo ""
+        fi
 
-EOF
+        echo "# MariaDB Database"
+        for v in MARIADB_ROOT_PASSWORD MARIADB_DATABASE MARIADB_USER MARIADB_PASSWORD; do env_var "$v"; done
+        echo ""
+        echo "# Nextcloud"
+        for v in NEXTCLOUD_ADMIN_USER NEXTCLOUD_ADMIN_PASSWORD; do env_var "$v"; done
+        echo ""
+        echo "# Grafana"
+        for v in GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD; do env_var "$v"; done
+        echo ""
+        echo "# Traefik Dashboard"
+        for v in TRAEFIK_DASHBOARD_USER TRAEFIK_DASHBOARD_PASSWORD; do env_var "$v"; done
+        echo ""
+        echo "# Outgoing mail"
+        for v in MAIL_ENABLED SMTP_HOST SMTP_PORT SMTP_STARTTLS SMTP_USER SMTP_PASSWORD MAIL_FROM; do env_var "$v"; done
 
-    # Add GitHub credentials only if configured
-    if [ "$SKIP_GHCR" = false ]; then
-        cat >> "$ENV_FILE" <<EOF
-# GitHub Container Registry
-GITHUB_USER=$GITHUB_USER
-GITHUB_TOKEN=$GITHUB_TOKEN
-
-EOF
-    fi
-
-    # MariaDB Database
-    cat >> "$ENV_FILE" <<EOF
-# MariaDB Database
-MARIADB_ROOT_PASSWORD=$MARIADB_ROOT_PASSWORD
-MARIADB_DATABASE=$MARIADB_DATABASE
-MARIADB_USER=$MARIADB_USER
-MARIADB_PASSWORD=$MARIADB_PASSWORD
-
-# Nextcloud
-NEXTCLOUD_ADMIN_USER=$NEXTCLOUD_ADMIN_USER
-NEXTCLOUD_ADMIN_PASSWORD=$NEXTCLOUD_ADMIN_PASSWORD
-
-# Grafana
-GRAFANA_ADMIN_USER=$GRAFANA_ADMIN_USER
-GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD
-
-# Traefik Dashboard
-TRAEFIK_DASHBOARD_USER=$TRAEFIK_DASHBOARD_USER
-TRAEFIK_DASHBOARD_PASSWORD=$TRAEFIK_DASHBOARD_PASSWORD
-EOF
-
-    if [ "$DEPLOYMENT_MODE" = "prod" ]; then
-        cat >> "$ENV_FILE" <<EOF
-
-# Production Domain Configuration
-DOMAIN_NAME=$DOMAIN_NAME
-LETSENCRYPT_EMAIL=$LETSENCRYPT_EMAIL
-EOF
-    fi
+        if [ "$DEPLOYMENT_MODE" = "prod" ]; then
+            echo ""
+            echo "# Production Domain Configuration"
+            env_var DOMAIN_NAME
+            env_var LETSENCRYPT_EMAIL
+        fi
+    } > "$ENV_FILE"
 
     echo -e "${GREEN}✓ Configuration saved to $ENV_FILE${NC}"
     echo ""
