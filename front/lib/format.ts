@@ -25,14 +25,6 @@ export function formatRelativeFromNow(date: Date): string {
   return `Il y a ${formatDistanceToNow(date, { locale: fr })}`;
 }
 
-export function formatEuros(amount: number): string {
-  return new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: "EUR",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
 export function formatEventRange(
   event: { start_date: string; end_date: string },
   dayFormat = "d MMMM yyyy"
@@ -44,4 +36,33 @@ export function formatEventRange(
     return `${day} · ${format(start, "HH:mm")} à ${format(end, "HH:mm")}`;
   }
   return `${day} ${format(start, "HH:mm")} → ${format(end, dayFormat, { locale: fr })} ${format(end, "HH:mm")}`;
+}
+
+const unitLabel = {
+  days: ["jour", "jours"],
+  months: ["mois", "mois"],
+  years: ["an", "ans"],
+} as const;
+
+/** "12 mois", "1 an", "30 jours". */
+export function formatDuration(
+  value: number,
+  unit: "days" | "months" | "years"
+) {
+  return `${value} ${unitLabel[unit][value > 1 ? 1 : 0]}`;
+}
+
+/**
+ * A notification's `link` (#238) as an in-app path, or null. Only same-origin
+ * paths are followed: never "//host" or a scheme.
+ */
+export function inAppLink(link: string | null | undefined) {
+  if (
+    !link ||
+    !link.startsWith("/") ||
+    link.startsWith("//") ||
+    link.startsWith("/\\")
+  )
+    return null;
+  return link;
 }

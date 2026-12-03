@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { AppSidebar } from "@/components/custom/sidebar";
 import { TopBar } from "@/components/custom/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
+import { useNotificationToasts } from "@/hooks/use-notification-toasts";
 import type { NotificationOut } from "@/lib/types";
 
 export function AppShell({
@@ -16,6 +18,7 @@ export function AppShell({
   notifications: NotificationOut[];
   unreadCount: number;
 }) {
+  useNotificationToasts();
   return (
     <SidebarProvider>
       <AppSidebar />
@@ -25,6 +28,7 @@ export function AppShell({
           {children}
         </main>
       </SidebarInset>
+      <Toaster position="bottom-right" closeButton />
     </SidebarProvider>
   );
 }

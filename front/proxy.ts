@@ -9,7 +9,9 @@ import { isExpired } from "@/lib/auth/jwt";
 import { BACKEND_URL, forwardingHeaders } from "@/lib/backend";
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|login|register).*)"],
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|login|register|forgot-password|reset-password|confidentialite|invitation|newsletter/subscribe|newsletter/confirm|newsletter/unsubscribe|payment/success|payment/cancel|don|pay/).*)",
+  ],
 };
 
 // next/headers isn't available here, so backendFetch can't read the browser's

@@ -106,8 +106,8 @@ export async function undoCheckIn(eventId: number, userId: number) {
 
 // --- Profile / account ---
 
+// Mirrors UserUpdate. No username: it can't change once the account exists (#198).
 export type ProfileUpdate = {
-  username?: string;
   firstname?: string;
   name?: string;
   mail?: string;
@@ -293,6 +293,6 @@ export async function setNextcloudUserEnabled(
           method: "PUT",
         }
       ),
-    "/adminEvent"
+    "/adminStorage"
   );
 }

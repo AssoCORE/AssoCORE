@@ -4,20 +4,26 @@ import {
   Calendar,
   ChevronLeft,
   ClipboardCheck,
+  MessagesSquare,
   Ticket,
   Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-
+import { useAuth } from "@/components/auth/AuthProvider";
 import { EventManageMenu } from "@/components/custom/event-manage-menu";
+import { EventStaffPicker } from "@/components/custom/event-staff-picker";
+import { EventTickets } from "@/components/custom/event-tickets";
+import { TicketButton } from "@/components/custom/ticket-button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { eventStatus, useEventActions } from "@/hooks/use-event-actions";
+import { formatCents } from "@/lib/finance";
 import { formatEventRange } from "@/lib/format";
-import { initialsOf } from "@/lib/roles";
+import { mockPriceOf } from "@/lib/mock/tickets";
+import { FINANCE_ROLES, hasRole, initialsOf } from "@/lib/roles";
 import type { EventOut, PeopleById } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +40,9 @@ export function EventDetail({
   });
   const { registered, past, pending, error, privileged } = actions;
   const status = eventStatus(event, registered);
+  const me = useAuth();
+  // Mock until #302 adds the price to EventOut.
+  const price = mockPriceOf(event.id);
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
@@ -83,6 +92,9 @@ export function EventDetail({
               <Info icon={Ticket} label="Places restantes">
                 {event.is_full ? "Complet" : event.spots_left}
               </Info>
+              <Info icon={Ticket} label="Prix">
+                {price ? formatCents(price) : "Gratuit"}
+              </Info>
               {privileged && (
                 <Info icon={ClipboardCheck} label="Présents">
                   {event.attendee_ids.length}/{event.registered_count}
@@ -97,7 +109,36 @@ export function EventDetail({
               </p>
             </section>
 
-            {!past && (
+            {actions.canEdit && <EventStaffPicker staffIds={event.staff_ids} />}
+            {/* Ticket list: finance roles and the event's organisers. */}
+            {price !== null &&
+              (actions.canEdit || hasRole(me, ...FINANCE_ROLES)) && (
+                <EventTickets eventId={event.id} />
+              )}
+
+            {/* The event chat holds registrants, event staff and admins (#237). */}
+            {(registered || privileged || actions.canEdit) && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="self-start"
+              >
+                <Link href={`/messages?event=${event.id}`}>
+                  <MessagesSquare />
+                  Discussion
+                </Link>
+              </Button>
+            )}
+
+            {!past && price && !registered && (
+              <TicketButton
+                event={event}
+                priceCents={price}
+                className="self-start"
+              />
+            )}
+            {!past && !(price && !registered) && (
               <Button
                 variant={registered ? "outline" : "default"}
                 className="self-start"

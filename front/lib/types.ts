@@ -11,6 +11,8 @@ export type NotificationOut = {
   message: string;
   from_id: number | null;
   read: boolean;
+  /** In-app path the notification opens (#238's notification_links). Optional until it merges. */
+  link?: string | null;
 };
 
 export type ReminderOut = {
@@ -48,13 +50,6 @@ export type StorageNode = {
   file_id: string;
 };
 
-/** Shape returned by the admin-only `GET /nextcloud/files/{username}`. */
-export type AdminFileEntry = {
-  name: string;
-  is_dir: boolean;
-  size: number;
-};
-
 /** `POST /nextcloud/link/init` — open `login_url`, then poll with `handle`. */
 export type NcLinkInit = {
   login_url: string;
@@ -75,16 +70,652 @@ export type NcLinkStatus = {
 
 // --- Not backed by the API yet (mock data only) ---
 
-export type BudgetRequest = {
-  id: string;
-  date: Date;
-  name: string;
-  reason: string;
-  amountEur: number;
-};
-
 /** Display names by user id, for lists of participants. Only admins can build it. */
 export type PeopleById = Record<
   number,
   { firstname: string; name: string; username: string }
 >;
+
+// --- R1 role assignment (#178, not merged yet) ---
+// Shapes follow the story's Technical Notes (#177); check them against the backend
+// schemas when wiring.
+
+/** `PUT /user/{id}/roles` body: the full desired set, `member` always included. */
+export type RolesUpdate = { roles: string[] };
+
+/** One row of `GET /user/{id}/role-history` (a `Page`, newest first). */
+export type RoleChangeOut = {
+  id: number;
+  role: string;
+  action: "grant" | "revoke";
+  /** Null for the seed, or once the admin who made the change deleted their account. */
+  changed_by: { id: number; firstname: string; name: string } | null;
+  created_at: string;
+};
+
+// --- P4 settings (#199, not merged yet) ---
+
+/** One retention key of the `settings` table, with the bounds the API enforces. */
+export type RetentionRule = {
+  key: string;
+  /** What is kept, in plain words. */
+  data: string;
+  /** When the clock starts, e.g. "après création". */
+  from: string;
+  unit: "days" | "months" | "years";
+  value: number;
+  default: number;
+  min: number;
+  max: number;
+  /** Set when `min` is a legal floor rather than a sanity bound. */
+  legalBasis?: string;
+};
+
+// --- A2 invitations (#187, not merged yet) ---
+
+export type InvitationStatus = "pending" | "expired" | "accepted" | "revoked";
+
+/** One row of `GET /invitation/` (a `Page`). */
+export type InvitationOut = {
+  id: number;
+  email: string;
+  /** Extra roles on top of `member`. */
+  roles: string[];
+  invited_by: { id: number; firstname: string; name: string } | null;
+  status: InvitationStatus;
+  expires_at: string;
+  created_at: string;
+};
+
+/** `GET /public/invitation/{token}`: just enough to greet the invitee. */
+export type PublicInvitationOut = {
+  email: string;
+  inviter_firstname: string | null;
+};
+
+/** `POST /public/invitation/{token}/accept`. */
+export type InvitationAccept = {
+  username: string;
+  firstname: string;
+  name: string;
+  password: string;
+  phone?: string;
+  birth_date?: string;
+  newsletter_opt_in: boolean;
+};
+
+// --- E1 member directory (#208, not merged yet) ---
+
+/** What members may see of each other (art. 25): no email, no phone. */
+export type MemberCard = {
+  id: number;
+  firstname: string;
+  name: string;
+  username: string;
+};
+
+// --- F5 newsletter (#260 / #261, not merged yet) ---
+
+/** `GET /newsletter/subscription`: the caller's own consent (latest log row). */
+export type NewsletterSubscription = {
+  subscribed: boolean;
+  /** When the latest opt-in or opt-out was recorded; null if never asked. */
+  changed_at: string | null;
+  wording_version: number | null;
+};
+
+/** One row of `GET /newsletter/subscribers?q=` (a `Page`), external only. */
+export type NewsletterSubscriberOut = {
+  id: number;
+  email: string;
+  name: string | null;
+  status: "pending" | "active";
+  created_at: string;
+  confirmed_at: string | null;
+};
+
+export type NewsletterStatus =
+  | "draft"
+  | "scheduled"
+  | "sending"
+  | "sent"
+  | "canceled"
+  | "failed";
+
+/** Resolved when sending starts, de-duplicated by lower-cased email. */
+export type NewsletterAudience = {
+  members: boolean;
+  event_ids: number[];
+  external: boolean;
+};
+
+/** `GET /newsletter/{id}` (#261); the list returns the same rows in a `Page`. */
+export type NewsletterOut = {
+  id: number;
+  author: MemberCard | null;
+  subject: string;
+  body_md: string;
+  audience: NewsletterAudience;
+  status: NewsletterStatus;
+  scheduled_at: string | null;
+  sent_by: MemberCard | null;
+  started_at: string | null;
+  finished_at: string | null;
+  recipients_count: number;
+  sent_count: number;
+  failed_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** `POST /newsletter/{id}/images`: re-encoded, EXIF stripped; the body cites `asset:<id>`. */
+export type NewsletterImageOut = {
+  id: number;
+  filename: string;
+  content_type: string;
+  size: number;
+};
+
+// --- F9 activity feed (#222, not merged yet) ---
+
+export const REACTION_EMOJIS = ["👍", "❤️", "🎉", "😂", "😮"] as const;
+export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
+
+export type PostKind = "post" | "event" | "poll" | "newsletter";
+
+export type PostImageOut = { id: number; url: string; alt: string };
+
+/** One row of `GET /feed/` (a `Page`, pinned first, then newest). */
+export type PostOut = {
+  id: number;
+  kind: PostKind;
+  /** Null once the author deleted their account ("Utilisateur supprimé"). */
+  author: MemberCard | null;
+  title: string | null;
+  body_md: string | null;
+  audience: "all" | "roles";
+  audience_roles: string[];
+  pinned: boolean;
+  comments_enabled: boolean;
+  event: { id: number; title: string; start_date: string } | null;
+  poll: { id: number; question: string; closes_at: string | null } | null;
+  newsletter: { id: number; subject: string } | null;
+  images: PostImageOut[];
+  reactions: {
+    emoji: ReactionEmoji;
+    count: number;
+    mine: boolean;
+    names: string[];
+  }[];
+  comment_count: number;
+  created_at: string;
+  edited_at: string | null;
+};
+
+/** `POST /feed/` and `PUT /feed/{id}`. */
+export type PostCreate = {
+  title: string | null;
+  body_md: string;
+  audience: "all" | "roles";
+  audience_roles: string[];
+  comments_enabled: boolean;
+};
+
+/** `GET /feed/{id}/comments` (a `Page`). Shared shape with F6 messages. */
+export type CommentOut = {
+  id: number;
+  author: MemberCard | null;
+  /** Null when deleted, except for moderators (admin, communication). */
+  body: string | null;
+  created_at: string;
+  edited_at: string | null;
+  deleted_at: string | null;
+};
+
+export type RevisionOut = { id: number; body: string; created_at: string };
+
+// --- F8 polls (#231, not merged yet) ---
+
+export type PollMode = "public" | "hidden" | "anonymous";
+export type PollResultsVisibility = "always" | "after_vote" | "after_close";
+
+/** `GET /poll/{id}` as the caller may see it: the server applies the visibility rules. */
+export type PollOut = {
+  id: number;
+  creator: MemberCard | null;
+  question: string;
+  description: string | null;
+  mode: PollMode;
+  max_choices: number;
+  results_visibility: PollResultsVisibility;
+  audience: "all" | "roles";
+  audience_roles: string[];
+  announce_in_feed: boolean;
+  closes_at: string | null;
+  closed_at: string | null;
+  created_at: string;
+  options: {
+    id: number;
+    label: string;
+    /** Null while the caller may not see counts. */
+    count: number | null;
+    /** `public` polls only, once results are visible. */
+    voters: MemberCard[] | null;
+  }[];
+  /** The caller's choices; null for an anonymous poll (unknowable by design). */
+  my_votes: number[] | null;
+  has_voted: boolean;
+  participation_count: number;
+  results_visible: boolean;
+  /** Anonymous poll closed with fewer than POLL_ANONYMOUS_MIN_VOTERS voters. */
+  too_few_voters: boolean;
+  /** Options can't be edited once someone voted. */
+  locked: boolean;
+};
+
+/** `POST /poll/` and `PUT /poll/{id}`. */
+export type PollCreate = {
+  question: string;
+  description: string | null;
+  mode: PollMode;
+  max_choices: number;
+  results_visibility: PollResultsVisibility;
+  audience: "all" | "roles";
+  audience_roles: string[];
+  announce_in_feed: boolean;
+  closes_at: string | null;
+  options: string[];
+};
+
+// --- F6 messaging (#237 / #238, not merged yet) ---
+
+export type ConversationKind = "direct" | "group" | "event" | "role";
+
+/** One row of `GET /conversation/` (a `Page`, latest activity first). */
+export type ConversationOut = {
+  id: number;
+  kind: ConversationKind;
+  /** Group name, event title or role name; null for a DM (show the other person). */
+  title: string | null;
+  event_id: number | null;
+  role: string | null;
+  members: MemberCard[];
+  my_role: "owner" | "member";
+  /** False in announcement channels for non-staff, and once archived. */
+  can_post: boolean;
+  archived_at: string | null;
+  last_message: {
+    sender: MemberCard | null;
+    preview: string;
+    created_at: string;
+    deleted: boolean;
+  } | null;
+  unread_count: number;
+};
+
+export type AttachmentOut = {
+  id: number;
+  filename: string;
+  content_type: string;
+  size: number;
+  /** Through the BFF: `GET /attachment/{id}` checks membership. */
+  url: string;
+};
+
+export type MessageOut = {
+  id: number;
+  conversation_id: number;
+  sender: MemberCard | null;
+  /** Null when deleted, except for admins outside DMs with include_deleted. */
+  body: string | null;
+  created_at: string;
+  edited_at: string | null;
+  deleted: boolean;
+  attachments: AttachmentOut[];
+};
+
+/** `GET /conversation/{id}/messages?before_id=&limit=`: cursor pages, newest last. */
+export type MessagesPage = { items: MessageOut[]; has_more: boolean };
+
+// --- F7 storage (#249 / #250, not merged yet) ---
+
+export type SharedFolderPermission = "read" | "write" | "manage";
+
+/** A Nextcloud Team folder as `/storage/` will mark it for the caller. */
+export type SharedFolderOut = {
+  id: number;
+  name: string;
+  /** The caller's permission (the highest among their roles). */
+  permission: SharedFolderPermission;
+  quota_bytes: number | null;
+  used_bytes: number;
+};
+
+/** Admin view: `GET /storage/shared-folders`. */
+export type SharedFolderAdminOut = {
+  id: number;
+  name: string;
+  quota_bytes: number | null;
+  used_bytes: number;
+  roles: { role: string; permission: SharedFolderPermission }[];
+};
+
+/** The caller's personal space; `total_bytes` 0 means none (members by default). */
+export type QuotaOut = { used_bytes: number; total_bytes: number };
+
+/** One row of the admin storage summary (#174): aggregates only, no file names. */
+export type MemberStorageOut = {
+  username: string;
+  used_bytes: number;
+  quota_bytes: number;
+  enabled: boolean;
+};
+
+// --- F12 expenses and budget (#274 / #275, not merged yet) ---
+
+export type ExpenseKind = "purchase" | "reimbursement";
+export type ExpenseStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "paid"
+  | "canceled";
+
+/** Through the BFF: `GET /expense/receipt/{id}` checks access. */
+export type ReceiptOut = {
+  id: number;
+  filename: string;
+  content_type: string;
+  size: number;
+  url: string;
+};
+
+/** One row of `GET /expense/` (a `Page`). Money is integer cents, EUR. */
+export type ExpenseOut = {
+  id: number;
+  kind: ExpenseKind;
+  requester: MemberCard | null;
+  /** Snapshot kept on paid reimbursements, even after the account is deleted. */
+  beneficiary_name: string | null;
+  category_id: number;
+  category_name: string;
+  title: string;
+  reason: string;
+  amount_cents: number;
+  spent_on: string | null;
+  event: { id: number; title: string } | null;
+  fiscal_year: number;
+  status: ExpenseStatus;
+  decided_by: MemberCard | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  paid_at: string | null;
+  payment_reference: string | null;
+  receipts: ReceiptOut[];
+  created_at: string;
+};
+
+/** `POST /expense/` and `PUT /expense/{id}`; receipts are uploaded separately. */
+export type ExpenseCreate = {
+  kind: ExpenseKind;
+  category_id: number;
+  title: string;
+  reason: string;
+  amount_cents: number;
+  spent_on: string | null;
+  event_id: number | null;
+};
+
+export type ExpenseCategoryOut = {
+  id: number;
+  name: string;
+  archived: boolean;
+};
+
+export type BudgetLine = {
+  allocated_cents: number;
+  /** Approved, not paid yet. */
+  committed_cents: number;
+  spent_cents: number;
+  remaining_cents: number;
+};
+
+/** `GET /budget/summary?fiscal_year=`; `income` and `balance` for finance roles only. */
+export type BudgetSummaryOut = {
+  fiscal_year: number;
+  categories: ({ category_id: number; name: string } & BudgetLine)[];
+  total: BudgetLine;
+  income?: { kind: string; amount_cents: number }[];
+  income_total_cents?: number;
+  balance_cents?: number;
+};
+
+// --- F11 payments and dues (#291 / #292, not merged yet) ---
+
+export type PaymentKind =
+  | "dues"
+  | "ticket"
+  | "donation"
+  | "request"
+  | "invoice";
+export type PaymentMethod = "stripe" | "cash" | "cheque" | "transfer";
+export type PaymentStatus =
+  | "pending"
+  | "succeeded"
+  | "failed"
+  | "canceled"
+  | "refunded"
+  | "partially_refunded";
+
+/** `GET /payment/` (finance) and `GET /payment/me`, a `Page`. Integer cents, EUR. */
+export type PaymentOut = {
+  id: number;
+  kind: PaymentKind;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount_cents: number;
+  refunded_cents: number;
+  user: MemberCard | null;
+  /** Public payers (donations, public links) leave a name instead of an account. */
+  payer_name: string | null;
+  /** Snapshot, e.g. "Billet — Gala 2026": still readable once the event is gone. */
+  description: string;
+  recorded_by: MemberCard | null;
+  note: string | null;
+  created_at: string;
+  paid_at: string | null;
+};
+
+export type MembershipPlanOut = {
+  id: number;
+  name: string;
+  description: string | null;
+  amount_cents: number;
+  billing: "one_off" | "subscription" | "both";
+  period: "fiscal_year" | "rolling";
+  rolling_interval: "month" | "year" | null;
+  rolling_count: number | null;
+  active: boolean;
+};
+
+export type MembershipOut = {
+  plan_name: string;
+  valid_from: string;
+  valid_until: string;
+};
+
+/** `GET /membership/me`. */
+export type MyMembershipOut = {
+  up_to_date: boolean;
+  current: MembershipOut | null;
+  history: MembershipOut[];
+  subscription: {
+    plan_name: string;
+    status: "active" | "past_due" | "canceled";
+    current_period_end: string;
+    cancel_at_period_end: boolean;
+  } | null;
+};
+
+/** A member's dues state, for the members list (`GET /membership/?status=`). */
+export type DuesStatus = "up_to_date" | "expired" | "never";
+
+// --- F13 inventory and loans (#283, not merged yet) ---
+
+export type ItemKind = "consumable" | "equipment";
+export type MovementReason = "purchase" | "use" | "loss" | "adjustment";
+export type LoanStatus =
+  | "requested"
+  | "approved"
+  | "rejected"
+  | "canceled"
+  | "out"
+  | "returned"
+  | "lost";
+
+/** `GET /inventory/` (a `Page`), open to every account. */
+export type ItemOut = {
+  id: number;
+  name: string;
+  description: string | null;
+  kind: ItemKind;
+  location: string | null;
+  unit: string;
+  /** Owned stock; only movements change it. */
+  quantity: number;
+  /** quantity − reserved − out, computed by the server. */
+  available: number;
+  low_stock_threshold: number | null;
+  loanable: boolean;
+  responsible: MemberCard | null;
+  photo_url: string | null;
+  archived: boolean;
+};
+
+export type ItemCreate = Omit<
+  ItemOut,
+  "id" | "available" | "photo_url" | "archived" | "responsible"
+> & {
+  responsible_id: number | null;
+};
+
+/** Managers only, on `GET /inventory/{id}`. */
+export type MovementOut = {
+  id: number;
+  delta: number;
+  reason: MovementReason;
+  note: string | null;
+  user: MemberCard | null;
+  expense_id: number | null;
+  created_at: string;
+};
+
+/** `GET /inventory/loan/` (a `Page`); borrower names reach managers only. */
+export type LoanOut = {
+  id: number;
+  item: { id: number; name: string; unit: string };
+  borrower: MemberCard | null;
+  quantity: number;
+  status: LoanStatus;
+  from_date: string;
+  due_at: string;
+  event: { id: number; title: string } | null;
+  decision_note: string | null;
+  returned_quantity: number | null;
+  condition_note: string | null;
+  requested_at: string;
+};
+
+// --- F11d payment requests (#310, not merged yet) ---
+
+/** `GET /payment/request/{id}` for finance roles; members get the subset they need. */
+export type PaymentRequestOut = {
+  id: number;
+  title: string;
+  description: string | null;
+  /** Null means the payer chooses the amount, within the global bounds. */
+  amount_cents: number | null;
+  audience: "members" | "public";
+  public_token: string | null;
+  active: boolean;
+  expires_at: string | null;
+  max_payments: number | null;
+  created_at: string;
+  /** `members` requests: who was asked and whether they paid. */
+  targets: { member: MemberCard; paid: boolean }[];
+  paid_count: number;
+  collected_cents: number;
+};
+
+// --- F10 documents (#315 / #316, not merged yet) ---
+
+export type DocumentType =
+  | "receipt"
+  | "invoice"
+  | "tax_receipt"
+  | "credit_note";
+export type DocumentStatus = "draft" | "issued" | "paid" | "canceled";
+
+export type DocumentLine = {
+  label: string;
+  quantity: number;
+  unit_cents: number;
+};
+
+/** `GET /document/` (finance) and `GET /document/me`, a `Page`. */
+export type DocumentOut = {
+  id: number;
+  type: DocumentType;
+  /** Null for drafts: a number is assigned only when issuing. */
+  number: string | null;
+  status: DocumentStatus;
+  fiscal_year: number | null;
+  recipient_name: string;
+  recipient_email: string | null;
+  recipient_address: string | null;
+  contact_id: number | null;
+  lines: DocumentLine[];
+  total_cents: number;
+  issued_at: string | null;
+  due_at: string | null;
+  paid_at: string | null;
+  /** Credit notes point at the document they correct. */
+  references: { id: number; number: string } | null;
+  credit_notes: { id: number; number: string; total_cents: number }[];
+  /** Sum of the credit notes: the document reads "partiellement remboursé" or "remboursé / annulé". */
+  credited_cents: number;
+  sent_at: string | null;
+};
+
+export type BillingContactOut = {
+  id: number;
+  name: string;
+  address: string;
+  email: string | null;
+  siret: string | null;
+  vat_number: string | null;
+  notes: string | null;
+};
+
+/** Association identity and legal mentions, from the settings table (#321). */
+export type AssociationSettings = {
+  association_name: string;
+  association_address: string;
+  association_rna: string;
+  association_siret: string;
+  association_logo_url: string | null;
+  legal_vat_mention: string;
+  invoice_payment_terms: string;
+  bank_iban: string;
+  bank_bic: string;
+};
+
+/** Reçus fiscaux (#322): off by default, eligibility is the association's responsibility. */
+export type TaxReceiptSettings = {
+  tax_receipts_enabled: boolean;
+  organisation_category: string;
+  purpose: string;
+  signatory_name: string;
+  signatory_role: string;
+  signature_url: string | null;
+};

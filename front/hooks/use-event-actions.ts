@@ -8,7 +8,8 @@ import {
   registerForEvent,
   unregisterFromEvent,
 } from "@/lib/actions";
-import { hasRole, isAdmin, ROLE_ADMIN, ROLE_STAFF } from "@/lib/auth/roles";
+import { mockPriceOf } from "@/lib/mock/tickets";
+import { hasRole, isAdmin, ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
 import type { EventOut } from "@/lib/types";
 
 /**
@@ -39,7 +40,11 @@ export function useEventActions(
   function remove() {
     if (
       !window.confirm(
-        `Supprimer « ${event.title} » ? Les inscrits seront notifiés.`
+        `Supprimer « ${event.title} » ? Les inscrits seront notifiés.${
+          mockPriceOf(event.id)
+            ? " Tous les billets payés seront remboursés automatiquement."
+            : ""
+        }`
       )
     )
       return;

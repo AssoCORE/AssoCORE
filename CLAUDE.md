@@ -22,6 +22,8 @@ It processes members' personal data, so GDPR applies to every change (see the la
   `--profile prod` builds the production images; `--profile mobile` / `mobile-prod` builds the APK into `build/mobile/`.
 - Compose stops and names any missing required variable (`${VAR:?}`). Fill it in `.env`.
 - API on :8000 (Swagger at `/docs`, in development only), front on :3000, Nextcloud on :8081, Mailpit (caught mail) on :8025.
+- On a Windows host the dev front container misses edits made from Windows (no file events across the bind
+  mount), so it keeps serving the old code: `docker compose restart frontend` after editing.
 
 ## Done means green
 
