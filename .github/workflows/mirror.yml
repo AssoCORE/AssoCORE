@@ -61,13 +61,15 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # Only fetch LFS objects when they can be uploaded: pulling them spends
-      # AssoCORE's own LFS bandwidth.
-      - name: Pull LFS objects
+      # Only fetch LFS objects when they can be uploaded: fetching them spends
+      # AssoCORE's own LFS bandwidth. Fetch the whole history's (about 1 MiB):
+      # the push uploads the objects of every commit the mirror lacks, and
+      # `git lfs pull` only gets the current commit's.
+      - name: Fetch LFS objects
         if: steps.lfs.outputs.available == 'true'
         run: |
           git lfs install
-          git lfs pull
+          git lfs fetch --all origin
 
       - name: Add mirror remote
         run: git remote add mirror "${{ secrets.GH_TARGET_REPO }}"
