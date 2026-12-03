@@ -606,63 +606,48 @@ if [ "$SKIP_CONFIG" = false ]; then
     # Create .env file
     echo -e "${BLUE}Creating .env file...${NC}"
 
-    cat > "$ENV_FILE" <<EOF
-# AssoCORE Environment Configuration
-# Generated on $(date)
+    # Values go in shell-quoted (%q): this script and create-app-secrets.sh `source`
+    # the file, where an unquoted password containing $, # or a space is silently
+    # truncated or run as a command.
+    env_var() { printf '%s=%q\n' "$1" "${!1}"; }
+    {
+        echo "# AssoCORE Environment Configuration"
+        echo "# Generated on $(date)"
+        echo ""
+        echo "# Deployment Mode: $DEPLOYMENT_MODE"
+        env_var DEPLOYMENT_MODE
+        echo ""
 
-# Deployment Mode: $DEPLOYMENT_MODE
-DEPLOYMENT_MODE=$DEPLOYMENT_MODE
+        # Add GitHub credentials only if configured
+        if [ "$SKIP_GHCR" = false ]; then
+            echo "# GitHub Container Registry"
+            env_var GITHUB_USER
+            env_var GITHUB_TOKEN
+            echo ""
+        fi
 
-EOF
+        echo "# MariaDB Database"
+        for v in MARIADB_ROOT_PASSWORD MARIADB_DATABASE MARIADB_USER MARIADB_PASSWORD; do env_var "$v"; done
+        echo ""
+        echo "# Nextcloud"
+        for v in NEXTCLOUD_ADMIN_USER NEXTCLOUD_ADMIN_PASSWORD; do env_var "$v"; done
+        echo ""
+        echo "# Grafana"
+        for v in GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD; do env_var "$v"; done
+        echo ""
+        echo "# Traefik Dashboard"
+        for v in TRAEFIK_DASHBOARD_USER TRAEFIK_DASHBOARD_PASSWORD; do env_var "$v"; done
+        echo ""
+        echo "# Outgoing mail"
+        for v in MAIL_ENABLED SMTP_HOST SMTP_PORT SMTP_STARTTLS SMTP_USER SMTP_PASSWORD MAIL_FROM; do env_var "$v"; done
 
-    # Add GitHub credentials only if configured
-    if [ "$SKIP_GHCR" = false ]; then
-        cat >> "$ENV_FILE" <<EOF
-# GitHub Container Registry
-GITHUB_USER=$GITHUB_USER
-GITHUB_TOKEN=$GITHUB_TOKEN
-
-EOF
-    fi
-
-    # MariaDB Database
-    cat >> "$ENV_FILE" <<EOF
-# MariaDB Database
-MARIADB_ROOT_PASSWORD=$MARIADB_ROOT_PASSWORD
-MARIADB_DATABASE=$MARIADB_DATABASE
-MARIADB_USER=$MARIADB_USER
-MARIADB_PASSWORD=$MARIADB_PASSWORD
-
-# Nextcloud
-NEXTCLOUD_ADMIN_USER=$NEXTCLOUD_ADMIN_USER
-NEXTCLOUD_ADMIN_PASSWORD=$NEXTCLOUD_ADMIN_PASSWORD
-
-# Grafana
-GRAFANA_ADMIN_USER=$GRAFANA_ADMIN_USER
-GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD
-
-# Traefik Dashboard
-TRAEFIK_DASHBOARD_USER=$TRAEFIK_DASHBOARD_USER
-TRAEFIK_DASHBOARD_PASSWORD=$TRAEFIK_DASHBOARD_PASSWORD
-
-# Outgoing mail
-MAIL_ENABLED=$MAIL_ENABLED
-SMTP_HOST=$SMTP_HOST
-SMTP_PORT=$SMTP_PORT
-SMTP_STARTTLS=$SMTP_STARTTLS
-SMTP_USER=$SMTP_USER
-SMTP_PASSWORD=$SMTP_PASSWORD
-MAIL_FROM=$MAIL_FROM
-EOF
-
-    if [ "$DEPLOYMENT_MODE" = "prod" ]; then
-        cat >> "$ENV_FILE" <<EOF
-
-# Production Domain Configuration
-DOMAIN_NAME=$DOMAIN_NAME
-LETSENCRYPT_EMAIL=$LETSENCRYPT_EMAIL
-EOF
-    fi
+        if [ "$DEPLOYMENT_MODE" = "prod" ]; then
+            echo ""
+            echo "# Production Domain Configuration"
+            env_var DOMAIN_NAME
+            env_var LETSENCRYPT_EMAIL
+        fi
+    } > "$ENV_FILE"
 
     echo -e "${GREEN}✓ Configuration saved to $ENV_FILE${NC}"
     echo ""
