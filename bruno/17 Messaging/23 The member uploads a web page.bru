@@ -1,0 +1,35 @@
+meta {
+  name: The member uploads a web page
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{baseUrl}}/conversation/{{dmId}}/attachments
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:multipart-form {
+  file: @file(fixtures/page.html)
+}
+
+script:post-response {
+  bru.setVar("pageId", res.body.id);
+}
+
+tests {
+  test("a plain download, whatever the client claims", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.content_type).to.equal("application/octet-stream");
+    expect(res.body.inline).to.equal(false);
+  });
+}
+
+docs {
+  The type is sniffed from the bytes. Only png, jpeg, gif and webp show inline; HTML and SVG download.
+}
