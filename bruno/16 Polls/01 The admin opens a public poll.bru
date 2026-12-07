@@ -1,0 +1,37 @@
+meta {
+  name: The admin opens a public poll
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/poll/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "question": "Picnic or bowling?",
+    "options": ["Picnic", "Bowling"],
+    "mode": "public",
+    "results_visibility": "after_vote"
+  }
+}
+
+script:post-response {
+  bru.setVar("pollId", res.body.id);
+  bru.setVar("picnicId", res.body.options[0].id);
+}
+
+tests {
+  test("open, with two options", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.is_open).to.equal(true);
+    expect(res.body.options.map((o) => o.label)).to.eql(["Picnic", "Bowling"]);
+  });
+}
+
+docs {
+  Three modes: `public` (who chose what is shown), `hidden` (counts only, to admins too), `anonymous`. Results show always, after voting, or after closing.
+}

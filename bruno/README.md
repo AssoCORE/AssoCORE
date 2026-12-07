@@ -37,13 +37,14 @@ Folders run in order, and each uses what the previous ones created:
 | 06 Events | Create, register, double registration refused, check-in; members see counts, not people; event staff see the registrants by name and the CSV sheet; others can't; members can't create |
 | 07 Storage | Folder, upload, list, download, delete in the member's Nextcloud space (needs Nextcloud) |
 | 08 Roles | The role list, an admin making the member staff, refusals (member, unknown role, last admin), the audit history, the member's notification |
-| 09 My data | The member's GDPR export (profile, roles, notifications, reminders, events, Nextcloud link, role history, feed), and an admin exporting it for them |
+| 09 My data | The member's GDPR export (profile, roles, notifications, reminders, events, Nextcloud link, role history, feed, polls), and an admin exporting it for them |
 | 10 Password reset | Same answer for a real and an unknown address; the email read from Mailpit; the new password works and the old session is revoked (needs Mailpit and `MAIL_ENABLED=true`) |
 | 11 API docs | The OpenAPI schema for admins only (the public docs are off in production) |
 | 12 Settings | Members read the settings; an admin changes a retention period, out-of-bounds values and members are refused, `null` restores the default |
 | 13 Invitations | Public sign-up is closed; the admin invites someone with a role, staff can't grant roles; the invitee reads the email in Mailpit, opens the link, creates their account and holds the role; the spent link, bulk invitations, revoking (the Mailpit steps need `MAIL_ENABLED=true`) |
 | 14 Newsletter | The consent wording; the member starts unsubscribed and opts in; someone without an account subscribes and confirms from the email (double opt-in); admins find and delete subscribers, staff can't; a forged unsubscribe link is refused |
 | 15 Feed | The admin uploads a photo (its GPS metadata is stripped) and publishes a post with it; the member reads it, can't post, reacts, comments and edits the comment, whose first version stays readable; the admin is notified once, with a link; a staff-only post stays hidden from the member; pinning; a deleted comment leaves a placeholder (needs Nextcloud for the photo) |
+| 16 Polls | A public poll: the member is told, sees the results only after voting, with names; members can't create polls. An anonymous poll: the vote leaves no trace of the choice and is final, even the creator sees only how many voted, and closing with one voter withholds the counts |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure) |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of

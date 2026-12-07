@@ -1,0 +1,34 @@
+meta {
+  name: The member votes
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/poll/{{pollId}}/vote
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "option_ids": [{{picnicId}}]
+  }
+}
+
+tests {
+  test("now sees the results, with names", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.results_visible).to.equal(true);
+    expect(res.body.options[0].count).to.equal(1);
+    expect(res.body.options[0].voters[0].id).to.equal(Number(bru.getVar("memberId")));
+  });
+}
+
+docs {
+  Voting again replaces the earlier choices, until the poll closes.
+}

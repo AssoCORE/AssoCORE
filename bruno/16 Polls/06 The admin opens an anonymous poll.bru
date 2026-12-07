@@ -1,0 +1,35 @@
+meta {
+  name: The admin opens an anonymous poll
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/poll/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "question": "Should dues go up?",
+    "options": ["Yes", "No"],
+    "mode": "anonymous"
+  }
+}
+
+script:post-response {
+  bru.setVar("anonPollId", res.body.id);
+  bru.setVar("anonYesId", res.body.options[0].id);
+}
+
+tests {
+  test("results only after closing", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.results_visibility).to.equal("after_close");
+  });
+}
+
+docs {
+  Who voted and what was chosen live in two unlinked tables. Votes are final and nothing is published per vote.
+}

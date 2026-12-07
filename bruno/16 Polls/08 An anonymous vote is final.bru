@@ -1,0 +1,27 @@
+meta {
+  name: An anonymous vote is final
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/poll/{{anonPollId}}/vote
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "option_ids": [{{anonYesId}}]
+  }
+}
+
+tests {
+  test("answers 409", function () {
+    expect(res.status).to.equal(409);
+  });
+}

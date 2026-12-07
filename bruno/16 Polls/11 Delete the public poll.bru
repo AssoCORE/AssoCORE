@@ -1,0 +1,17 @@
+meta {
+  name: Delete the public poll
+  type: http
+  seq: 11
+}
+
+delete {
+  url: {{baseUrl}}/poll/{{pollId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
