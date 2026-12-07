@@ -40,6 +40,7 @@ Folders run in order, and each uses what the previous ones created:
 | 09 My data | The member's GDPR export (profile, roles, notifications, reminders, events, Nextcloud link, role history), and an admin exporting it for them |
 | 10 Password reset | Same answer for a real and an unknown address; the email read from Mailpit; the new password works and the old session is revoked (needs Mailpit and `MAIL_ENABLED=true`) |
 | 11 API docs | The OpenAPI schema for admins only (the public docs are off in production) |
+| 12 Settings | Members read the settings; an admin changes a retention period, out-of-bounds values and members are refused, `null` restores the default |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure) |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of

@@ -1,0 +1,27 @@
+meta {
+  name: Members can't change them
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/settings/
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "reminder_retention_days": 1
+  }
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}

@@ -26,7 +26,7 @@ tests {
   });
 
   test("has every section", function () {
-    for (const section of ["profile", "notifications", "reminders", "events", "nextcloud"]) {
+    for (const section of ["profile", "notifications", "reminders", "events", "nextcloud", "settings_changed"]) {
       expect(res.body).to.have.property(section);
     }
     expect(res.body.nextcloud).to.not.have.property("app_password");

@@ -1,0 +1,40 @@
+meta {
+  name: Anyone logged in reads the settings
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/settings/
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("lists the retention settings", function () {
+    for (const key of ["notification_retention_months", "reminder_retention_days", "role_audit_retention_months"]) {
+      expect(res.body.values).to.have.property(key);
+    }
+  });
+
+  test("gives each one its default and bounds", function () {
+    const info = res.body.info.reminder_retention_days;
+    expect(info.default).to.equal(30);
+    expect(info.min).to.equal(1);
+    expect(info.max).to.equal(3650);
+  });
+}
+
+docs {
+  The association-wide settings, readable by every member (later features, such as the fiscal year, need them to
+  display things). Each key has a default in code, a minimum and a maximum. Only the values an admin changed are
+  stored.
+}
