@@ -28,7 +28,7 @@ Cross-cutting backend work that the features build on.
 | ID | Feature | Notes |
 |----|---------|-------|
 | F5 | **Newsletter** | Bulk email engine (SMTP integration). Part 1 done: `communication` role, consent log, double opt-in subscribers, unsubscribe links |
-| F6 | **Messaging** | Real-time chat — will require WebSocket support |
+| F6 | **Messaging** | Real-time chat over SSE. Backend in progress: DMs, groups, event chats and role channels, edits with versions, deletion trace, cursor history (attachments and offline notifications next, #238) |
 | F7 | **File Viewer and Office** | Native preview of PDF, images and text; office documents opened and edited in Nextcloud Office (Collabora, self-hosted); role-synced Team folders. Infrastructure done (#247): Collabora, Office and Team folders apps, 30-day trash/version/activity retention, nothing contacting outside services. API done (#249): streamed download, preview, thumbnails, zip of the personal space, Office opening embedded in AssoCORE |
 | F8 | **Polls** | Create & vote; live updates. Backend done: public, hidden and anonymous modes, results visibility, role audiences, closing and frozen results |
 | F9 | **Activity Feed** | Post feed on the main dashboard. Backend done: posts by audience, pins, event entries, comments with revisions, reactions, re-encoded images |

@@ -251,6 +251,24 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Rectification** | Authors edit their posts and comments; posts show "modifié", and a comment's earlier versions stay readable until it is deleted |
 | **Where** | `posts`, `post_audience_roles`, `post_images`, `post_comments`, `post_comment_revisions`, `post_reactions`, `post_notifications` tables, Nextcloud `AssoCORE/Feed/`, `back/app/core/feed.py`, `back/app/routes/feed.py` |
 
+## Messaging
+
+### Messages and conversations
+
+| | |
+|---|---|
+| **Purpose** | Let members talk to each other and receive announcements for their events and roles |
+| **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)): the association provides its members with this tool |
+| **People concerned** | Members who send or receive messages, and anyone mentioned in them |
+| **Data** | Conversations (kind, title, members, who created them, each member's read position). Messages: sender ID, text, dates, earlier versions, who deleted it |
+| **Recipients** | The conversation's members only: the two people of a DM, a group's members, an event's registrants and staff, a role's holders, and admins in event chats and role channels. Admins see only the DMs and groups they are in. A deleted message's content is shown to admins in groups, event chats and role channels, never in DMs |
+| **Processors** | None |
+| **Retention** | Messages: 24 months after sending by default (`message_retention_months`, `purge_old_messages`). A deleted message's content and earlier versions: 30 days after the deletion (`deleted_content_retention_days`, `purge_deleted_messages`), then only "message supprimé" remains. Event chats are archived 7 days after the event (or when it is deleted) and deleted 12 months after archiving (`archived_chat_retention_months`, `purge_archived_chats`) |
+| **Export** | `messaging`: the member's conversations (kind, title, role, date joined) and their own messages with earlier versions, never other members' messages |
+| **Erasure** | The member's messages lose their content and earlier versions at once and show "message supprimé" from "Utilisateur supprimé". They leave every conversation; groups they owned pass to the longest-standing member, and empty groups are deleted. Their DMs stay for the other person |
+| **Rectification** | Authors edit their messages; members see "modifié" and can open the earlier versions until the message is deleted |
+| **Where** | `conversations`, `conversation_members`, `messages`, `message_revisions` tables, `back/app/core/messaging.py`, `back/app/routes/conversations.py`, `back/app/routes/messages.py` |
+
 ## Polls
 
 ### Polls
@@ -338,8 +356,10 @@ applies at the next daily purge; for the three Nextcloud periods, when Nextcloud
 | Event registrations and attendance (the counts stay) | 24 months after the event | 1–120 months | `event_retention_months` | `purge_event_attendance` |
 | Expired or revoked invitations | 30 days after they ended | 1–365 days | `invitation_retention_days` | `purge_invitations` |
 | Feed posts, with their comments, reactions and images | 24 months after publication | 1–120 months | `feed_post_retention_months` | `purge_feed_posts` |
+| Chat messages | 24 months after sending | 1–120 months | `message_retention_months` | `purge_old_messages` |
+| Archived event chats, with their messages | 12 months after archiving | 1–120 months | `archived_chat_retention_months` | `purge_archived_chats` |
 | Who voted for what in a poll (the results stay) | 365 days after closing | 1–3650 days | `poll_vote_retention_days` | `purge_poll_votes` |
-| Content of deleted comments (the placeholder stays) | 30 days after deletion | 1–365 days | `deleted_content_retention_days` | `purge_deleted_feed_comments` |
+| Content of deleted comments and messages (the placeholder stays) | 30 days after deletion | 1–365 days | `deleted_content_retention_days` | `purge_deleted_feed_comments`, `purge_deleted_messages` |
 | Role-change audit log, and who changed a setting | 24 months after the change | 1–120 months | `role_audit_retention_months` | `purge_role_history`, `purge_settings_authors` |
 | Deleted files in Nextcloud's trash | 30 days after deletion | 1–365 days | `nc_trash_retention_days` | Nextcloud's own expiry |
 | Older versions of Nextcloud files | 30 days after they were replaced | 1–365 days | `nc_versions_retention_days` | Nextcloud's own expiry |
