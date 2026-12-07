@@ -1,20 +1,78 @@
 import asyncio
-import io
-from datetime import datetime
+import json
+import logging
+import os
+import re
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from fastapi.responses import StreamingResponse
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from nc_py_api import Nextcloud
 from nc_py_api._exceptions import NextcloudException
 from nc_py_api.files import FsNode
 
+from app.core import nc_http
 from app.core.crypto import decrypt_secret
 from app.core.dependencies import get_current_user
-from app.core.nextcloud import get_user_nc, nc_exception_to_http
+from app.core.nextcloud import (
+    derive_nc_password,
+    get_user_nc,
+    nc_exception_to_http,
+    nc_url,
+    to_public_url,
+)
+from app.core.rate_limit import limiter
 from app.db.models import User
-from app.schemas.classes import CopyRequest, FileNode, FolderCreate, MoveRequest
+from app.schemas.classes import (
+    CopyRequest,
+    FileNode,
+    FolderCreate,
+    MoveRequest,
+    OfficeEmbed,
+    OfficeOpenRequest,
+    OfficeTab,
+)
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/storage", tags=["storage"])
+
+# Native preview (#249): only these are ever sent inline. SVG and HTML can carry
+# scripts, so they stay downloads, like every other type.
+VIEWER_MAX_BYTES = int(os.getenv("VIEWER_MAX_BYTES", str(25 * 1024 * 1024)))
+_INLINE_TYPES = {
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "text/plain",
+    # Sent as text/plain: the frontend renders it without raw HTML.
+    "text/markdown",
+}
+# On every preview response, errors included: the browser never guesses a type,
+# and a document opened directly runs no script and reaches no origin.
+_VIEWER_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "sandbox",
+}
+_THUMBNAIL_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+# What Nextcloud Office opens: documents, spreadsheets, presentations.
+OFFICE_EXTENSIONS = {"docx", "doc", "odt", "xlsx", "xls", "ods", "csv", "pptx", "odp"}
+# Office's direct-editing links die after 10 minutes unused (DirectMapper::TOKEN_TTL).
+_DIRECT_LINK_TTL = timedelta(minutes=10)
+# A zip with no entry: what "download my space" returns for an empty space. Asking
+# Nextcloud for a zip of no names would zip the whole root, shared folders included.
+_EMPTY_ZIP = b"PK\x05\x06" + b"\x00" * 18
 
 
 # ---------------------------------------------------------------------------
@@ -22,8 +80,8 @@ router = APIRouter(prefix="/storage", tags=["storage"])
 # ---------------------------------------------------------------------------
 
 
-def _nc(user: User) -> Nextcloud:
-    """Nextcloud client acting as `user`.
+def _credentials(user: User) -> tuple[str, str]:
+    """The Nextcloud login and password that act as `user`.
 
     Prefers the app password from a linked account; a decrypt failure (rotated key) degrades
     to the derived password rather than failing the request.
@@ -35,8 +93,30 @@ def _nc(user: User) -> Nextcloud:
     if account is not None and account.app_password_enc:
         app_password = decrypt_secret(account.app_password_enc)
         if app_password:
-            return get_user_nc(login, app_password)
-    return get_user_nc(login)
+            return login, app_password
+    return login, derive_nc_password(login)
+
+
+def _nc(user: User) -> Nextcloud:
+    """Nextcloud client acting as `user`."""
+    return get_user_nc(*_credentials(user))
+
+
+async def _open(user: User, url: str, **kwargs) -> nc_http.Upstream:
+    """Open a Nextcloud response as `user`, to relay it without buffering it."""
+    return await asyncio.to_thread(
+        nc_http.open_stream, _credentials(user), url, **kwargs
+    )
+
+
+async def _file(nc: Nextcloud, path: str) -> FsNode:
+    """The file at `path`: 404 when missing or a folder."""
+    node: FsNode | None = await _run(nc.files.by_path, nc_http.safe_path(path))
+    if node is None or node.is_dir:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="File not found"
+        )
+    return node
 
 
 def _node_to_schema(node: FsNode) -> FileNode:
@@ -173,19 +253,197 @@ async def upload_file(
 
 @router.get(
     "/download",
-    summary="Download a file — returns raw binary content",
+    summary="Download a file, streamed from Nextcloud",
 )
 async def download_file(
     path: str = Query(..., description="File path relative to user root"),
     current_user: User = Depends(get_current_user),
 ):
+    login, _ = _credentials(current_user)
+    upstream = await _open(current_user, nc_http.dav_url(login, path))
+    filename = nc_http.safe_path(path).rsplit("/", 1)[-1]
+    return nc_http.relay(
+        upstream,
+        "application/octet-stream",
+        {
+            "Content-Disposition": nc_http.content_disposition("attachment", filename),
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get(
+    "/archive",
+    summary="Download my space: the personal files, as a streamed zip",
+)
+@limiter.limit("6/minute")
+async def download_space(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Everything at the root of the user's own space. Shared folders and files others
+    shared are left out: they belong to the association or to those others."""
     nc = _nc(current_user)
-    content: bytes = await _run(nc.files.download, path)
-    filename = path.rsplit("/", 1)[-1]
-    return StreamingResponse(
-        io.BytesIO(content),
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    nodes: list[FsNode] = await _run(nc.files.listdir, "", 1)
+    names = [n.name for n in nodes if not n.is_mounted and not n.is_shared]
+    headers = {
+        "Content-Disposition": nc_http.content_disposition(
+            "attachment", "mon-espace.zip"
+        ),
+        "X-Content-Type-Options": "nosniff",
+    }
+    if not names:
+        return Response(_EMPTY_ZIP, media_type="application/zip", headers=headers)
+    login, _ = _credentials(current_user)
+    upstream = await _open(
+        current_user,
+        nc_http.dav_url(login, ""),
+        params={"files": json.dumps(names)},
+        headers={"Accept": "application/zip"},
+    )
+    return nc_http.relay(upstream, "application/zip", headers)
+
+
+# ---------------------------------------------------------------------------
+# Preview and thumbnails
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/preview",
+    summary="A PDF, image or text file, inline, for the viewer",
+    responses={413: {"description": "Above VIEWER_MAX_BYTES"}, 415: {}},
+)
+async def preview_file(
+    path: str = Query(..., description="File path relative to user root"),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        nc = _nc(current_user)
+        node = await _file(nc, path)
+        mime = (node.info.mimetype or "").split(";")[0].strip().lower()
+        if mime not in _INLINE_TYPES:
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail="This file can't be previewed: download it",
+            )
+        if node.info.size > VIEWER_MAX_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="Too large to preview: download it",
+            )
+        login, _ = _credentials(current_user)
+        upstream = await _open(current_user, nc_http.dav_url(login, path))
+    except HTTPException as e:
+        raise HTTPException(
+            e.status_code, e.detail, headers={**(e.headers or {}), **_VIEWER_HEADERS}
+        ) from None
+    media_type = "text/plain; charset=utf-8" if mime.startswith("text/") else mime
+    return nc_http.relay(
+        upstream,
+        media_type,
+        {
+            **_VIEWER_HEADERS,
+            "Content-Disposition": nc_http.content_disposition("inline", node.name),
+        },
+    )
+
+
+@router.get(
+    "/thumbnail",
+    summary="A file's thumbnail, from Nextcloud's previews",
+    responses={404: {"description": "No such file, or no preview for its type"}},
+)
+async def thumbnail(
+    path: str = Query(..., description="File path relative to user root"),
+    size: int = Query(default=64, ge=16, le=512, description="Box side, in pixels"),
+    current_user: User = Depends(get_current_user),
+):
+    """Fits in a `size` square, keeping the aspect ratio. Cached an hour by the browser:
+    any other query parameter (the file's etag, say) is ignored, so adding one makes a
+    new URL once the file changes."""
+    upstream = await _open(
+        current_user,
+        f"{nc_url().rstrip('/')}/index.php/core/preview.png",
+        params={"file": "/" + nc_http.safe_path(path), "x": size, "y": size, "a": "1"},
+    )
+    media_type = upstream.response.headers.get("Content-Type", "").split(";")[0]
+    if media_type not in _THUMBNAIL_TYPES:
+        upstream.close()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail="Not an image"
+        )
+    return nc_http.relay(
+        upstream,
+        media_type,
+        {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600"},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Nextcloud Office
+# ---------------------------------------------------------------------------
+
+
+def _instance_id(dav_file_id: str) -> str | None:
+    """Nextcloud's instance id, the tail of a DAV file id (`00000421oc…`)."""
+    match = re.fullmatch(r"\d+(oc[a-z0-9]+)", dav_file_id or "")
+    return match.group(1) if match else None
+
+
+@router.post(
+    "/office/open",
+    response_model=OfficeEmbed | OfficeTab,
+    summary="Open a document, spreadsheet or presentation in Nextcloud Office",
+    responses={415: {"description": "Not a type Office opens"}},
+)
+async def office_open(
+    body: OfficeOpenRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Embedded in AssoCORE when Office gives a token (`mode: embed`), else a link for a
+    new tab (`mode: tab`). Either way Nextcloud decides: a read-only file opens
+    read-only, and a file the user can't reach answers 404."""
+    name = nc_http.safe_path(body.path).rsplit("/", 1)[-1]
+    extension = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if extension not in OFFICE_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Nextcloud Office doesn't open this type",
+        )
+    credentials = _credentials(current_user)
+    nc = get_user_nc(*credentials)
+    node = await _file(nc, body.path)
+    file_id = node.info.fileid
+    instance = _instance_id(node.file_id)
+
+    token = None
+    if instance:
+        token = await asyncio.to_thread(nc_http.office_token, credentials, file_id)
+    if token:
+        capabilities = await _run(lambda: nc.capabilities)
+        config = capabilities.get("richdocuments", {}).get("config", {})
+        # Where Collabora calls Nextcloud back; richdocuments itself falls back to
+        # Nextcloud's own address when the setting is empty.
+        callback = (config.get("wopi_callback_url") or nc_url()).rstrip("/")
+        return OfficeEmbed(
+            url_src=token["urlSrc"],
+            wopi_src=f"{callback}/index.php/apps/richdocuments/wopi/files/"
+            f"{file_id}_{instance}",
+            access_token=token["token"],
+            access_token_ttl=token["token_ttl"] * 1000,
+        )
+
+    data = await _run(
+        nc.ocs,
+        "POST",
+        "/ocs/v2.php/apps/richdocuments/api/v1/document",
+        json={"fileId": file_id},
+    )
+    log.info("User %d opened a document through the direct link", current_user.id)
+    return OfficeTab(
+        url=to_public_url(data["url"]),
+        expires_at=datetime.now(timezone.utc) + _DIRECT_LINK_TTL,
     )
 
 

@@ -1,0 +1,31 @@
+meta {
+  name: Thumbnail of the file
+  type: http
+  seq: 6
+}
+
+docs {
+  Nextcloud's preview of the file, for the file list, fitted in a `size` square.
+}
+
+get {
+  url: {{baseUrl}}/storage/thumbnail?path=bruno-demo/hello.txt&size=64
+  body: none
+  auth: bearer
+}
+
+params:query {
+  path: bruno-demo/hello.txt
+  size: 64
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 200 with an image", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-type"]).to.match(/^image\//);
+  });
+}

@@ -35,7 +35,7 @@ Folders run in order, and each uses what the previous ones created:
 | 04 Notifications | Admin to member, read state, broadcast to a role, members can't send |
 | 05 Reminders | A member's own reminders |
 | 06 Events | Create, register, double registration refused, check-in; members see counts, not people; event staff see the registrants by name and the CSV sheet; others can't; members can't create |
-| 07 Storage | Folder, upload, list, download, delete in the member's Nextcloud space (needs Nextcloud) |
+| 07 Storage | Folder, upload, list, download, preview, thumbnail, the space as a zip, delete, in the member's Nextcloud space (needs Nextcloud) |
 | 08 Roles | The role list, an admin making the member staff, refusals (member, unknown role, last admin), the audit history, the member's notification |
 | 09 My data | The member's GDPR export (profile, roles, notifications, reminders, events, Nextcloud link, role history, feed, polls), and an admin exporting it for them |
 | 10 Password reset | Same answer for a real and an unknown address; the email read from Mailpit; the new password works and the old session is revoked (needs Mailpit and `MAIL_ENABLED=true`) |

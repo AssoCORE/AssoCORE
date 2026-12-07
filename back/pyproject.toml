@@ -19,6 +19,7 @@ dependencies = [
     "aiosmtplib>=3.0",
     "slowapi>=0.1.9",
     "uvicorn>=0.41.0",
+    "niquests>=3.17.0",
     "pillow>=11",
 ]
 
