@@ -1,0 +1,27 @@
+meta {
+  name: An admin exports a member
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/user/{{memberId}}/export
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("is that member's export", function () {
+    expect(res.body.user_id).to.equal(bru.getVar("memberId"));
+    expect(res.headers["content-disposition"]).to.contain("user-" + bru.getVar("memberId"));
+  });
+}
+
+docs {
+  For access requests the association answers on a member's behalf: a request by post, or someone who can no
+  longer log in.
+}

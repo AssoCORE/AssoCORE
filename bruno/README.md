@@ -31,13 +31,13 @@ Folders run in order, and each uses what the previous ones created:
 |---|---|
 | 01 Health | Liveness and readiness (database, redis) |
 | 02 Auth | Admin login; a demo member is registered and logs in; token refresh and rotation; bad credentials refused |
-| 03 Users | Profile, rectification, admin search (paginated), a member refused the user list |
+| 03 Users | Profile, rectification, admin search (paginated), a member refused the user list, usernames locked |
 | 04 Notifications | Admin to member, read state, broadcast to a role, members can't send |
 | 05 Reminders | A member's own reminders |
 | 06 Events | Create, register, double registration refused, check-in, members can't create |
 | 07 Storage | Folder, upload, list, download, delete in the member's Nextcloud space (needs Nextcloud) |
 | 08 Roles | The role list, an admin making the member staff, refusals (member, unknown role, last admin), the audit history, the member's notification |
-| 09 My data | The member's GDPR export: profile, roles and role history |
+| 09 My data | The member's GDPR export (profile, roles, notifications, reminders, events, Nextcloud link, role history), and an admin exporting it for them |
 | 10 Password reset | Same answer for a real and an unknown address; the email read from Mailpit; the new password works and the old session is revoked (needs Mailpit and `MAIL_ENABLED=true`) |
 | 11 API docs | The OpenAPI schema for admins only (the public docs are off in production) |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure) |

@@ -25,7 +25,15 @@ tests {
     expect(res.body.profile).to.not.have.property("password");
   });
 
+  test("has every section", function () {
+    for (const section of ["profile", "notifications", "reminders", "events", "nextcloud"]) {
+      expect(res.body).to.have.property(section);
+    }
+    expect(res.body.nextcloud).to.not.have.property("app_password");
+  });
+
   test("includes their role history, without the admin's id", function () {
+
     const history = res.body.role_history;
     expect(history.map((h) => h.role)).to.include("staff");
     expect(history[0]).to.not.have.property("changed_by");
