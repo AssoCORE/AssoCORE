@@ -1,0 +1,25 @@
+meta {
+  name: The admin makes the member event staff
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/event/{{eventId}}/staff/{{memberId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("lists them as the event's staff, as a member card", function () {
+    expect(res.status).to.equal(200);
+    const card = res.body.staff.find((s) => s.id === bru.getVar("memberId"));
+    expect(card).to.not.equal(undefined);
+    expect(card).to.not.have.property("mail");
+  });
+}
+
+docs {
+  The creator, the `staff` role and admins assign event staff. The person is notified, and becomes an organiser of
+  this event: they see its registrants and check people in.
+}

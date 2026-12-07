@@ -1,0 +1,25 @@
+meta {
+  name: Other members can't see registrants
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/event/{{eventId}}/registrants
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  No longer event staff, the member is back to seeing counts only.
+}
