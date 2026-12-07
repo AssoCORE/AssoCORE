@@ -59,7 +59,9 @@ spec:
               echo "Redis is ready!"
       containers:
         - name: nextcloud
-          image: nextcloud:28-apache
+          # Same major as docker-compose.yml. Upgrade one major at a time:
+          # Nextcloud refuses to skip one.
+          image: nextcloud:35-apache
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -97,6 +99,10 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/www/html
+            - name: php
+              mountPath: /usr/local/etc/php/conf.d/zz-no-jit.ini
+              subPath: zz-no-jit.ini
+              readOnly: true
           livenessProbe:
             httpGet:
               path: /status.php
@@ -126,6 +132,10 @@ spec:
             limits:
               cpu: 2000m
               memory: 2Gi
+      volumes:
+        - name: php
+          configMap:
+            name: nextcloud-php
   volumeClaimTemplates:
     - metadata:
         name: data

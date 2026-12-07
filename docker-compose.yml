@@ -72,12 +72,13 @@ services:
       - assocore
 
   # Nextcloud instance
-  # Pinned: a floating tag means teammates silently get different majors, and
-  # Nextcloud refuses to start against a data volume written by a newer version.
-  # NOTE: k8s pins 28-apache — see issue for reconciling the two.
+  # Pinned to the same major as k8s (k8s/11-nextcloud/nextcloud-statefulset.yaml):
+  # a floating tag means teammates silently get different majors, and Nextcloud
+  # refuses to start against a data volume written by a newer version. Change
+  # both together, one major at a time (Nextcloud can't skip majors).
   nextcloud:
     logging: *logging
-    image: nextcloud:34-apache
+    image: nextcloud:35-apache
     restart: unless-stopped
     ports:
       - "8081:80"
@@ -99,6 +100,7 @@ services:
       - NEXTCLOUD_ADMIN_PASSWORD=${NEXTCLOUD_ADMIN_PASSWORD:?missing from repo-root .env — cp .env.example .env}
     volumes:
       - ./data/nextcloud:/var/www/html
+      - ./docker/nextcloud/no-jit.ini:/usr/local/etc/php/conf.d/zz-no-jit.ini:ro
     # status.php answers only once the first-boot install has finished, so this is
     # what makes `up --wait` mean "usable" rather than "container started".
     healthcheck:

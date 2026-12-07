@@ -22,3 +22,17 @@ data:
   # request, unlike NEXTCLOUD_TRUSTED_DOMAINS, which only applies at install.
   OVERWRITEHOST: "files.assocore.localhost"
   OVERWRITECLIURL: "https://files.assocore.localhost"
+---
+# PHP settings mounted into /usr/local/etc/php/conf.d/. Same file as compose's
+# docker/nextcloud/no-jit.ini: see there for why (#163).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nextcloud-php
+  namespace: assocore
+  labels:
+    app.kubernetes.io/name: nextcloud
+    app.kubernetes.io/component: storage
+data:
+  zz-no-jit.ini: |
+    opcache.jit=disable

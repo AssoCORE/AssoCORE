@@ -235,7 +235,7 @@ If you prefer to deploy components individually:
     **What this deploys:**
     - ConfigMap: NextCloud configuration
     - Secret: Admin credentials and database connection
-    - StatefulSet: NextCloud 28 Apache
+    - StatefulSet: Nextcloud 35 Apache
     - Service: nextcloud.assocore.svc.cluster.local:80
     - PVC: 20Gi persistent storage
 
@@ -516,6 +516,42 @@ kubectl delete pvc -l app.kubernetes.io/name=nextcloud -n assocore
 # Redeploy
 ./k8s/deploy-apps.sh
 ```
+
+### Upgrading Nextcloud
+
+`k8s/11-nextcloud/nextcloud-statefulset.yaml` and `docker-compose.yml` pin the same major (`nextcloud:35-apache`).
+Nextcloud upgrades one major at a time and refuses to start on data written by a newer major, so:
+
+- **Next major** (35 → 36): change the tag in both files, then `kubectl apply -f k8s/11-nextcloud/`. The image
+  runs `occ upgrade` on start. Back up the PVC and the `oc_*` tables first.
+- **PHP's opcache JIT is off** (`nextcloud-php` ConfigMap, `docker/nextcloud/no-jit.ini` in compose): with it on,
+  the 35 image's PHP 8.5 fails every user data request with OCS status 996. After an upgrade, check that a
+  member's `GET /ocs/v1.php/cloud/user` answers status 100 (the HTTP status is 200 either way), and drop the
+  setting once it does with the JIT on.
+- **Several majors behind** with nothing worth keeping (the 28 → 35 move of #163): reset Nextcloud instead of
+  upgrading through every major. In k8s, Nextcloud shares the application database, with its tables prefixed
+  `oc_`; drop only those.
+
+```bash
+kubectl scale statefulset nextcloud -n assocore --replicas=0
+kubectl delete pvc data-nextcloud-0 -n assocore
+# Drop Nextcloud's tables, keeping the application's.
+kubectl exec -i -n assocore mariadb-0 -- sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' <<'SQL'
+SET SESSION group_concat_max_len = 1000000;
+SELECT CONCAT('DROP TABLE ', GROUP_CONCAT(CONCAT('`', table_name, '`')))
+  INTO @drop FROM information_schema.tables
+  WHERE table_schema = DATABASE() AND table_name LIKE 'oc\_%';
+PREPARE stmt FROM @drop;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+SQL
+kubectl apply -f k8s/11-nextcloud/
+kubectl scale statefulset nextcloud -n assocore --replicas=1
+```
+
+The fresh install creates the admin account from `nextcloud-secret`. Members' Nextcloud accounts come back on
+their own: login re-provisions a missing account (every `NC_PROBE_INTERVAL_HOURS` at most), and the backend's
+daily reconcile queues the rest. Files stored in Nextcloud before the reset are gone.
 
 ---
 
