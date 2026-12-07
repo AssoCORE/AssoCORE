@@ -27,7 +27,7 @@ Cross-cutting backend work that the features build on.
 
 | ID | Feature | Notes |
 |----|---------|-------|
-| F5 | **Newsletter** | Bulk email engine (SMTP integration) |
+| F5 | **Newsletter** | Bulk email engine (SMTP integration). Part 1 done: `communication` role, consent log, double opt-in subscribers, unsubscribe links |
 | F6 | **Messaging** | Real-time chat — will require WebSocket support |
 | F7 | **File Viewer** | In-app .xlsx / .pdf preview via Nextcloud proxy |
 | F8 | **Polls** | Create & vote; live updates via WebSocket |
