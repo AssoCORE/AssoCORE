@@ -1,0 +1,23 @@
+meta {
+  name: Read the confirmation link
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{mailpitUrl}}/api/v1/message/{{mailpitConfirmId}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const match = res.body.Text.match(/token=([A-Za-z0-9_-]+)/);
+  bru.setVar("confirmToken", match ? match[1] : "");
+}
+
+tests {
+  test("contains the link and its validity", function () {
+    expect(res.body.Text).to.contain("/newsletter/confirm?token=");
+    expect(res.body.Text).to.match(/valid for 48 hours/);
+  });
+}

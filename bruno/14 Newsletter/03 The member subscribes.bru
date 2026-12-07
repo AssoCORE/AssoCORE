@@ -1,0 +1,33 @@
+meta {
+  name: The member subscribes
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/newsletter/subscription
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "subscribed": true
+  }
+}
+
+tests {
+  test("is subscribed since now", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.subscribed).to.equal(true);
+    expect(res.body.since).to.be.a("string");
+  });
+}
+
+docs {
+  Logged in `newsletter_consents` with the source `profile`. The member's export lists every choice with its wording.
+}

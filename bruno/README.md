@@ -42,6 +42,7 @@ Folders run in order, and each uses what the previous ones created:
 | 11 API docs | The OpenAPI schema for admins only (the public docs are off in production) |
 | 12 Settings | Members read the settings; an admin changes a retention period, out-of-bounds values and members are refused, `null` restores the default |
 | 13 Invitations | Public sign-up is closed; the admin invites someone with a role, staff can't grant roles; the invitee reads the email in Mailpit, opens the link, creates their account and holds the role; the spent link, bulk invitations, revoking (the Mailpit steps need `MAIL_ENABLED=true`) |
+| 14 Newsletter | The consent wording; the member starts unsubscribed and opts in; someone without an account subscribes and confirms from the email (double opt-in); admins find and delete subscribers, staff can't; a forged unsubscribe link is refused |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure) |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of

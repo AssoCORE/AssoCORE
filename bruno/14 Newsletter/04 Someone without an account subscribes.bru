@@ -1,0 +1,33 @@
+meta {
+  name: Someone without an account subscribes
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/public/newsletter/subscribe
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{subscriberMail}}",
+    "name": "Demo Subscriber"
+  }
+}
+
+script:pre-request {
+  bru.setVar("subscriberMail", `subscriber_${Date.now()}@example.com`);
+}
+
+tests {
+  test("answers 202", function () {
+    expect(res.status).to.equal(202);
+  });
+}
+
+docs {
+  Always 202, so the form never tells whether an address is already subscribed. A confirmation email follows
+  (double opt-in); unconfirmed addresses are deleted after 7 days.
+}

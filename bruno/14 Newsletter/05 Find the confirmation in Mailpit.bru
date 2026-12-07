@@ -1,0 +1,41 @@
+meta {
+  name: Find the confirmation in Mailpit
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{mailpitUrl}}/api/v1/search?query=to:{{subscriberMail}}
+  body: none
+  auth: none
+}
+
+params:query {
+  query: to:{{subscriberMail}}
+}
+
+script:pre-request {
+  // The email is sent just after the response: wait until Mailpit has it (10 s at most).
+  const axios = require("axios");
+  const url = `${bru.getEnvVar("mailpitUrl")}/api/v1/search?query=to:${bru.getVar("subscriberMail")}`;
+  for (let i = 0; i < 50; i++) {
+    const found = await axios.get(url).catch(() => null);
+    if (found && found.data.messages_count > 0) break;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+script:post-response {
+  bru.setVar("mailpitConfirmId", res.body.messages[0].ID);
+}
+
+tests {
+  test("the confirmation email arrived", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.messages.length).to.be.greaterThan(0);
+  });
+}
+
+docs {
+  Needs Mailpit and `MAIL_ENABLED=true`, like *10 Password reset*.
+}

@@ -1,0 +1,22 @@
+meta {
+  name: They confirm
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/public/newsletter/confirm?token={{confirmToken}}
+  body: none
+  auth: none
+}
+
+params:query {
+  token: {{confirmToken}}
+}
+
+tests {
+  test("is confirmed", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.confirmed).to.equal(true);
+  });
+}
