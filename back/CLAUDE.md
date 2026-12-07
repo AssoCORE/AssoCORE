@@ -39,6 +39,16 @@ Only `core/notifications.py` writes the `notifications` table. Call `notify()` /
 swallow every exception, so a failed notification costs only itself, provided the triggering work is already
 committed. `POST /user/notification/` raises normally, since creating one is its whole purpose.
 
+## Export and erasure (GDPR)
+
+- `GET /user/me/export` (and admins' `GET /user/{id}/export`) is built from sections: a feature storing personal
+  data registers `@export_section("name")` next to its code. Leave out other people's IDs (senders, admins).
+- `DELETE /user/me` and `DELETE /user/{id}` call `erase_user()` (`core/erasure.py`), which runs every
+  `@erasure_step` then deletes the user in one commit. A step deletes the user's rows or nulls the foreign keys
+  that must outlive the account (never other people's data), and doesn't commit. Steps are explicit because
+  SQLite, in tests, ignores `ON DELETE`.
+- `tests/test_log_guard.py` fails the build when a log call passes a username, email, token, message body…
+
 ## Mail
 
 - `core/mail.py` `send_mail(to, subject, body, html=None, *, purpose=...)` is the only way out. It never raises:
@@ -107,6 +117,12 @@ redis isn't persistent in our deployments, so domain rows are the queue.
   `storage.py` prefers.
 - Login re-checks the account at most every `NC_PROBE_INTERVAL_HOURS` and re-provisions it when missing,
   but never resets a linked account's password.
+- Every user has a `NextcloudAccount` row from registration; read the Nextcloud login from it, never from
+  `username`. Usernames can't change (`PUT /user/me` answers 422): Nextcloud logins can't be renamed.
+- Changes Nextcloud must not miss go through `nextcloud_jobs` (`core/nextcloud_jobs.py`): `delete` on erasure,
+  `update` after a name or email change, `provision` when registration couldn't reach Nextcloud. The worker
+  retries them with backoff and deletes each row on success; a daily reconcile re-queues exhausted jobs and
+  fills in missing rows.
 - Nextcloud answers 400 to a `Host` it doesn't trust, so the host in `NEXTCLOUD_URL` must be trusted: in
   compose `nextcloud` is in `NEXTCLOUD_TRUSTED_DOMAINS`. In k8s `OVERWRITEHOST` does it and makes Nextcloud's
   links public by itself, so `to_public_url()` (an `http://` prefix swap) only matters in compose (#350).
