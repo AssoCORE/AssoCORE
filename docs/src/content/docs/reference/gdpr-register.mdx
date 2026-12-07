@@ -14,8 +14,7 @@ Every change that adds or changes personal data updates this page in the same pu
 (`.claude/rules/gdpr.md`).
 
 <Aside type="caution">
-  Known gaps, each with its fix planned: events expose who registered to every member and keep registrations
-  forever (E1, #208); admins can list any member's file names (#174); former members' accounts have no
+  Known gaps, each with its fix planned: admins can list any member's file names (#174); former members' accounts have no
   retention yet, since memberships don't exist (#292); the invitation page doesn't show the privacy notice yet (#188).
 </Aside>
 
@@ -211,14 +210,27 @@ Every change that adds or changes personal data updates this page in the same pu
 |---|---|
 | **Purpose** | Organise the association's events: who comes, who helps, who was there |
 | **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
-| **People concerned** | Members who register, staff assigned to an event, attendees checked in, and the event's creator |
-| **Data** | Per event: creator ID. Per member: registered, staff, attended (IDs only) |
-| **Recipients** | Today, every logged-in member sees each event's registered, staff and attendee IDs. E1 (#208) limits this to counts, the event's staff contacts and the member's own status |
+| **People concerned** | Members who register, members assigned as event staff, attendees checked in, and the event's creator |
+| **Data** | Per event: creator ID, its staff. Per member: registered, attended (IDs only). After the retention period, two counts per event |
+| **Recipients** | Every member: each event's counts, its staff (name and username), and their own status. The event's organisers (its staff, its creator, the `staff` role, admins): the registrants' names, usernames and check-in, also as CSV, never their email or phone |
 | **Processors** | None |
-| **Retention** | None yet. E1 (#208) deletes registrations and attendance 24 months after the event (`event_retention_months`), keeping only the counts |
+| **Retention** | Registrations and attendance: 24 months after the event by default (`event_retention_months`), then deleted daily by `purge_event_attendance`, keeping only the counts (`event_stats`). Staff assignments: with the event |
 | **Export** | `events`: the events the member created, registered for, staffed and attended |
 | **Erasure** | The member's registrations, staff duties and attendance are deleted. Events they created stay, with the creator removed |
-| **Where** | `events`, `event_registrations`, `event_staff`, `event_attendances` tables, `back/app/routes/events.py` |
+| **Where** | `events`, `event_registrations`, `event_staff`, `event_attendances`, `event_stats` tables, `back/app/routes/events.py` |
+
+### Member directory
+
+| | |
+|---|---|
+| **Purpose** | Let members find each other (to pick event staff, and later to write to each other) |
+| **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
+| **People concerned** | Every member |
+| **Data** | First name, last name, username. No email, phone or birth date |
+| **Recipients** | Every logged-in member (`GET /directory/`). Since accounts are invitation-only, only members |
+| **Processors** | None |
+| **Retention, export, erasure** | It reads the accounts (see *Member accounts*): nothing is stored of its own |
+| **Where** | `back/app/routes/directory.py` |
 
 ## Storage
 
@@ -268,6 +280,7 @@ applies at the next daily purge. The values listed are the defaults.
 |---|---|---|---|---|
 | Notifications | 12 months after sending | 1–120 months | `notification_retention_months` | `purge_notifications` |
 | Reminders | 30 days after their date | 1–3650 days | `reminder_retention_days` | `purge_reminders` |
+| Event registrations and attendance (the counts stay) | 24 months after the event | 1–120 months | `event_retention_months` | `purge_event_attendance` |
 | Expired or revoked invitations | 30 days after they ended | 1–365 days | `invitation_retention_days` | `purge_invitations` |
 | Role-change audit log, and who changed a setting | 24 months after the change | 1–120 months | `role_audit_retention_months` | `purge_role_history`, `purge_settings_authors` |
 
