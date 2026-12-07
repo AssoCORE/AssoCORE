@@ -40,6 +40,9 @@ Only `core/notifications.py` writes the `notifications` table. Call `notify()` /
 `notify_role()` after committing the work that triggered them. They commit or roll back on their own and
 swallow every exception, so a failed notification costs only itself, provided the triggering work is already
 committed. `POST /user/notification/` raises normally, since creating one is its whole purpose.
+A trigger that repeats (comments on a post, messages in a conversation) uses `upsert_notification()`, which
+rewrites the notification it made last time; the feature records which one in its own table
+(`post_notifications`). `link` (a frontend path, in `notification_links`) makes it clickable.
 
 ## Export and erasure (GDPR)
 
@@ -136,6 +139,21 @@ takes the keys to change, and `null` resets one.
   `List-Unsubscribe` URL points at the frontend (`/api/newsletter/unsubscribe`), which forwards to
   `POST /public/newsletter/unsubscribe`: the API isn't public.
 - Roles: `NEWSLETTER_WRITERS` (staff, communication, admin), `NEWSLETTER_SENDERS` (communication, admin).
+
+## Activity feed
+
+- `core/feed.py` holds the rules, `routes/feed.py` the routes. `visible_to(user)` is the audience filter in
+  SQL (admins read everything, authors their own posts); a post a reader may not see answers 404, as if it
+  didn't exist.
+- Automatic entries come from their feature: `add_event_entry()` in the event's own transaction, and
+  `delete_posts()` before the object goes. `poll_id` and `newsletter_id` have no foreign key (their tables
+  came later), so F8 and F5 delete or detach their entries themselves.
+- Real-time hints go to `feed:all` or `feed:<role>` (plus `feed:admin`) and the author: a client follows
+  `feed:all` and one topic per role it holds.
+- Images: every upload goes through `core/images.py` `reencode()` (strips EXIF, WebP out; `mail_safe=True` gives JPEG/PNG for email), and is stored
+  by `core/app_files.py` in the admin Nextcloud under `AssoCORE/`, served by the API after its access check.
+  The composer uploads before the post exists (`POST /feed/images`, attached by `image_ids`); unattached
+  uploads go after 24 h, and a daily reconcile deletes files no row references. Tests replace `app_files`.
 
 ## Auth
 

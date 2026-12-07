@@ -303,7 +303,9 @@ class NewsletterSubscriber(Base):
     id = Column(Integer, primary_key=True)
     email = Column(String(255), nullable=False, unique=True)
     name = Column(String(128), nullable=True)
-    status = Column(Enum("pending", "active", name="newsletter_subscriber_status"), nullable=False)
+    status = Column(
+        Enum("pending", "active", name="newsletter_subscriber_status"), nullable=False
+    )
     confirm_token_hash = Column(String(64), nullable=True, unique=True)
     # When the current confirmation link was sent: it is valid 48 hours.
     confirm_sent_at = Column(DateTime, nullable=True)
@@ -333,13 +335,20 @@ class NewsletterConsent(Base):
         nullable=True,
         index=True,
     )
-    action = Column(Enum("opt_in", "opt_out", name="newsletter_consent_action"), nullable=False)
+    action = Column(
+        Enum("opt_in", "opt_out", name="newsletter_consent_action"), nullable=False
+    )
     # Which `NEWSLETTER_CONSENT_WORDING` text the person saw.
     wording_version = Column(Integer, nullable=False)
     source = Column(
         Enum(
-            "invitation", "profile", "unsubscribe_link", "one_click", "public_form",
-            "email_confirmation", "admin",
+            "invitation",
+            "profile",
+            "unsubscribe_link",
+            "one_click",
+            "public_form",
+            "email_confirmation",
+            "admin",
             name="newsletter_consent_source",
         ),
         nullable=False,
@@ -415,3 +424,197 @@ class NextcloudJob(QueueRowMixin, Base):
 
     def __repr__(self) -> str:
         return f"<NextcloudJob id={self.id} action={self.action} status={self.status}>"
+
+
+class NotificationLink(Base):
+    """Where clicking a notification leads (a frontend path such as `/?post=12`).
+
+    A table of its own because `notifications` can't gain a column (no migrations).
+    Written only by `core/notifications.py`; goes with its notification."""
+
+    __tablename__ = "notification_links"
+
+    notification_id = Column(
+        Integer, ForeignKey("notifications.id", ondelete="CASCADE"), primary_key=True
+    )
+    url = Column(String(512), nullable=False)
+
+
+Notification.link_row = relationship(
+    NotificationLink, uselist=False, lazy="selectin", cascade="all, delete-orphan"
+)
+Notification.link = property(lambda self: self.link_row.url if self.link_row else None)
+
+
+# --- Activity feed (F9) ---
+
+post_audience_roles = Table(
+    "post_audience_roles",
+    Base.metadata,
+    Column(
+        "post_id", Integer, ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True
+    ),
+    Column(
+        "role_id", Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True
+    ),
+)
+
+
+class Post(Base):
+    """A feed entry (F9): a written post, or an automatic entry for an event, a
+    poll or a sent newsletter, which has no body and links to its object.
+
+    `poll_id` and `newsletter_id` have no foreign key: their tables arrive with
+    F8 and F5's sending, after this one, and `create_all` can't add a key to an
+    existing table. Those features delete (poll) or detach (newsletter) their
+    entries themselves. Purged `feed_post_retention_months` after creation.
+    """
+
+    __tablename__ = "posts"
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(
+        Enum("post", "event", "poll", "newsletter", name="post_kind"), nullable=False
+    )
+    # Null once the author's account is deleted: the post stays, shown as "Utilisateur supprimé".
+    author_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    title = Column(String(255), nullable=True)
+    body_md = Column(Text, nullable=True)
+    audience = Column(
+        Enum("all", "roles", name="post_audience"), nullable=False, default="all"
+    )
+    pinned = Column(Boolean, nullable=False, default=False)
+    comments_enabled = Column(Boolean, nullable=False, default=True)
+    event_id = Column(
+        Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    poll_id = Column(Integer, nullable=True, index=True)
+    newsletter_id = Column(Integer, nullable=True, index=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
+    updated_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    edited_at = Column(DateTime, nullable=True)
+
+    author = relationship("User", lazy="selectin")
+    audience_roles = relationship(
+        "Role", secondary=post_audience_roles, lazy="selectin"
+    )
+    images = relationship(
+        "PostImage",
+        order_by="PostImage.position",
+        lazy="selectin",
+        back_populates="post",
+    )
+
+    def __repr__(self) -> str:
+        return f"<Post id={self.id} kind={self.kind}>"
+
+
+class PostImage(Base):
+    """An image of a post, re-encoded without metadata (`core/images.py`) and
+    stored in the admin Nextcloud at `nc_path`.
+
+    Uploaded before its post exists (the composer's draft), so `post_id` is null
+    until the post is created; unattached uploads are swept after a day.
+    """
+
+    __tablename__ = "post_images"
+
+    id = Column(Integer, primary_key=True)
+    post_id = Column(
+        Integer, ForeignKey("posts.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    position = Column(Integer, nullable=False, default=0)
+    # Who uploaded it, so only they can attach a draft image; null once their account is deleted.
+    uploaded_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    filename = Column(String(255), nullable=False)
+    content_type = Column(String(32), nullable=False)
+    size = Column(Integer, nullable=False)
+    nc_path = Column(String(512), nullable=False, unique=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
+
+    post = relationship("Post", back_populates="images")
+
+
+class PostComment(Base):
+    """A flat, plain-text comment. Deleting keeps the row as "commentaire
+    supprimé"; the body and revisions are purged after `deleted_content_retention_days`.
+    """
+
+    __tablename__ = "post_comments"
+
+    id = Column(Integer, primary_key=True)
+    post_id = Column(
+        Integer, ForeignKey("posts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    author_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Null once a deleted comment is purged.
+    body = Column(Text, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
+    edited_at = Column(DateTime, nullable=True)
+    deleted_at = Column(DateTime, nullable=True, index=True)
+    deleted_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    author = relationship("User", foreign_keys=[author_id], lazy="selectin")
+
+
+class PostCommentRevision(Base):
+    """An earlier wording of an edited comment."""
+
+    __tablename__ = "post_comment_revisions"
+
+    id = Column(Integer, primary_key=True)
+    comment_id = Column(
+        Integer,
+        ForeignKey("post_comments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    body = Column(Text, nullable=False)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class PostReaction(Base):
+    __tablename__ = "post_reactions"
+
+    post_id = Column(
+        Integer, ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+    emoji = Column(String(16), primary_key=True)
+
+
+class PostNotification(Base):
+    """The one notification a post's author gets for new comments, updated in
+    place by `upsert_notification()` rather than one per comment."""
+
+    __tablename__ = "post_notifications"
+
+    post_id = Column(
+        Integer, ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True
+    )
+    notification_id = Column(
+        Integer, ForeignKey("notifications.id", ondelete="CASCADE"), nullable=False
+    )

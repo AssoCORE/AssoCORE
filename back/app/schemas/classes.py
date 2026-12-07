@@ -93,6 +93,8 @@ class NotificationOut(BaseSchema):
     message: str
     from_id: int | None
     read: bool
+    # Where clicking it leads, a frontend path (`/?post=12`), when it has one.
+    link: str | None = None
 
 
 class NotificationCreate(BaseSchema):

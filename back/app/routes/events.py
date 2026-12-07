@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import get_current_user, require_admin, require_roles
+from app.core import feed
 from app.core.export import export_section
 from app.core.notifications import notify, notify_many
 from app.core.pagination import limit_param, offset_param, paginate
@@ -50,7 +51,9 @@ def _event_q():
 
 
 def _card(user: User) -> MemberCard:
-    return MemberCard(id=user.id, firstname=user.firstname, name=user.name, username=user.username)
+    return MemberCard(
+        id=user.id, firstname=user.firstname, name=user.name, username=user.username
+    )
 
 
 def _to_schema(event: Event, viewer_id: int) -> EventOut:
@@ -74,7 +77,10 @@ def _to_schema(event: Event, viewer_id: int) -> EventOut:
         is_registered=any(u.id == viewer_id for u in event.registered_users),
         is_attending=any(u.id == viewer_id for u in event.attendees),
         is_event_staff=any(u.id == viewer_id for u in event.staff),
-        staff=[_card(u) for u in sorted(event.staff, key=lambda u: (u.name, u.firstname, u.id))],
+        staff=[
+            _card(u)
+            for u in sorted(event.staff, key=lambda u: (u.name, u.firstname, u.id))
+        ],
     )
 
 
@@ -92,7 +98,9 @@ def _is_organiser(event: Event, user: User) -> bool:
 
 
 async def _load(session: AsyncSession, event_id: int) -> Event:
-    event = (await session.execute(_event_q().where(Event.id == event_id))).scalar_one_or_none()
+    event = (
+        await session.execute(_event_q().where(Event.id == event_id))
+    ).scalar_one_or_none()
     if event is None:
         raise EVENT_NOT_FOUND
     return event
@@ -101,7 +109,9 @@ async def _load(session: AsyncSession, event_id: int) -> Event:
 async def _organised(session: AsyncSession, event_id: int, user: User) -> Event:
     event = await _load(session, event_id)
     if not _is_organiser(event, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only the event's organisers can do this")
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, detail="Only the event's organisers can do this"
+        )
     return event
 
 
@@ -176,7 +186,13 @@ async def create_event(
         registrations_limits=body.registrations_limits,
     )
     session.add(event)
+    await session.flush()
+    # The feed announces it (F9), in the same transaction.
+    entry = feed.add_event_entry(session, event)
     await session.commit()
+    await feed.publish_to(
+        feed.channels_of(entry), "post.created", {"post_id": entry.id}
+    )
     result = await session.execute(_event_q().where(Event.id == event.id))
     return _to_schema(result.scalar_one(), current_user.id)
 
@@ -247,9 +263,14 @@ async def delete_event(
         )
     registered_ids = [u.id for u in event.registered_users]
     title = event.title
+    entries = await feed.entries_for(session, event_id=event.id)
+    channels = {e.id: feed.channels_of(e) for e in entries}
+    await feed.delete_posts(session, [e.id for e in entries])
 
     await session.delete(event)
     await session.commit()
+    for entry in entries:
+        await feed.publish_to(channels[entry.id], "post.deleted", {"post_id": entry.id})
 
     await notify_many(
         session,
@@ -416,12 +437,21 @@ async def add_event_staff(
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
     if any(u.id == user_id for u in event.staff):
-        raise HTTPException(status.HTTP_409_CONFLICT, detail="Already staff of this event")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail="Already staff of this event"
+        )
     event.staff.append(target)
     await session.commit()
-    log.info("User %d made user %d staff of event %d", current_user.id, user_id, event_id)
+    log.info(
+        "User %d made user %d staff of event %d", current_user.id, user_id, event_id
+    )
 
-    await notify(session, user_id, f'You are now staff for "{event.title}"', from_id=current_user.id)
+    await notify(
+        session,
+        user_id,
+        f'You are now staff for "{event.title}"',
+        from_id=current_user.id,
+    )
     return _to_schema(await _load(session, event_id), current_user.id)
 
 
@@ -442,9 +472,19 @@ async def remove_event_staff(
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not staff of this event")
     event.staff.remove(target)
     await session.commit()
-    log.info("User %d removed user %d from the staff of event %d", current_user.id, user_id, event_id)
+    log.info(
+        "User %d removed user %d from the staff of event %d",
+        current_user.id,
+        user_id,
+        event_id,
+    )
 
-    await notify(session, user_id, f'You are no longer staff for "{event.title}"', from_id=current_user.id)
+    await notify(
+        session,
+        user_id,
+        f'You are no longer staff for "{event.title}"',
+        from_id=current_user.id,
+    )
     return _to_schema(await _load(session, event_id), current_user.id)
 
 
@@ -455,7 +495,10 @@ async def remove_event_staff(
 
 def _registrants_q(event_id: int, q: str | None, checked_in: bool | None):
     attended = exists().where(
-        and_(event_attendances.c.event_id == event_id, event_attendances.c.user_id == User.id)
+        and_(
+            event_attendances.c.event_id == event_id,
+            event_attendances.c.user_id == User.id,
+        )
     )
     stmt = (
         select(User, attended.label("checked_in"))
@@ -466,7 +509,11 @@ def _registrants_q(event_id: int, q: str | None, checked_in: bool | None):
     if q:
         term = f"%{q}%"
         stmt = stmt.where(
-            or_(User.firstname.ilike(term), User.name.ilike(term), User.username.ilike(term))
+            or_(
+                User.firstname.ilike(term),
+                User.name.ilike(term),
+                User.username.ilike(term),
+            )
         )
     if checked_in is not None:
         stmt = stmt.where(attended if checked_in else ~attended)
@@ -480,8 +527,12 @@ def _registrants_q(event_id: int, q: str | None, checked_in: bool | None):
 )
 async def list_registrants(
     event_id: int,
-    q: str | None = Query(default=None, max_length=128, description="Part of a name or username"),
-    checked_in: bool | None = Query(default=None, description="Only those checked in, or not"),
+    q: str | None = Query(
+        default=None, max_length=128, description="Part of a name or username"
+    ),
+    checked_in: bool | None = Query(
+        default=None, description="Only those checked in, or not"
+    ),
     limit: int = limit_param(),
     offset: int = offset_param(),
     session: AsyncSession = Depends(get_session),
@@ -489,11 +540,14 @@ async def list_registrants(
 ):
     await _organised(session, event_id, current_user)
     stmt = _registrants_q(event_id, q, checked_in)
-    total = await session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
+    total = await session.scalar(
+        select(func.count()).select_from(stmt.order_by(None).subquery())
+    )
     rows = (await session.execute(stmt.limit(limit).offset(offset))).all()
     return {
         "items": [
-            RegistrantOut(**_card(user).model_dump(), checked_in=bool(done)) for user, done in rows
+            RegistrantOut(**_card(user).model_dump(), checked_in=bool(done))
+            for user, done in rows
         ],
         "total": total or 0,
         "limit": limit,
@@ -523,12 +577,19 @@ async def registrants_csv(
     writer.writerow(["firstname", "name", "username", "checked_in"])
     for user, done in rows:
         writer.writerow(
-            [_csv_cell(user.firstname), _csv_cell(user.name), _csv_cell(user.username), "yes" if done else "no"]
+            [
+                _csv_cell(user.firstname),
+                _csv_cell(user.name),
+                _csv_cell(user.username),
+                "yes" if done else "no",
+            ]
         )
     return Response(
         content=out.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="event-{event_id}-registrants.csv"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="event-{event_id}-registrants.csv"'
+        },
     )
 
 
@@ -549,10 +610,14 @@ async def purge_event_attendance(
         exists().where(event_attendances.c.event_id == Event.id),
     )
     ids = (
-        await session.execute(
-            select(Event.id).where(Event.end_date < cutoff, has_rows).limit(batch)
+        (
+            await session.execute(
+                select(Event.id).where(Event.end_date < cutoff, has_rows).limit(batch)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for event_id in ids:
         registered = await session.scalar(
             select(func.count()).where(event_registrations.c.event_id == event_id)
@@ -562,13 +627,21 @@ async def purge_event_attendance(
         )
         stats = await session.get(EventStats, event_id)
         if stats is None:
-            session.add(EventStats(event_id=event_id, registered=registered, attended=attended))
+            session.add(
+                EventStats(event_id=event_id, registered=registered, attended=attended)
+            )
         else:
             # Registered after an earlier purge (the event's dates moved): add up.
             stats.registered += registered
             stats.attended += attended
-        await session.execute(delete(event_registrations).where(event_registrations.c.event_id == event_id))
-        await session.execute(delete(event_attendances).where(event_attendances.c.event_id == event_id))
+        await session.execute(
+            delete(event_registrations).where(
+                event_registrations.c.event_id == event_id
+            )
+        )
+        await session.execute(
+            delete(event_attendances).where(event_attendances.c.event_id == event_id)
+        )
     await session.commit()
     return len(ids)
 
