@@ -291,6 +291,67 @@ class Invitation(Base):
         return f"<Invitation id={self.id}>"
 
 
+class NewsletterSubscriber(Base):
+    """Someone without an account who subscribed to the newsletter (F5, double opt-in).
+
+    `pending` until they confirm by email; unconfirmed rows are purged after
+    `PENDING_DAYS`. Unsubscribing deletes the row and its consents.
+    """
+
+    __tablename__ = "newsletter_subscribers"
+
+    id = Column(Integer, primary_key=True)
+    email = Column(String(255), nullable=False, unique=True)
+    name = Column(String(128), nullable=True)
+    status = Column(Enum("pending", "active", name="newsletter_subscriber_status"), nullable=False)
+    confirm_token_hash = Column(String(64), nullable=True, unique=True)
+    # When the current confirmation link was sent: it is valid 48 hours.
+    confirm_sent_at = Column(DateTime, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    confirmed_at = Column(DateTime, nullable=True)
+
+    def __repr__(self) -> str:
+        return f"<NewsletterSubscriber id={self.id} status={self.status}>"
+
+
+class NewsletterConsent(Base):
+    """Append-only log of newsletter opt-ins and opt-outs: the proof of consent
+    GDPR art. 7(1) requires. A person's current status is their latest row.
+    Exactly one of `user_id` / `subscriber_id` is set. No IP is stored."""
+
+    __tablename__ = "newsletter_consents"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    subscriber_id = Column(
+        Integer,
+        ForeignKey("newsletter_subscribers.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    action = Column(Enum("opt_in", "opt_out", name="newsletter_consent_action"), nullable=False)
+    # Which `NEWSLETTER_CONSENT_WORDING` text the person saw.
+    wording_version = Column(Integer, nullable=False)
+    source = Column(
+        Enum(
+            "invitation", "profile", "unsubscribe_link", "one_click", "public_form",
+            "email_confirmation", "admin",
+            name="newsletter_consent_source",
+        ),
+        nullable=False,
+    )
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return f"<NewsletterConsent id={self.id} action={self.action}>"
+
+
 class Event(Base):
     __tablename__ = "events"
 

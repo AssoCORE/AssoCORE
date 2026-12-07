@@ -114,6 +114,17 @@ takes the keys to change, and `null` resets one.
 - Tests create users with `tests/helpers.py` `register(client, payload)`, which posts as a dedicated test admin.
 - `routes/public.py` holds the unauthenticated routes besides login and password reset; rate-limit each one.
 
+## Newsletter consent
+
+- Consent is opt-in only. `newsletter_consents` is append-only: a person's status is their latest row
+  (`core/newsletter.py` `set_user_consent()`, `is_subscribed()`). Never edit a published
+  `NEWSLETTER_CONSENT_WORDING` version: add a new one, so each row still shows what was agreed to.
+- External subscribers confirm by email (double opt-in). Unsubscribing deletes them and their log.
+- Unsubscribe links are `unsubscribe_token()` (an HMAC with `SECRET_KEY`, no expiry). The one-click
+  `List-Unsubscribe` URL points at the frontend (`/api/newsletter/unsubscribe`), which forwards to
+  `POST /public/newsletter/unsubscribe`: the API isn't public.
+- Roles: `NEWSLETTER_WRITERS` (staff, communication, admin), `NEWSLETTER_SENDERS` (communication, admin).
+
 ## Auth
 
 - Access tokens last 15 min, refresh tokens 30 days. `POST /user/refresh` takes the refresh token in the body

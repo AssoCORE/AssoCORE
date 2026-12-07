@@ -22,14 +22,21 @@ from app.core.worker import poller, utcnow
 ROLE_ADMIN = "admin"
 ROLE_STAFF = "staff"
 ROLE_MEMBER = "member"
+# Sends newsletters (F5), and later posts and pins in the feed (F9).
+ROLE_COMMUNICATION = "communication"
 
-DEFAULT_ROLES = (ROLE_ADMIN, ROLE_STAFF, ROLE_MEMBER)
+DEFAULT_ROLES = (ROLE_ADMIN, ROLE_STAFF, ROLE_COMMUNICATION, ROLE_MEMBER)
+
+# Newsletter permissions (F5): writers draft, senders also send and manage subscribers.
+NEWSLETTER_WRITERS = (ROLE_STAFF, ROLE_COMMUNICATION, ROLE_ADMIN)
+NEWSLETTER_SENDERS = (ROLE_COMMUNICATION, ROLE_ADMIN)
 
 # Display names, for messages the backend writes itself (notifications). The
 # frontend keeps its own copy in front/lib/roles.ts.
 ROLE_LABELS = {
     ROLE_ADMIN: "Admin",
     ROLE_STAFF: "Staff",
+    ROLE_COMMUNICATION: "Communication",
     ROLE_MEMBER: "Membre",
 }
 
