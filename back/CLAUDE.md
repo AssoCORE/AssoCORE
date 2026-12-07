@@ -91,9 +91,18 @@ redis isn't persistent in our deployments, so domain rows are the queue.
 - Rows claimed across replicas use `QueueRowMixin` + `claim()` / `complete()` / `fail()` (SKIP LOCKED with a
   lease, retries with exponential backoff). Delivery is at-least-once: a row in flight during a crash is
   claimed again, so its work must be safe to repeat.
-- GDPR retention purges are pollers (`.claude/rules/gdpr.md`).
+- GDPR retention purges are pollers (`.claude/rules/gdpr.md`) reading their period from the settings. Those for
+  tables without a feature module of their own (notifications, reminders) live in `core/retention.py`.
 - `GET /health` reports the loop's last tick without failing on it: a growing `seconds_since_tick` means a
   stalled worker.
+
+## Settings
+
+`core/settings.py` `AppSettings` declares every association-wide setting with its default and its bounds
+(`Field(default, ge=, le=)`); the `settings` key/value table stores only what admins changed. A feature adds a
+field there and reads it with `load_settings(session)` where it is used (at each purge run), so a change
+applies without a restart. A stored value outside the bounds falls back to the default. `PUT /settings/` (admin)
+takes the keys to change, and `null` resets one.
 
 ## Auth
 

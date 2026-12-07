@@ -39,7 +39,7 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Data** | Member ID, role, grant or revoke, admin ID, date and time |
 | **Recipients** | The association's admins (`GET /user/{id}/role-history`). The member, in their export, without the admin's ID |
 | **Processors** | None |
-| **Retention** | 24 months after the change, then deleted daily by the `purge_role_history` worker job. Configurable once the settings page exists (#199) |
+| **Retention** | 24 months after the change by default (the `role_audit_retention_months` setting), then deleted daily by the `purge_role_history` worker job |
 | **Erasure** | Deleting the account deletes the member's own history. Rows the account wrote about other members are kept, with the admin ID removed |
 | **Where** | `role_changes` table, `back/app/core/roles.py` |
 
@@ -72,6 +72,36 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Export** | The Nextcloud login and link state are in the `nextcloud` section of the export |
 | **Erasure** | The account's pending jobs are deleted with it. The one job that outlives it is the deletion of its Nextcloud account, which keeps only the login, and only until that deletion succeeds |
 | **Where** | `nextcloud_jobs` table, `back/app/core/nextcloud_jobs.py` |
+
+## Settings
+
+### Who changed a setting
+
+| | |
+|---|---|
+| **Purpose** | Security traceability: knowing which admin last changed an association-wide setting, such as a retention period |
+| **Lawful basis** | Legitimate interest of the association in securing its configuration (art. 6(1)(f), art. 32) |
+| **People concerned** | Admins who change a setting |
+| **Data** | The admin's ID and the date of the change, on the setting's row. Only the latest change is kept |
+| **Recipients** | Nobody through the API: `GET /settings/` returns the values, not who set them. The admin, in their export |
+| **Processors** | None |
+| **Retention** | The admin's ID is removed once the change is as old as the role audit log keeps (`role_audit_retention_months`, 24 months by default), daily by the `purge_settings_authors` worker job. The value stays |
+| **Export** | `settings_changed`: the keys whose current value the user set, with the date |
+| **Erasure** | Deleting the account removes the admin's ID; the value stays, since it belongs to the association |
+| **Where** | `settings` table, `back/app/core/settings.py`, `back/app/core/retention.py` |
+
+## Retention periods
+
+Each period below is a setting that admins change through `PUT /settings/`, within its bounds. A change
+applies at the next daily purge. The values listed are the defaults.
+
+| Data | Default | Bounds | Setting | Purge job |
+|---|---|---|---|---|
+| Notifications | 12 months after sending | 1–120 months | `notification_retention_months` | `purge_notifications` |
+| Reminders | 30 days after their date | 1–3650 days | `reminder_retention_days` | `purge_reminders` |
+| Role-change audit log, and who changed a setting | 24 months after the change | 1–120 months | `role_audit_retention_months` | `purge_role_history`, `purge_settings_authors` |
+
+A month is 30 days. `GET /settings/` returns the current values.
 
 ## Processors
 
