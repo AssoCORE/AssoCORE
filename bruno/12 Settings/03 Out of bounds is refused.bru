@@ -1,0 +1,27 @@
+meta {
+  name: Out of bounds is refused
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/settings/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "reminder_retention_days": 0
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}
+
+docs {
+  Below the minimum (1 day). Values above the maximum, strings, booleans and unknown keys get the same 422.
+}
