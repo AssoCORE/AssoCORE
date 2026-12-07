@@ -23,7 +23,7 @@ Every change that adds or changes personal data updates this page in the same pu
 
 | Right | How AssoCORE provides it |
 |---|---|
-| Access and portability (art. 15, 20) | `GET /user/me/export` returns everything listed here about the user, as JSON |
+| Access and portability (art. 15, 20) | `GET /user/me/export` returns everything listed here about the user, as JSON. An admin can produce it for a member with `GET /user/{id}/export` |
 | Erasure (art. 17) | `DELETE /user/me`, or an admin's `DELETE /user/{id}` |
 | Rectification (art. 16) | The profile page (`PUT /user/me`) |
 
@@ -57,6 +57,21 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Export** | Nothing to export: nothing is kept beyond the token's 30 minutes |
 | **Erasure** | A token still pending for a deleted account no longer works, and it expires on its own |
 | **Where** | `POST /user/password/forgot` and `/reset`, `back/app/core/mail.py`, `back/app/core/tokens.py` |
+
+### Nextcloud account changes
+
+| | |
+|---|---|
+| **Purpose** | Make sure a member's Nextcloud account follows their AssoCORE account: created at registration, updated when they correct their name or email, deleted with their account |
+| **Lawful basis** | Performance of the service the member signed up for (art. 6(1)(b)), and the erasure obligation itself (art. 17) |
+| **People concerned** | Members whose Nextcloud account must be created, updated or deleted |
+| **Data** | The Nextcloud login, the member's ID while the account exists, and the job's status and last error |
+| **Recipients** | None: the background worker reads it to act on Nextcloud |
+| **Processors** | None (Nextcloud is part of AssoCORE's own deployment) |
+| **Retention** | Until the job succeeds, then deleted at once. A job failing for a long time is retried daily, so it ends by succeeding |
+| **Export** | The Nextcloud login and link state are in the `nextcloud` section of the export |
+| **Erasure** | The account's pending jobs are deleted with it. The one job that outlives it is the deletion of its Nextcloud account, which keeps only the login, and only until that deletion succeeds |
+| **Where** | `nextcloud_jobs` table, `back/app/core/nextcloud_jobs.py` |
 
 ## Processors
 
