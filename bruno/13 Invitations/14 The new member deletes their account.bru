@@ -1,0 +1,25 @@
+meta {
+  name: The new member deletes their account
+  type: http
+  seq: 14
+}
+
+delete {
+  url: {{baseUrl}}/user/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{joinerToken}}
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  Cleanup, so runs leave nothing behind.
+}

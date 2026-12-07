@@ -1,0 +1,32 @@
+meta {
+  name: Staff can't grant roles
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/invitation/
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "email": "friend@example.com",
+    "roles": ["admin"]
+  }
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  The demo member is staff since *08 Roles*: staff may invite members, but only admins may add roles.
+}

@@ -1,0 +1,23 @@
+meta {
+  name: An existing account can't be invited
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/invitation/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "email": "{{memberMail}}"
+  }
+}
+
+tests {
+  test("answers 409", function () {
+    expect(res.status).to.equal(409);
+  });
+}

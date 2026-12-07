@@ -1,0 +1,22 @@
+meta {
+  name: Revoke an invitation
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/invitation/{{bulkInvitationId}}/revoke
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("is revoked", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.status).to.equal("revoked");
+  });
+}
+
+docs {
+  Its link stops working. Revoked and expired invitations are deleted 30 days later (`invitation_retention_days`).
+}

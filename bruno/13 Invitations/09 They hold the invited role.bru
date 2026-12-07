@@ -1,0 +1,23 @@
+meta {
+  name: They hold the invited role
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/user/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{joinerToken}}
+}
+
+tests {
+  test("has the invited email and roles", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.mail).to.equal(bru.getVar("inviteMail"));
+    expect(res.body.roles.map((r) => r.name).sort()).to.eql(["member", "staff"]);
+  });
+}

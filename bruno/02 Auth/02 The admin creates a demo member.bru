@@ -1,5 +1,5 @@
 meta {
-  name: Register a demo member
+  name: The admin creates a demo member
   type: http
   seq: 2
 }
@@ -7,7 +7,7 @@ meta {
 post {
   url: {{baseUrl}}/user/
   body: json
-  auth: none
+  auth: inherit
 }
 
 body:json {
@@ -43,5 +43,6 @@ tests {
 }
 
 docs {
-  Public registration (A2 replaces it with invitations). A unique username per run, so runs never collide.
+  Members join by invitation (*13 Invitations*); creating an account directly is for admins only, for support
+  cases. A unique username per run, so runs never collide.
 }

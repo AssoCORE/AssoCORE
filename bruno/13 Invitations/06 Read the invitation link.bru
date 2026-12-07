@@ -1,0 +1,23 @@
+meta {
+  name: Read the invitation link
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{mailpitUrl}}/api/v1/message/{{mailpitInviteId}}
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const match = res.body.Text.match(/token=([A-Za-z0-9_-]+)/);
+  bru.setVar("inviteToken", match ? match[1] : "");
+}
+
+tests {
+  test("contains the link and its validity", function () {
+    expect(res.body.Text).to.contain("/invitation?token=");
+    expect(res.body.Text).to.match(/valid for \d+ days/);
+  });
+}

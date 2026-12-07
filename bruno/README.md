@@ -30,7 +30,7 @@ Folders run in order, and each uses what the previous ones created:
 | Folder | Shows |
 |---|---|
 | 01 Health | Liveness and readiness (database, redis) |
-| 02 Auth | Admin login; a demo member is registered and logs in; token refresh and rotation; bad credentials refused |
+| 02 Auth | Admin login; the admin creates a demo member, who logs in; token refresh and rotation; bad credentials refused |
 | 03 Users | Profile, rectification, admin search (paginated), a member refused the user list, usernames locked |
 | 04 Notifications | Admin to member, read state, broadcast to a role, members can't send |
 | 05 Reminders | A member's own reminders |
@@ -41,6 +41,7 @@ Folders run in order, and each uses what the previous ones created:
 | 10 Password reset | Same answer for a real and an unknown address; the email read from Mailpit; the new password works and the old session is revoked (needs Mailpit and `MAIL_ENABLED=true`) |
 | 11 API docs | The OpenAPI schema for admins only (the public docs are off in production) |
 | 12 Settings | Members read the settings; an admin changes a retention period, out-of-bounds values and members are refused, `null` restores the default |
+| 13 Invitations | Public sign-up is closed; the admin invites someone with a role, staff can't grant roles; the invitee reads the email in Mailpit, opens the link, creates their account and holds the role; the spent link, bulk invitations, revoking (the Mailpit steps need `MAIL_ENABLED=true`) |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure) |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of
