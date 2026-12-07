@@ -1,0 +1,52 @@
+---
+title: Log and backup retention
+description: What each AssoCORE component logs, how long it is kept, and the rules for backups (GDPR art. 5(1)(e))
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Logs and backups hold personal data too: IP addresses, user IDs, and in backups, everything. The GDPR requires
+an end date for them like for any other data, and the CNIL recommends keeping logs **6 to 12 months** at most.
+This page says what AssoCORE does by default and what an association running it must do on its side.
+
+## What each component logs
+
+| Component | What it logs | Personal data |
+|---|---|---|
+| Backend (FastAPI) | One line per request: method, **path without the query string**, status, duration. Errors and worker events, by ID | User IDs. Never names, emails, search terms or tokens (enforced by a test, `back/tests/test_log_guard.py`) |
+| Backend (uvicorn) | Its own access log is **turned off** (`--no-access-log`): it would record client IPs and full query strings, search terms included | None |
+| Traefik (k8s) | Failed requests only (status 400–599): client IP, router, status, duration. The path and every header are dropped, since the path carries the query string | Client IP |
+| Frontend (Next.js) | Server errors | Should be none; same rule as the backend |
+| MariaDB | Error log only. The binary log and the general query log are **off** (`skip-log-bin`, `general-log=0`): they would keep every write, erased data included | None |
+| Nextcloud | Its own `nextcloud.log` in the data volume: logins, errors | Usernames, IPs |
+| Prometheus | Metrics, kept 15 days (`--storage.tsdb.retention.time=15d`) | None |
+
+## How long logs are kept
+
+All components log to standard output, and nothing ships the logs elsewhere by default.
+
+- **Docker Compose**: each service's logs rotate at 10 MB × 5 files (`x-logging` in `docker-compose.yml`). Docker's
+  default never rotates.
+- **Kubernetes (k3s)**: the kubelet rotates container logs at 10 MiB × 5 files (its defaults), and deletes them
+  with the pod, so every deployment or restart clears them.
+- **Nextcloud**: `nextcloud.log` rotates at `log_rotate_size` (100 MB by default), keeping one old file.
+
+<Aside type="caution">
+  Rotation by size bounds how much is kept, not how long. On a quiet instance, 50 MB of logs can cover a long
+  period. If logs are shipped to an aggregator (Loki, Elasticsearch, a cloud logging service), set its retention
+  to **12 months at most**, and list it in the [register](/reference/gdpr-register/) as a processor if it is
+  hosted by someone else.
+</Aside>
+
+## Backups
+
+AssoCORE makes **no backups by default**. An association that backs up MariaDB or the Nextcloud data volume
+must follow these rules, because a backup keeps erased accounts alive:
+
+1. **Expire backups after 30 days at most.** Rotate them automatically (for example, delete dump files older
+   than 30 days in the same job that writes them). An erasure then reaches every copy within 30 days.
+2. **Encrypt them** and keep them where only the people running the instance can read them (GDPR art. 32).
+3. **After a restore, erase again**: accounts deleted between the backup's date and the restore come back with
+   it. Delete them again before reopening the instance; the backend logs `Erased user <id>` for each erasure.
+4. **Record them in the register**: where backups are stored, by whom (a hosting provider is a processor), and
+   their retention.
