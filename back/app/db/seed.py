@@ -55,6 +55,11 @@ async def seed_admin_user(session) -> None:
     if admin_role is None:
         log.warning("Role %r missing — cannot bootstrap the admin user", ROLE_ADMIN)
         return
+    member_role = (
+        (await session.execute(select(Role).where(Role.name == ROLE_MEMBER)))
+        .scalars()
+        .all()
+    )
 
     result = await session.execute(
         select(User).options(selectinload(User.roles)).where(User.username == username)
@@ -66,7 +71,9 @@ async def seed_admin_user(session) -> None:
         if admin_role not in user.roles:
             user.roles.append(admin_role)
             await session.commit()
-            log.info("Granted the bootstrap admin (user %d) the %r role", user.id, ROLE_ADMIN)
+            log.info(
+                "Granted the bootstrap admin (user %d) the %r role", user.id, ROLE_ADMIN
+            )
         return
 
     user = User(
@@ -75,7 +82,8 @@ async def seed_admin_user(session) -> None:
         username=username,
         password=hash_password(password),
         mail=os.getenv("ADMIN_EMAIL", "admin@assocore.local"),
-        roles=[admin_role],
+        # `member` too: every account keeps it (set_roles never removes it).
+        roles=[admin_role, *member_role],
     )
     session.add(user)
     try:
@@ -86,9 +94,11 @@ async def seed_admin_user(session) -> None:
 
 
 async def backfill_member_role(session) -> None:
-    """Give role-less users the member role.
+    """Give the member role to every account without it.
 
-    Without this, everyone who registered before RBAC existed would silently fail any
+    Every account keeps `member` (set_roles never removes it). Without this, the
+    bootstrap admin seeded before #384, and everyone who registered before RBAC
+    existed, would miss what `member` is granted, and role-less ones would fail any
     `require_roles` check.
     """
     member = (
@@ -102,7 +112,7 @@ async def backfill_member_role(session) -> None:
     result = await session.execute(select(User).options(selectinload(User.roles)))
     patched = 0
     for user in result.scalars().all():
-        if not user.roles:
+        if member not in user.roles:
             user.roles.append(member)
             patched += 1
     if patched:
