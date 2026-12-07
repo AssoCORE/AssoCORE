@@ -14,9 +14,9 @@ Every change that adds or changes personal data updates this page in the same pu
 (`.claude/rules/gdpr.md`).
 
 <Aside type="caution">
-  The register is being filled in. It was created with the role audit log (R1) and password reset (A1). The
-  processings that existed before them (accounts, notifications, reminders, events, Nextcloud storage) are
-  added by the GDPR baseline (#200).
+  Known gaps, each with its fix planned: events expose who registered to every member and keep registrations
+  forever (E1, #208); admins can list any member's file names (#174); former members' accounts have no
+  retention yet, since memberships don't exist (#292); there is no privacy notice at sign-up yet (A2, #187).
 </Aside>
 
 ## Rights of the people concerned
@@ -28,6 +28,37 @@ Every change that adds or changes personal data updates this page in the same pu
 | Rectification (art. 16) | The profile page (`PUT /user/me`) |
 
 ## Accounts
+
+### Member accounts
+
+| | |
+|---|---|
+| **Purpose** | Let members use the association's services: log in, be reached, take part in events |
+| **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
+| **People concerned** | Members, staff and admins |
+| **Data** | Last name, first name, username, email, password (bcrypt hash only), roles. Optional: phone, birth date |
+| **Recipients** | The member. Admins (`GET /user/`, `GET /user/{id}`). Other members see none of it through the API |
+| **Processors** | The server's hosting provider (see *Processors*) |
+| **Retention** | Until the account is deleted, by the member or an admin. The purge of former members' accounts (3 years after their last membership, with a warning email 30 days before) comes with memberships (#292) |
+| **Export** | `profile` (everything above except the password hash) |
+| **Erasure** | `DELETE /user/me` or `DELETE /user/{id}` deletes the account and runs every erasure step listed on this page |
+| **Rectification** | `PUT /user/me`: names, email, phone, birth date. The username can't change: it is the Nextcloud login |
+| **Where** | `users` and `user_roles` tables, `back/app/routes/user.py` |
+
+### Sessions and login protection
+
+| | |
+|---|---|
+| **Purpose** | Keep members logged in securely, revoke stolen sessions, slow down password guessing |
+| **Lawful basis** | Legitimate interest in securing accounts (art. 6(1)(f), art. 32) |
+| **People concerned** | Everyone who logs in or tries to |
+| **Data** | In redis: token identifiers, token families and their expiry, with the member's ID. In memory: the client IP, counted per minute by the rate limiter |
+| **Recipients** | None: only the backend reads it |
+| **Processors** | None |
+| **Retention** | Refresh tokens expire after 30 days, access tokens after 15 minutes, and redis drops each key at its expiry. Rate-limit counters last a minute and are lost on restart |
+| **Export** | Nothing useful to export: opaque identifiers that expire within 30 days |
+| **Erasure** | Deleting the account makes its tokens useless, and they expire on their own |
+| **Where** | `back/app/core/tokens.py`, `back/app/core/rate_limit.py` |
 
 ### Role-change audit log
 
@@ -90,6 +121,95 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Erasure** | Deleting the account removes the admin's ID; the value stays, since it belongs to the association |
 | **Where** | `settings` table, `back/app/core/settings.py`, `back/app/core/retention.py` |
 
+## Notifications and reminders
+
+### Notifications
+
+| | |
+|---|---|
+| **Purpose** | Tell members about what concerns them: a role change, an event update, an admin's message |
+| **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
+| **People concerned** | Recipients, and the member who caused a notification (sender ID) |
+| **Data** | Recipient ID, message, date, read state, sender ID |
+| **Recipients** | The recipient only |
+| **Processors** | None |
+| **Retention** | 12 months after sending by default (`notification_retention_months`), deleted daily by `purge_notifications` |
+| **Export** | `notifications`: date, message, read state, without the sender |
+| **Erasure** | The member's own notifications are deleted. Those they sent to others stay, with the sender ID removed |
+| **Where** | `notifications` table, `back/app/core/notifications.py` |
+
+### Reminders
+
+| | |
+|---|---|
+| **Purpose** | A member's own reminders, for their personal organisation in the app |
+| **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
+| **People concerned** | The member who writes them, and anyone they mention in the free text |
+| **Data** | Title, optional description, date |
+| **Recipients** | The member only |
+| **Processors** | None |
+| **Retention** | 30 days after the reminder's date by default (`reminder_retention_days`), deleted daily by `purge_reminders` |
+| **Export** | `reminders` |
+| **Erasure** | Deleted with the account |
+| **Rectification** | The member deletes a reminder and writes it again (there is no edit route) |
+| **Where** | `reminders` table, `back/app/routes/user.py` |
+
+## Events
+
+### Events, registrations, staff and attendance
+
+| | |
+|---|---|
+| **Purpose** | Organise the association's events: who comes, who helps, who was there |
+| **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
+| **People concerned** | Members who register, staff assigned to an event, attendees checked in, and the event's creator |
+| **Data** | Per event: creator ID. Per member: registered, staff, attended (IDs only) |
+| **Recipients** | Today, every logged-in member sees each event's registered, staff and attendee IDs. E1 (#208) limits this to counts, the event's staff contacts and the member's own status |
+| **Processors** | None |
+| **Retention** | None yet. E1 (#208) deletes registrations and attendance 24 months after the event (`event_retention_months`), keeping only the counts |
+| **Export** | `events`: the events the member created, registered for, staffed and attended |
+| **Erasure** | The member's registrations, staff duties and attendance are deleted. Events they created stay, with the creator removed |
+| **Where** | `events`, `event_registrations`, `event_staff`, `event_attendances` tables, `back/app/routes/events.py` |
+
+## Storage
+
+### Nextcloud files
+
+| | |
+|---|---|
+| **Purpose** | Give each member file storage, shared with the association's Nextcloud |
+| **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
+| **People concerned** | Members, and anyone their files are about |
+| **Data** | The Nextcloud account (login, display name, email) and the files the member stores. A member who links their own Nextcloud account: an app password, encrypted at rest (`core/crypto.py`), and the link date |
+| **Recipients** | The member. Nextcloud's own sharing, when the member shares a file. Admins can list file names through `GET /nextcloud/files/{username}` until #174 removes it |
+| **Processors** | None: Nextcloud runs in AssoCORE's own deployment, on the same hosting |
+| **Retention** | As long as the account. Nextcloud's trash and file versions: Nextcloud's defaults until #247 / #258 set 30 days |
+| **Export** | `nextcloud`: login, whether the account is linked, link date (never the app password). The files themselves: Nextcloud's own download |
+| **Erasure** | The Nextcloud account and its files are deleted through the `nextcloud_jobs` queue, retried until it succeeds |
+| **Rectification** | Name and email follow `PUT /user/me` through the same queue |
+| **Where** | `nextcloud_accounts` table, `back/app/routes/storage.py`, `back/app/routes/nc_link.py`, Nextcloud's data volume |
+
+## Operations
+
+### Logs
+
+| | |
+|---|---|
+| **Purpose** | Run and secure the service: diagnose errors, investigate incidents |
+| **Lawful basis** | Legitimate interest in securing the service (art. 6(1)(f), art. 32) |
+| **People concerned** | Everyone who uses the service |
+| **Data** | Member IDs, request paths without the query string, and for failed requests at the proxy, the client IP. Nextcloud's own log: usernames and IPs |
+| **Recipients** | The people running the instance |
+| **Processors** | The hosting provider |
+| **Retention** | Rotated by size and deleted with each container, and at most 12 months if shipped elsewhere. See [Log and backup retention](/guides/how-to/log-and-backup-retention/) |
+| **Where** | Container standard output; `nextcloud.log` in Nextcloud's data volume |
+
+### Backups
+
+AssoCORE makes none by default. An association that backs up its database or Nextcloud data records them here:
+where they are stored, who stores them (a processor, if it is a provider), and their retention, **30 days at
+most**, so that an erasure reaches every copy. See [Log and backup retention](/guides/how-to/log-and-backup-retention/).
+
 ## Retention periods
 
 Each period below is a setting that admins change through `PUT /settings/`, within its bounds. A change
@@ -110,6 +230,8 @@ the fields each one needs.
 
 | Processor | Receives | For |
 |---|---|---|
+| Hosting provider of the server (filled in by the association deploying AssoCORE) | Everything AssoCORE stores, at rest and in transit | Running the service. Hosting inside the EU (or with art. 46 safeguards) is required |
 | SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
+| Stripe (not in use yet: the Stripe payments feature, F11) | Payer's name and email, amount | Card payments of dues. Stripe receives no other member data |
 
 In development, mail goes to Mailpit, a local container that catches it and sends nothing out.
