@@ -1,0 +1,25 @@
+meta {
+  name: The member doesn't see it
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/feed/{{staffPostId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 404, as if it didn't exist", function () {
+    expect(res.status).to.equal(404);
+  });
+}
+
+docs {
+  The feed list filters on the audience in SQL, so its `total` agrees with its pages.
+}

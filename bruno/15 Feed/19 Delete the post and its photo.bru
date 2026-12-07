@@ -1,0 +1,21 @@
+meta {
+  name: Delete the post and its photo
+  type: http
+  seq: 19
+}
+
+delete {
+  url: {{baseUrl}}/feed/{{postId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  Comments, reactions and images go with the post. Posts are otherwise deleted 24 months after publication.
+}

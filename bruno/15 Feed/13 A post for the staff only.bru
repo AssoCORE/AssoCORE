@@ -1,0 +1,30 @@
+meta {
+  name: A post for the staff only
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/feed/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "body_md": "Staff meeting moved to 18:00",
+    "audience": "roles",
+    "audience_roles": ["staff"]
+  }
+}
+
+script:post-response {
+  bru.setVar("staffPostId", res.body.id);
+}
+
+tests {
+  test("restricted to staff", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.audience_roles).to.eql(["staff"]);
+  });
+}

@@ -1,0 +1,27 @@
+meta {
+  name: Members can't post
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/feed/
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "body_md": "Hello"
+  }
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}

@@ -1,0 +1,18 @@
+meta {
+  name: Readers can open the earlier version
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/feed/comment/{{commentId}}/revisions
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("the first wording", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.items.map((r) => r.body)).to.eql(["I'll bring gloves"]);
+  });
+}

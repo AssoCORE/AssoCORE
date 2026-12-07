@@ -1,0 +1,25 @@
+meta {
+  name: The member deletes the comment
+  type: http
+  seq: 16
+}
+
+delete {
+  url: {{baseUrl}}/feed/comment/{{commentId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  The comment stays as "commentaire supprimé". Its content is visible to `communication` and admins for 30 days, then erased.
+}

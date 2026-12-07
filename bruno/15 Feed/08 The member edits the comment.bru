@@ -1,0 +1,28 @@
+meta {
+  name: The member edits the comment
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{baseUrl}}/feed/comment/{{commentId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "body": "I'll bring gloves and bags"
+  }
+}
+
+tests {
+  test("marked as edited", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.edited_at).to.not.equal(null);
+  });
+}

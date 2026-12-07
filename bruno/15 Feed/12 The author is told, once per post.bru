@@ -1,0 +1,23 @@
+meta {
+  name: The author is told, once per post
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/user/notification/
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("a notification linking to the post", function () {
+    expect(res.status).to.equal(200);
+    const link = "/?post=" + bru.getVar("postId");
+    expect(res.body.items.filter((n) => n.link === link)).to.have.length(1);
+  });
+}
+
+docs {
+  New comments update the same notification rather than adding one each.
+}
