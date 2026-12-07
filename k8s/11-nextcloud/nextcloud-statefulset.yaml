@@ -103,6 +103,9 @@ spec:
               mountPath: /usr/local/etc/php/conf.d/zz-no-jit.ini
               subPath: zz-no-jit.ini
               readOnly: true
+            - name: hooks
+              mountPath: /docker-entrypoint-hooks.d/before-starting
+              readOnly: true
           livenessProbe:
             httpGet:
               path: /status.php
@@ -132,10 +135,36 @@ spec:
             limits:
               cpu: 2000m
               memory: 2Gi
+        # Nextcloud's background jobs (trash, version and activity expiry among them),
+        # every 5 minutes. Nextcloud's default runs them only while someone browses
+        # its web UI, which AssoCORE's members never do (#247).
+        - name: cron
+          image: nextcloud:35-apache
+          imagePullPolicy: IfNotPresent
+          command: ["/cron.sh"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/www/html
+            - name: php
+              mountPath: /usr/local/etc/php/conf.d/zz-no-jit.ini
+              subPath: zz-no-jit.ini
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
       volumes:
         - name: php
           configMap:
             name: nextcloud-php
+        # docker/nextcloud/hooks/, as a ConfigMap built by the deploy scripts.
+        - name: hooks
+          configMap:
+            name: nextcloud-hooks
+            defaultMode: 0555
   volumeClaimTemplates:
     - metadata:
         name: data

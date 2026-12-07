@@ -501,8 +501,14 @@ kubectl logs <frontend-pod-name> -n assocore -c wait-for-backend
 
 ```bash
 # Deploy Nextcloud (includes Service and StatefulSet)
-kubectl apply -f k8s/11-nextcloud/nextcloud-config.yaml
-kubectl apply -f k8s/11-nextcloud/nextcloud-statefulset.yaml
+# Collabora's editor styling: no Collabora logo
+kubectl create configmap collabora-branding --from-file=docker/collabora/ \
+  -n assocore --dry-run=client -o yaml | kubectl apply -f -
+# Nextcloud's start hook: Office, Team folders, retention, no outside contacts
+kubectl create configmap nextcloud-hooks --from-file=docker/nextcloud/hooks/ \
+  -n assocore --dry-run=client -o yaml | kubectl apply -f -
+# Collabora (Nextcloud Office), Nextcloud and its cron sidecar
+kubectl apply -f k8s/11-nextcloud/
 
 # Wait for Nextcloud (may take a few minutes)
 kubectl wait --for=condition=ready pod/nextcloud-0 -n assocore --timeout=600s

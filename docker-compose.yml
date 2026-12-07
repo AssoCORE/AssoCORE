@@ -103,9 +103,18 @@ services:
       - NEXTCLOUD_TRUSTED_DOMAINS=localhost:8081 nextcloud
       - NEXTCLOUD_ADMIN_USER=${NEXTCLOUD_ADMIN_USER:?missing from repo-root .env — cp .env.example .env}
       - NEXTCLOUD_ADMIN_PASSWORD=${NEXTCLOUD_ADMIN_PASSWORD:?missing from repo-root .env — cp .env.example .env}
+      # Read by docker/nextcloud/hooks/10-assocore.sh at every start (#247).
+      - COLLABORA_URL=http://collabora:9980
+      - NEXTCLOUD_WOPI_CALLBACK_URL=http://nextcloud
+      # Docker's default address pools: the network's subnet is picked at creation.
+      - COLLABORA_ALLOWLIST=172.16.0.0/12,192.168.0.0/16
+      - NEXTCLOUD_TRASH_RETENTION_DAYS=${NEXTCLOUD_TRASH_RETENTION_DAYS:-30}
+      - NEXTCLOUD_VERSIONS_RETENTION_DAYS=${NEXTCLOUD_VERSIONS_RETENTION_DAYS:-30}
+      - NEXTCLOUD_ACTIVITY_RETENTION_DAYS=${NEXTCLOUD_ACTIVITY_RETENTION_DAYS:-30}
     volumes:
       - ./data/nextcloud:/var/www/html
       - ./docker/nextcloud/no-jit.ini:/usr/local/etc/php/conf.d/zz-no-jit.ini:ro
+      - ./docker/nextcloud/hooks:/docker-entrypoint-hooks.d/before-starting:ro
     # status.php answers only once the first-boot install has finished, so this is
     # what makes `up --wait` mean "usable" rather than "container started".
     healthcheck:
@@ -114,6 +123,50 @@ services:
       timeout: 5s
       retries: 30
       start_period: 60s
+    networks:
+      - assocore
+
+  # Nextcloud's background jobs (trash, version and activity expiry among them),
+  # every 5 minutes. Nextcloud's default runs them only while someone browses its
+  # web UI, which AssoCORE's members never do (#247).
+  nextcloud-cron:
+    logging: *logging
+    image: nextcloud:35-apache
+    restart: unless-stopped
+    entrypoint: /cron.sh
+    depends_on:
+      nextcloud:
+        condition: service_healthy
+    volumes:
+      - ./data/nextcloud:/var/www/html
+      - ./docker/nextcloud/no-jit.ini:/usr/local/etc/php/conf.d/zz-no-jit.ini:ro
+    networks:
+      - assocore
+
+  # Collabora Online, behind Nextcloud Office: opens and edits office documents
+  # stored in Nextcloud, on our own machines (#247). Needs 1-2 GB of RAM.
+  # Same version as k8s/11-nextcloud/collabora.yaml.
+  collabora:
+    logging: *logging
+    image: collabora/code:26.04.6.2.1
+    restart: unless-stopped
+    ports:
+      - "9980:9980"
+    environment:
+      # The address the browser opens Collabora at, advertised in its discovery.
+      - server_name=localhost:9980
+      # The only WOPI host allowed to open documents here: Nextcloud, at the
+      # address Collabora calls it back on (NEXTCLOUD_WOPI_CALLBACK_URL).
+      - aliasgroup1=http://nextcloud:80
+      # Plain HTTP in dev. Off: the update check and popup (they contact
+      # collaboraonline.com), the Zotero plugin (zotero.org), the admin console.
+      # File and user names in the logs become hashes (k8s also sets a secret salt).
+      # No slide previews kept on disk after a presentation is closed.
+      - extra_params=--o:ssl.enable=false --o:fetch_update_check=0 --o:allow_update_popup=false --o:zotero.enable=false --o:admin_console.enable=false --o:logging.anonymize.anonymize_user_data=true --o:logging.anonymize.high_strength=true --o:preview_cache[@enable]=false
+    # No Collabora logo (a link to collaboraonline.com) in the editor's corner.
+    volumes:
+      - ./docker/collabora/branding-desktop.css:/usr/share/coolwsd/browser/dist/branding-desktop.css:ro
+    # The image's own healthcheck (coolwsd --probe) applies.
     networks:
       - assocore
 

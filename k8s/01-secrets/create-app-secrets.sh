@@ -182,6 +182,24 @@ kubectl create secret generic bff-secret \
 echo -e "${GREEN}✓ BFF shared secret created/updated${NC}"
 echo ""
 
+# Collabora's log salt: its logs show salted hashes instead of file and user names,
+# and a public default salt would let anyone hash candidate names to match them.
+# Generated once and kept on re-runs, so the same name keeps the same hash.
+echo -e "${YELLOW}Creating Collabora secret...${NC}"
+COLLABORA_LOG_SALT=$(kubectl get secret collabora-secret --namespace="$NAMESPACE" \
+    -o jsonpath='{.data.log-salt}' 2>/dev/null | base64 -d || true)
+if [ -z "$COLLABORA_LOG_SALT" ]; then
+    COLLABORA_LOG_SALT=$(od -An -N8 -tu8 /dev/urandom | tr -d ' ')
+fi
+
+kubectl create secret generic collabora-secret \
+    --from-literal=log-salt="$COLLABORA_LOG_SALT" \
+    --namespace="$NAMESPACE" \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+echo -e "${GREEN}✓ Collabora secret created/updated${NC}"
+echo ""
+
 # Create the outgoing mail settings, read by the backend: the switch, the sender
 # and the SMTP relay. Checked here, not with REQUIRED_VARS, so that a cluster
 # can still be deployed with MAIL_ENABLED=false before the relay is known.

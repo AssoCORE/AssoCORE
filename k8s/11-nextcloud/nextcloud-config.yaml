@@ -22,6 +22,16 @@ data:
   # request, unlike NEXTCLOUD_TRUSTED_DOMAINS, which only applies at install.
   OVERWRITEHOST: "files.assocore.localhost"
   OVERWRITECLIURL: "https://files.assocore.localhost"
+  # Read by docker/nextcloud/hooks/10-assocore.sh at every start (#247), mounted
+  # from the nextcloud-hooks ConfigMap that the deploy scripts build from it.
+  COLLABORA_URL: "http://collabora.assocore.svc.cluster.local:9980"
+  NEXTCLOUD_WOPI_CALLBACK_URL: "http://nextcloud.assocore.svc.cluster.local"
+  # The pod network (as TRUSTED_PROXIES): Collabora calls Nextcloud from it.
+  COLLABORA_ALLOWLIST: "10.0.0.0/8"
+  # Days, in the GDPR register: deleted files, old file versions, activity entries.
+  NEXTCLOUD_TRASH_RETENTION_DAYS: "30"
+  NEXTCLOUD_VERSIONS_RETENTION_DAYS: "30"
+  NEXTCLOUD_ACTIVITY_RETENTION_DAYS: "30"
 ---
 # PHP settings mounted into /usr/local/etc/php/conf.d/. Same file as compose's
 # docker/nextcloud/no-jit.ini: see there for why (#163).

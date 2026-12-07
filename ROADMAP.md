@@ -29,7 +29,7 @@ Cross-cutting backend work that the features build on.
 |----|---------|-------|
 | F5 | **Newsletter** | Bulk email engine (SMTP integration). Part 1 done: `communication` role, consent log, double opt-in subscribers, unsubscribe links |
 | F6 | **Messaging** | Real-time chat — will require WebSocket support |
-| F7 | **File Viewer** | In-app .xlsx / .pdf preview via Nextcloud proxy |
+| F7 | **File Viewer and Office** | Native preview of PDF, images and text; office documents opened and edited in Nextcloud Office (Collabora, self-hosted); role-synced Team folders. Infrastructure done (#247): Collabora, Office and Team folders apps, 30-day trash/version/activity retention, nothing contacting outside services |
 | F8 | **Polls** | Create & vote; live updates via WebSocket |
 | F9 | **Activity Feed** | Post feed on the main dashboard. Backend done: posts by audience, pins, event entries, comments with revisions, reactions, re-encoded images |
 

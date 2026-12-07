@@ -241,8 +241,14 @@ kubectl apply -f k8s/10-frontend/frontend-deployment.yaml
 kubectl wait --for=condition=available deployment/frontend -n assocore --timeout=180s
 
 # 5. Nextcloud
-kubectl apply -f k8s/11-nextcloud/nextcloud-config.yaml
-kubectl apply -f k8s/11-nextcloud/nextcloud-statefulset.yaml
+# Collabora's editor styling: no Collabora logo
+kubectl create configmap collabora-branding --from-file=docker/collabora/ \
+  -n assocore --dry-run=client -o yaml | kubectl apply -f -
+# Nextcloud's start hook: Office, Team folders, retention, no outside contacts
+kubectl create configmap nextcloud-hooks --from-file=docker/nextcloud/hooks/ \
+  -n assocore --dry-run=client -o yaml | kubectl apply -f -
+# Collabora (Nextcloud Office), Nextcloud and its cron sidecar
+kubectl apply -f k8s/11-nextcloud/
 ```
 
 ### Debugging

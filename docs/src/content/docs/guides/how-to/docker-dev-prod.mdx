@@ -111,7 +111,23 @@ These services are used by both development and production environments:
     Trusted Domains: localhost:8081, nextcloud
     ```
     
-    File storage and collaboration platform.
+    File storage and collaboration platform. `docker/nextcloud/hooks/10-assocore.sh` runs at every start: it
+    installs Office (`richdocuments`) and Team folders (`groupfolders`), sets the trash, version and activity
+    retention (`NEXTCLOUD_*_RETENTION_DAYS`, 30 days by default) and turns off apps that contact outside services.
+    `nextcloud-cron` runs Nextcloud's background jobs every 5 minutes.
+  </TabItem>
+
+  <TabItem label="Office">
+    **Collabora (Nextcloud Office)**
+
+    ```yaml
+    Service: collabora
+    Port: 9980 (exposed: the browser loads the editor from it)
+    Image: collabora/code (pinned, same as k8s)
+    ```
+
+    Opens and edits office documents stored in Nextcloud. Needs 1–2 GB of RAM. Create a document from
+    Nextcloud's **+ New** menu to try it.
   </TabItem>
 </Tabs>
 

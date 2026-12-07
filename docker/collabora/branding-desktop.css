@@ -1,0 +1,22 @@
+/* AssoCORE: mounted over Collabora's branding-desktop.css, which ships empty and
+   which the editor loads last on desktops. Hides the Collabora logo at the top
+   left, a link to collaboraonline.com: CODE ignores user_interface.logoURL.
+   Browsers that loaded the empty original keep it from cache (128 days, and the
+   ETag is Collabora's version): a new Collabora version, or clearing the site's
+   cache, brings this one in. */
+
+/* The logo's container is the first column of the .main-nav grid: hidden, the
+   column collapses, and the title moves back over the column gap left in front. */
+.main-nav > #document-header {
+  display: none !important;
+}
+
+.main-nav > #document-titlebar {
+  margin-inline-start: calc(-1 * var(--spacing-s));
+}
+
+/* Wherever else a layout puts the logo. */
+#document-logo,
+.document-logo {
+  display: none !important;
+}
