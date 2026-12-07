@@ -1,0 +1,22 @@
+meta {
+  name: The admin deletes it
+  type: http
+  seq: 4
+}
+
+docs {
+  Deletes the Team folder and every file in it, in Nextcloud first: while Nextcloud can't be reached the
+  answer is 503 and nothing is deleted.
+}
+
+delete {
+  url: {{baseUrl}}/storage/shared-folders/{{sharedFolderId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}

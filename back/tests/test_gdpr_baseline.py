@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 from app.core import nextcloud_jobs
 from app.core.nextcloud import ASSOCORE_GROUP
 from app.core.nextcloud_jobs import (
+    SYNC,
     DELETE,
     PROVISION,
     UPDATE,
@@ -288,6 +289,10 @@ async def test_a_job_failing_after_reading_the_database_is_retried(
     # A provision job reads the user before calling Nextcloud, so the rollback
     # after its failure expires loaded objects: the runner must not touch them.
     user, _, payload = await _register(client, "provfail")
+    # Registration queued the member's groups and quota (#250): not this test's job.
+    for job in await _jobs(db_session):
+        await db_session.delete(job)
+    await db_session.commit()
     await _queue(
         db_session,
         action=PROVISION,
@@ -384,11 +389,15 @@ async def test_reconcile_requeues_exhausted_jobs_and_fills_in_accounts(
         )
     ).scalar_one()
     assert row.nc_username == "no_nc_row"
-    assert [j.action for j in await _jobs(db_session, user_id=orphan_id)] == [PROVISION]
+    # (The reconcile also queues everyone's groups-and-quota sync, #250.)
+    assert [
+        j.action for j in await _jobs(db_session, user_id=orphan_id) if j.action != SYNC
+    ] == [PROVISION]
 
     # A second run finds nothing new to queue.
+    queued = len(await _jobs(db_session, user_id=orphan_id))
     await reconcile_nextcloud(db_session)
-    assert len(await _jobs(db_session, user_id=orphan_id)) == 1
+    assert len(await _jobs(db_session, user_id=orphan_id)) == queued
 
 
 async def test_both_pollers_are_registered():

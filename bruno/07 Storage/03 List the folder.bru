@@ -7,15 +7,11 @@ meta {
 get {
   url: {{baseUrl}}/storage/?path=bruno-demo
   body: none
-  auth: bearer
+  auth: inherit
 }
 
 params:query {
   path: bruno-demo
-}
-
-auth:bearer {
-  token: {{memberToken}}
 }
 
 tests {

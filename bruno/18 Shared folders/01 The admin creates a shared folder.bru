@@ -1,0 +1,35 @@
+meta {
+  name: The admin creates a shared folder
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/storage/shared-folders/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Bruno demo",
+    "roles": [
+      { "role": "staff", "permission": "write" },
+      { "role": "member", "permission": "read" }
+    ]
+  }
+}
+
+script:post-response {
+  bru.setVar("sharedFolderId", res.body.id);
+}
+
+tests {
+  test("answers 201", function () {
+    expect(res.status).to.equal(201);
+  });
+
+  test("is in Nextcloud already", function () {
+    expect(res.body.in_nextcloud).to.equal(true);
+  });
+}

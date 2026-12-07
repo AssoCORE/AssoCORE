@@ -213,9 +213,11 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
 - Every user has a `NextcloudAccount` row from registration; read the Nextcloud login from it, never from
   `username`. Usernames can't change (`PUT /user/me` answers 422): Nextcloud logins can't be renamed.
 - Changes Nextcloud must not miss go through `nextcloud_jobs` (`core/nextcloud_jobs.py`): `delete` on erasure,
-  `update` after a name or email change, `provision` when registration couldn't reach Nextcloud. The worker
-  retries them with backoff and deletes each row on success; a daily reconcile re-queues exhausted jobs and
-  fills in missing rows.
+  `update` after a name or email change, `provision` when registration couldn't reach Nextcloud, `sync` for the
+  role groups and personal quota (`core/shared_folders.py`). The worker retries them with backoff and deletes
+  each row on success; a daily reconcile re-queues exhausted jobs, fills in missing rows and queues everyone's sync.
+- `SharedFolderRole.role` is empty on a grant created in the same session, and async can't load it lazily: read
+  role names with `role_names_by_id()`.
 - Nextcloud answers 400 to a `Host` it doesn't trust, so the host in `NEXTCLOUD_URL` must be trusted: in
   compose `nextcloud` is in `NEXTCLOUD_TRUSTED_DOMAINS`. In k8s `OVERWRITEHOST` does it and makes Nextcloud's
   links public by itself, so `to_public_url()` (an `http://` prefix swap) only matters in compose (#350).

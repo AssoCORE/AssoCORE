@@ -1,0 +1,32 @@
+meta {
+  name: The admin changes it
+  type: http
+  seq: 2
+}
+
+docs {
+  The full desired state: name, quota (null: none of its own) and every role's permission. Roles left out
+  lose their access.
+}
+
+put {
+  url: {{baseUrl}}/storage/shared-folders/{{sharedFolderId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Bruno demo 2",
+    "quota_bytes": 1073741824,
+    "roles": [{ "role": "staff", "permission": "read" }]
+  }
+}
+
+tests {
+  test("answers 200 with the new state", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.name).to.equal("Bruno demo 2");
+    expect(res.body.roles).to.deep.equal([{ role: "staff", permission: "read" }]);
+  });
+}

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user, require_admin
+from app.core.shared_folders import enqueue_sync_all
 from app.core.settings import (
     SettingsUpdate,
     load_settings,
@@ -19,7 +20,11 @@ router = APIRouter(
 )
 
 
-@router.get("/", response_model=SettingsOut, summary="The current settings, with their defaults and bounds")
+@router.get(
+    "/",
+    response_model=SettingsOut,
+    summary="The current settings, with their defaults and bounds",
+)
 async def get_settings(session: AsyncSession = Depends(get_session)) -> SettingsOut:
     return SettingsOut(values=await load_settings(session), info=settings_info())
 
@@ -34,5 +39,10 @@ async def put_settings(
     admin: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> SettingsOut:
-    values = await save_settings(session, body.model_dump(exclude_unset=True), admin.id)
+    changes = body.model_dump(exclude_unset=True)
+    values = await save_settings(session, changes, admin.id)
+    if any(key.startswith("nc_quota_") for key in changes):
+        # Everyone's personal space follows (#250), through the nextcloud_jobs queue.
+        await enqueue_sync_all(session)
+        await session.commit()
     return SettingsOut(values=values, info=settings_info())

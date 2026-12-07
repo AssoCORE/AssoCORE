@@ -3,6 +3,7 @@ from typing import List
 
 from sqlalchemy import (
     Column,
+    BigInteger,
     Integer,
     String,
     DateTime,
@@ -942,3 +943,54 @@ class MessageFanout(QueueRowMixin, Base):
         nullable=False,
         index=True,
     )
+
+
+class SharedFolder(Base):
+    """A shared folder: a Nextcloud Team folder that roles reach (#250).
+
+    The source of truth: core/shared_folders.py pushes it to Nextcloud's Team
+    folders app. `nc_folder_id` stays null until Nextcloud has created it. The
+    files themselves are the association's, kept in Nextcloud.
+    """
+
+    __tablename__ = "shared_folders"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), unique=True, nullable=False)
+    nc_folder_id = Column(Integer, unique=True, nullable=True)
+    # Null: no quota of its own.
+    quota_bytes = Column(BigInteger, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    roles = relationship(
+        "SharedFolderRole",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by="SharedFolderRole.role_id",
+    )
+
+    def __repr__(self) -> str:
+        return f"<SharedFolder id={self.id} nc={self.nc_folder_id}>"
+
+
+class SharedFolderRole(Base):
+    """What one role may do in one shared folder."""
+
+    __tablename__ = "shared_folder_roles"
+
+    folder_id = Column(
+        Integer,
+        ForeignKey("shared_folders.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    role_id = Column(
+        Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True
+    )
+    permission = Column(
+        Enum("read", "write", "manage", name="shared_folder_permission"),
+        nullable=False,
+    )
+
+    role = relationship("Role", lazy="selectin")

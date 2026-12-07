@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.nextcloud import is_reserved_login, provision_nc_user
-from app.core.nextcloud_jobs import PROVISION, enqueue
+from app.core.nextcloud_jobs import PROVISION, SYNC, enqueue
 from app.core.roles import ROLE_MEMBER
 from app.core.security import hash_password
 from app.db.models import NextcloudAccount, Role, User
@@ -96,6 +96,8 @@ async def finish_account(session: AsyncSession, user: User) -> None:
             f"{user.firstname} {user.name}",
         )
         user.nc_account.checked_at = datetime.now(timezone.utc)
+        # Groups and quota of the new member's roles (#250).
+        enqueue(session, SYNC, user.username, user.id)
     except Exception as e:
         log.warning(
             "Nextcloud provisioning for user %d failed (%s): queued for retry",

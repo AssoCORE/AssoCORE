@@ -2,3 +2,8 @@ meta {
   name: 07 Storage
   seq: 7
 }
+
+docs {
+  Runs as the admin: a plain member has no personal space by default (`nc_quota_member_mb` is 0, #250),
+  so Nextcloud would refuse their uploads with 507. Shared folders are theirs to use instead.
+}

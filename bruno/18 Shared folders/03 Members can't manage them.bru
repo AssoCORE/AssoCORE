@@ -1,0 +1,21 @@
+meta {
+  name: Members can't manage them
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/storage/shared-folders/
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}

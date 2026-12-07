@@ -7,15 +7,11 @@ meta {
 post {
   url: {{baseUrl}}/storage/upload?path=bruno-demo/hello.txt
   body: multipartForm
-  auth: bearer
+  auth: inherit
 }
 
 params:query {
   path: bruno-demo/hello.txt
-}
-
-auth:bearer {
-  token: {{memberToken}}
 }
 
 body:multipart-form {

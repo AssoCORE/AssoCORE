@@ -7,11 +7,7 @@ meta {
 post {
   url: {{baseUrl}}/storage/folder
   body: json
-  auth: bearer
-}
-
-auth:bearer {
-  token: {{memberToken}}
+  auth: inherit
 }
 
 body:json {

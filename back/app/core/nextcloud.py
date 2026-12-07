@@ -248,6 +248,12 @@ def nc_exception_to_http(e: Exception) -> HTTPException:
             return HTTPException(
                 status_code=status.HTTP_409_CONFLICT, detail="Already exists"
             )
+        if e.status_code == 507:
+            # Over quota: a member's personal space is set by their roles (#250).
+            return HTTPException(
+                status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
+                detail="Not enough storage space",
+            )
         return HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Nextcloud error: {e}"
         )

@@ -200,6 +200,10 @@ class FileNode(BaseSchema):
     last_modified: datetime
     etag: str
     file_id: str
+    # A shared folder, or something someone shared: not the user's own space (#250).
+    shared: bool = False
+    # False in a read-only shared folder: no upload, rename or delete.
+    can_write: bool = True
 
 
 class FolderCreate(BaseSchema):
@@ -216,6 +220,54 @@ class CopyRequest(BaseSchema):
     src: str
     dst: str
     overwrite: bool = False
+
+
+SharedFolderName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=100,
+        # One folder name at the root of everyone's space: no path.
+        pattern=r"^[^/\\]+$",
+    ),
+]
+
+
+class SharedFolderGrant(BaseSchema):
+    role: str
+    permission: Literal["read", "write", "manage"]
+
+
+class SharedFolderIn(BaseSchema):
+    name: SharedFolderName
+    # Null: no quota of its own. Counted apart from members' personal space.
+    quota_bytes: int | None = Field(default=None, ge=0)
+    roles: list[SharedFolderGrant] = []
+
+    @field_validator("name")
+    @classmethod
+    def _not_a_dot_name(cls, name: str):
+        if name in (".", ".."):
+            raise ValueError("not a folder name")
+        return name
+
+    @field_validator("roles")
+    @classmethod
+    def _one_grant_per_role(cls, roles: list[SharedFolderGrant]):
+        if len({g.role for g in roles}) != len(roles):
+            raise ValueError("one permission per role")
+        return roles
+
+
+class SharedFolderOut(BaseSchema):
+    id: int
+    name: str
+    quota_bytes: int | None
+    roles: list[SharedFolderGrant]
+    # False until Nextcloud has created it (the sync runs every 10 minutes).
+    in_nextcloud: bool
+    created_at: datetime
 
 
 class OfficeOpenRequest(BaseSchema):
