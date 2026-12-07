@@ -1,0 +1,26 @@
+meta {
+  name: The invitee opens the link
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/public/invitation/{{inviteToken}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("shows the invited email and who sent it", function () {
+    expect(res.body.email).to.equal(bru.getVar("inviteMail"));
+    expect(res.body.inviter_firstname).to.be.a("string");
+  });
+}
+
+docs {
+  Public and rate-limited. An unknown, expired or revoked token gets the same 404.
+}

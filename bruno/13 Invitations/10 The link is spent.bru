@@ -1,0 +1,17 @@
+meta {
+  name: The link is spent
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/public/invitation/{{inviteToken}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("answers 404", function () {
+    expect(res.status).to.equal(404);
+  });
+}

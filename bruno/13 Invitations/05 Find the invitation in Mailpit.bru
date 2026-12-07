@@ -1,0 +1,35 @@
+meta {
+  name: Find the invitation in Mailpit
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{mailpitUrl}}/api/v1/search?query=to:{{inviteMail}}
+  body: none
+  auth: none
+}
+
+params:query {
+  query: to:{{inviteMail}}
+}
+
+script:pre-request {
+  // The email is sent just after the response: give it a moment to arrive.
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+}
+
+script:post-response {
+  bru.setVar("mailpitInviteId", res.body.messages[0].ID);
+}
+
+tests {
+  test("the invitation arrived", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.messages.length).to.be.greaterThan(0);
+  });
+}
+
+docs {
+  Needs Mailpit and `MAIL_ENABLED=true`, like *10 Password reset*.
+}

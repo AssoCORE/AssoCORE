@@ -1,0 +1,37 @@
+meta {
+  name: Invite in bulk
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/invitation/bulk
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "emails": ["{{bulkMail}}", "{{bulkMail}}", "{{memberMail}}"]
+  }
+}
+
+script:pre-request {
+  bru.setVar("bulkMail", `bulk_${Date.now()}@example.com`);
+}
+
+script:post-response {
+  bru.setVar("bulkInvitationId", res.body.invited[0].id);
+}
+
+tests {
+  test("invites the new address once and says why it skipped the others", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.invited.map((i) => i.email)).to.eql([bru.getVar("bulkMail")]);
+    expect(res.body.skipped.map((s) => s.reason).sort()).to.eql(["account_exists", "duplicate"]);
+  });
+}
+
+docs {
+  Up to 200 addresses at once, for the start of the year. Members only: no extra roles in bulk.
+}

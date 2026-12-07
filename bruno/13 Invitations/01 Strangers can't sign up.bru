@@ -1,0 +1,32 @@
+meta {
+  name: Strangers can't sign up
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/user/
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "username": "stranger",
+    "password": "Demo@1234!",
+    "firstname": "A",
+    "name": "Stranger",
+    "mail": "stranger@example.com"
+  }
+}
+
+tests {
+  test("answers 401", function () {
+    expect(res.status).to.equal(401);
+  });
+}
+
+docs {
+  Public registration is gone (A2): a self-registered stranger would see the association's members. People join
+  by invitation instead.
+}

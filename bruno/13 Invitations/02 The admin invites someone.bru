@@ -1,0 +1,43 @@
+meta {
+  name: The admin invites someone
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/invitation/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "email": "{{inviteMail}}",
+    "roles": ["staff"]
+  }
+}
+
+script:pre-request {
+  bru.setVar("inviteMail", `invited_${Date.now()}@example.com`);
+}
+
+script:post-response {
+  bru.setVar("invitationId", res.body.id);
+}
+
+tests {
+  test("answers 201", function () {
+    expect(res.status).to.equal(201);
+  });
+
+  test("is pending, with the extra role, and never shows the token", function () {
+    expect(res.body.status).to.equal("pending");
+    expect(res.body.roles).to.eql(["staff"]);
+    expect(JSON.stringify(res.body)).to.not.contain("token");
+  });
+}
+
+docs {
+  Staff and admins invite; only admins may add roles beyond `member`. The link is emailed, valid 7 days
+  (`INVITE_EXPIRE_DAYS`), and its token is stored only as a hash.
+}
