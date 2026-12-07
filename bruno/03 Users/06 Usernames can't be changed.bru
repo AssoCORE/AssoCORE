@@ -1,0 +1,32 @@
+meta {
+  name: Usernames can't be changed
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{baseUrl}}/user/me
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "username": "someone_else"
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}
+
+docs {
+  A username is also the Nextcloud login, which Nextcloud can't rename: changing it would cut the member off
+  from their files.
+}
