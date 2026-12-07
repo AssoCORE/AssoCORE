@@ -180,6 +180,13 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
 - Deleted messages keep their content for `deleted_content_retention_days`: stripped from every response,
   except for admins outside DMs with `?include_deleted=true`. Never show a DM's deleted content.
 - Real-time hints go to every member's `user:{id}` channel (`tell_members()`).
+- Attachments are uploaded first (`POST /conversation/{id}/attachments`), then sent by `attachment_ids`. Their
+  type is sniffed from the bytes (`sniff()`), photos are re-encoded (`reencode()`, WebP, no EXIF, GIFs
+  kept as they are); only `INLINE_TYPES` images are served inline, everything else
+  downloads with `nosniff` and a sandboxing CSP. Purges return the files to remove after the commit.
+- Offline members get one notification per conversation (`notify_offline()`, recorded in
+  `conversation_notifications`), "offline" meaning no `presence:{id}` key, which the SSE stream refreshes.
+  Above `FANOUT_INLINE_MAX` members it runs from `message_fanouts` in the worker.
 
 ## Auth
 

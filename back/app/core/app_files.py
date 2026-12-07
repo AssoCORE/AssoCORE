@@ -1,6 +1,6 @@
 """Files the application owns, kept in the admin Nextcloud under `AssoCORE/`.
 
-Feed images (F9) now, newsletter images (F5), receipts (F12) and inventory
+Feed images (F9) and chat attachments (F6) now, newsletter images (F5), receipts (F12) and inventory
 photos (F13) later. They are never in a member's own Nextcloud: the API serves
 them after its own access check. Tests replace this module's functions.
 
@@ -30,6 +30,17 @@ async def get(path: str) -> bytes:
 
 async def remove(path: str) -> None:
     await get_async_admin_nc().files.delete(path, not_fail=True)
+
+
+async def folders(folder: str) -> list[str]:
+    """The subfolders of `folder` (paths), or none when it doesn't exist."""
+    try:
+        nodes = await get_async_admin_nc().files.listdir(folder)
+    except NextcloudException as e:
+        if e.status_code == 404:
+            return []
+        raise
+    return [n.user_path.rstrip("/") for n in nodes if n.is_dir]
 
 
 async def orphans(folder: str, known: set[str], older_than: timedelta) -> list[str]:
