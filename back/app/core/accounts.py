@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.nextcloud import provision_nc_user
+from app.core.nextcloud import is_reserved_login, provision_nc_user
 from app.core.nextcloud_jobs import PROVISION, enqueue
 from app.core.roles import ROLE_MEMBER
 from app.core.security import hash_password
@@ -50,14 +50,21 @@ async def add_account(
     Raises `UsernameTaken` or `EmailTaken`. The caller commits (with whatever
     else must land in the same transaction), then calls `finish_account()`.
     """
-    if (await session.execute(select(User.id).where(User.username == username))).first():
+    if (
+        await session.execute(select(User.id).where(User.username == username))
+    ).first():
+        raise UsernameTaken
+    if is_reserved_login(username):
+        # Nextcloud's admin login: it would map this member to the admin's account (#374).
         raise UsernameTaken
     if await email_has_account(session, mail):
         raise EmailTaken
 
     member = (
-        await session.execute(select(Role).where(Role.name == ROLE_MEMBER))
-    ).scalars().first()
+        (await session.execute(select(Role).where(Role.name == ROLE_MEMBER)))
+        .scalars()
+        .first()
+    )
     user = User(
         name=name,
         firstname=firstname,

@@ -29,7 +29,8 @@ data:
   NEXTCLOUD_URL: "http://nextcloud.assocore.svc.cluster.local"
   # Nextcloud's OVERWRITEHOST already makes its links public; keep the two equal.
   NEXTCLOUD_PUBLIC_URL: "https://files.assocore.localhost"
-  NEXTCLOUD_ADMIN_USER: "admin"
+  # Must equal k8s/.env's NEXTCLOUD_ADMIN_USER, and differ from ADMIN_USERNAME (#374).
+  NEXTCLOUD_ADMIN_USER: "nc-admin"
   NC_LOGIN_SELF_HEAL: "true"
   ADMIN_USERNAME: "admin"
   ADMIN_EMAIL: "admin@assocore.local"

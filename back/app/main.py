@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .core import redis_client
 from .core import retention  # noqa: F401  (registers the retention purge pollers)
+from .core.nextcloud import warn_if_admin_login_reserved
 from .core.rate_limit import limiter, warn_if_unconfigured
 from .core.worker import worker
 from .db import init_db
@@ -26,6 +27,7 @@ log = logging.getLogger("assocore.access")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     warn_if_unconfigured()
+    warn_if_admin_login_reserved()
     await init_db()
     await seed_all()
     await redis_client.ping()
