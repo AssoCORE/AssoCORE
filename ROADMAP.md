@@ -31,7 +31,7 @@ Cross-cutting backend work that the features build on.
 | F6 | **Messaging** | Real-time chat — will require WebSocket support |
 | F7 | **File Viewer** | In-app .xlsx / .pdf preview via Nextcloud proxy |
 | F8 | **Polls** | Create & vote; live updates via WebSocket |
-| F9 | **Activity Feed** | Post feed on the main dashboard |
+| F9 | **Activity Feed** | Post feed on the main dashboard. Backend done: posts by audience, pins, event entries, comments with revisions, reactions, re-encoded images |
 
 ## Step 3 — Finance
 
