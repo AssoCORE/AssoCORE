@@ -260,14 +260,30 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Purpose** | Give each member file storage, shared with the association's Nextcloud |
 | **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
 | **People concerned** | Members, and anyone their files are about |
-| **Data** | The Nextcloud account (login, display name, email) and the files the member stores. A member who links their own Nextcloud account: an app password, encrypted at rest (`core/crypto.py`), and the link date |
+| **Data** | The Nextcloud account (login, display name, email) and the files the member stores, with their trash and older versions. Nextcloud's activity entries: who created, changed, shared or deleted which file. A member who links their own Nextcloud account: an app password, encrypted at rest (`core/crypto.py`), and the link date |
 | **Recipients** | The member. Nextcloud's own sharing, when the member shares a file. Admins can list file names through `GET /nextcloud/files/{username}` until #174 removes it |
 | **Processors** | None: Nextcloud runs in AssoCORE's own deployment, on the same hosting |
-| **Retention** | As long as the account. Nextcloud's trash and file versions: Nextcloud's defaults until #247 / #258 set 30 days |
+| **Retention** | Files: as long as the account. Deleted files stay in the trash and older versions are kept 30 days at most (sooner when the account runs out of space), and activity entries 30 days. Set at deployment by `NEXTCLOUD_TRASH_RETENTION_DAYS`, `NEXTCLOUD_VERSIONS_RETENTION_DAYS` and `NEXTCLOUD_ACTIVITY_RETENTION_DAYS`, which `docker/nextcloud/hooks/10-assocore.sh` writes into Nextcloud's `config.php` at each start. Nextcloud's background jobs expire them, run every 5 minutes by its cron container (k8s: sidecar) |
 | **Export** | `nextcloud`: login, whether the account is linked, link date (never the app password). The files themselves: Nextcloud's own download |
 | **Erasure** | The Nextcloud account and its files are deleted through the `nextcloud_jobs` queue, retried until it succeeds |
 | **Rectification** | Name and email follow `PUT /user/me` through the same queue |
 | **Where** | `nextcloud_accounts` table, `back/app/routes/storage.py`, `back/app/routes/nc_link.py`, Nextcloud's data volume |
+
+### Document editing (Nextcloud Office)
+
+| | |
+|---|---|
+| **Purpose** | Open and edit office documents (text, spreadsheets, presentations) stored in Nextcloud, in the browser, alone or together |
+| **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)), as for the files themselves |
+| **People concerned** | Members editing a document, and anyone the document is about |
+| **Data** | The open document's content; the editors' display names, shown to each other while they edit the same document; each user's editor settings |
+| **Recipients** | The other editors of the same document |
+| **Processors** | None: Collabora runs in AssoCORE's own deployment (`collabora` service in compose, `k8s/11-nextcloud/collabora.yaml`). It contacts nothing else: its update check, update popup, Zotero plugin and admin console are off, spell checking and translation stay local. A packet capture while editing showed no traffic beyond the deployment (#247; [how to repeat it](/guides/how-to/kubernetes-app-deployment/#nextcloud-office-collabora)) |
+| **Retention** | The document lives in Nextcloud (see Nextcloud files). Collabora holds it in memory while it is open and keeps no copy afterwards (slide previews are off). Its disk cache keeps each user's editor settings, under their login, up to 1000 minutes after last use, inside the container only |
+| **Export** | The documents are files: Nextcloud's own download |
+| **Erasure** | With the files (see Nextcloud files); cached editor settings expire as above |
+| **Rectification** | The member edits the document |
+| **Where** | `collabora` container; Nextcloud apps `richdocuments` and `groupfolders`, installed and set up by `docker/nextcloud/hooks/10-assocore.sh` |
 
 ## Operations
 
@@ -278,7 +294,7 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Purpose** | Run and secure the service: diagnose errors, investigate incidents |
 | **Lawful basis** | Legitimate interest in securing the service (art. 6(1)(f), art. 32) |
 | **People concerned** | Everyone who uses the service |
-| **Data** | Member IDs, request paths without the query string, and for failed requests at the proxy, the client IP. Nextcloud's own log: usernames and IPs |
+| **Data** | Member IDs, request paths without the query string, and for failed requests at the proxy, the client IP. Nextcloud's own log: usernames and IPs. Collabora's log: salted hashes in place of file and user names |
 | **Recipients** | The people running the instance |
 | **Processors** | The hosting provider |
 | **Retention** | Rotated by size and deleted with each container, and at most 12 months if shipped elsewhere. See [Log and backup retention](/guides/how-to/log-and-backup-retention/) |
@@ -319,3 +335,9 @@ the fields each one needs.
 | Stripe (not in use yet: the Stripe payments feature, F11) | Payer's name and email, amount | Card payments of dues. Stripe receives no other member data |
 
 In development, mail goes to Mailpit, a local container that catches it and sends nothing out.
+
+Nextcloud and Collabora are part of AssoCORE's deployment, not processors. Their features that would contact
+outside services on their own are turned off at each start by `docker/nextcloud/hooks/10-assocore.sh` and
+Collabora's settings: the weather (it sends the user's location), announcements, the usage survey, update checks,
+and the lookup server (it publishes profile data to lookup.nextcloud.com). Installing or updating a Nextcloud app
+contacts apps.nextcloud.com, with no personal data.

@@ -77,6 +77,7 @@ Before deploying, ensure you have:
    127.0.0.1 assocore.localhost
    127.0.0.1 api.assocore.localhost
    127.0.0.1 files.assocore.localhost
+   127.0.0.1 office.assocore.localhost
    ```
 </Steps>
 
@@ -99,16 +100,18 @@ Before deploying, ensure you have:
                  │            ▲                    ▲
 ┌─────────────┐  │            │                    │
 │  NextCloud  │──┘            └────────────────────┘
-│   (Files)   │
-└─────────────┘
-        │
-        ▼
-┌──────────────────────────┐
-│  Traefik Ingress         │
-│  - assocore.localhost    │
-│  - api.assocore.localhost│
-│  - files.assocore.localhost│
-└──────────────────────────┘
+│   (Files)   │◀───────▶┌─────────────┐
+└─────────────┘         │  Collabora  │
+        │               │  (Office)   │
+        │               └─────────────┘
+        ▼                      │
+┌────────────────────────────────┐
+│  Traefik Ingress               │
+│  - assocore.localhost          │
+│  - api.assocore.localhost      │
+│  - files.assocore.localhost    │
+│  - office.assocore.localhost   │
+└────────────────────────────────┘
 ```
 
 ### Resource Allocation
@@ -118,6 +121,8 @@ Before deploying, ensure you have:
 | Frontend   | 200m        | 500m      | 256Mi          | 512Mi        | -       |
 | Backend    | 200m        | 1000m     | 256Mi          | 512Mi        | -       |
 | NextCloud  | 500m        | 2000m     | 512Mi          | 2Gi          | 20Gi    |
+| Nextcloud cron (sidecar) | 50m | 1000m | 128Mi        | 512Mi        | -       |
+| Collabora  | 500m        | 2000m     | 1Gi            | 2Gi          | -       |
 | MariaDB    | 250m        | 1000m     | 512Mi          | 1Gi          | 10Gi    |
 | Redis      | 100m        | 500m      | 128Mi          | 256Mi        | -       |
 
@@ -231,6 +236,12 @@ If you prefer to deploy components individually:
   
   <TabItem label="Step 5: NextCloud">
     ```bash
+    # Collabora's editor styling: no Collabora logo
+    kubectl create configmap collabora-branding --from-file=docker/collabora/ \
+      -n assocore --dry-run=client -o yaml | kubectl apply -f -
+    # Nextcloud's start hook: Office, Team folders, retention, no outside contacts
+    kubectl create configmap nextcloud-hooks --from-file=docker/nextcloud/hooks/ \
+      -n assocore --dry-run=client -o yaml | kubectl apply -f -
     kubectl apply -f k8s/11-nextcloud/
     kubectl wait --for=condition=ready pod -l app.kubernetes.io/name=nextcloud \
       -n assocore --timeout=600s
@@ -239,9 +250,10 @@ If you prefer to deploy components individually:
     **What this deploys:**
     - ConfigMap: NextCloud configuration
     - Secret: Admin credentials and database connection
-    - StatefulSet: Nextcloud 35 Apache
+    - StatefulSet: Nextcloud 35 Apache, with a cron sidecar for its background jobs
     - Service: nextcloud.assocore.svc.cluster.local:80
     - PVC: 20Gi persistent storage
+    - Deployment and Service: Collabora (Nextcloud Office), collabora.assocore.svc.cluster.local:9980
 
     **Features:**
     - Init container waits for database and Redis
@@ -393,6 +405,7 @@ Once deployed, access services through their domains:
 - **Frontend**: http://assocore.localhost or https://assocore.localhost
 - **Backend API**: http://api.assocore.localhost or https://api.assocore.localhost
 - **NextCloud**: http://files.assocore.localhost or https://files.assocore.localhost
+- **Collabora**: https://office.assocore.localhost, loaded by Nextcloud's page when a document opens
 
 ### Via Port-Forward (Development)
 
@@ -553,6 +566,34 @@ their own: login re-provisions a missing account (every `NC_PROBE_INTERVAL_HOURS
 daily reconcile queues the rest. Files stored in Nextcloud before the reset are gone.
 
 ---
+
+## Nextcloud Office (Collabora)
+
+Office documents stored in Nextcloud open and are edited in **Collabora**, which runs in the cluster
+(`k8s/11-nextcloud/collabora.yaml`, the same image as compose's `collabora` service).
+
+- **Setup.** At every Nextcloud start, `docker/nextcloud/hooks/10-assocore.sh` (the `nextcloud-hooks` ConfigMap)
+  installs the `richdocuments` (Office) and `groupfolders` (Team folders) apps, points Office at Collabora,
+  sets the trash, version and activity retention from `nextcloud-config`, and switches background jobs to cron.
+  Edit the script, rebuild the ConfigMap, then restart Nextcloud: `kubectl -n assocore rollout restart statefulset/nextcloud`.
+- **Addresses.**
+  - Nextcloud reads Collabora's discovery at `COLLABORA_URL`, inside the cluster.
+  - Collabora calls Nextcloud back at `NEXTCLOUD_WOPI_CALLBACK_URL`, only from `COLLABORA_ALLOWLIST`.
+  - The browser opens Collabora at its `server_name`, `office.assocore.localhost`.
+  - Collabora lets Nextcloud's public host embed it through `net.frame_ancestors` in its `extra_params`.
+  - A new domain changes `server_name`, `net.frame_ancestors` and the `collabora-ingress` host together.
+- **Logs.** Collabora replaces file and user names with hashes salted by `collabora-secret`, which
+  `create-app-secrets.sh` generates once.
+- **Nothing leaves the cluster.** Collabora's update check, update popup, Zotero plugin and admin console are off,
+  and the hook turns off Nextcloud's apps that contact outside services. After an upgrade of either image,
+  check it again: capture the traffic of both pods while someone opens and edits a document. Nothing should go
+  to a public address, and every DNS answer should be a cluster address:
+
+  ```bash
+  kubectl -n assocore debug -it nextcloud-0 --image=nicolaka/netshoot --target=nextcloud -- \
+    tcpdump -nn -i any 'udp port 53 or not (dst net 10.0.0.0/8 or dst net 172.16.0.0/12 or dst net 192.168.0.0/16 or dst net 127.0.0.0/8)'
+  # the same with the Collabora pod, --target=collabora
+  ```
 
 ## Production Checklist
 

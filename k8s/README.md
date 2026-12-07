@@ -244,6 +244,7 @@ This will deploy:
 - Frontend: <http://assocore.localhost>
 - Backend API: <http://api.assocore.localhost>
 - NextCloud: <http://files.assocore.localhost>
+- Collabora (Nextcloud Office): <https://office.assocore.localhost>, opened from Nextcloud
 
 📖 **See [Application Deployment Guide](../docs/src/content/docs/guides/how-to/kubernetes-app-deployment.mdx) for detailed application deployment guide, configuration, and troubleshooting.**
 
@@ -257,7 +258,11 @@ kubectl apply -f k8s/07-database/    # MariaDB
 kubectl apply -f k8s/08-redis/       # Redis
 kubectl apply -f k8s/09-backend/     # Backend API
 kubectl apply -f k8s/10-frontend/    # Frontend
-kubectl apply -f k8s/11-nextcloud/   # NextCloud
+kubectl create configmap collabora-branding --from-file=docker/collabora/ \
+  -n assocore --dry-run=client -o yaml | kubectl apply -f -   # Collabora's styling
+kubectl create configmap nextcloud-hooks --from-file=docker/nextcloud/hooks/ \
+  -n assocore --dry-run=client -o yaml | kubectl apply -f -   # Nextcloud's start hook
+kubectl apply -f k8s/11-nextcloud/   # NextCloud, Collabora
 kubectl apply -f k8s/12-ingress-apps/ # Ingress routes
 ```
 

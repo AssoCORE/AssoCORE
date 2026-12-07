@@ -1,0 +1,122 @@
+# Collabora Online, behind Nextcloud Office: opens and edits office documents
+# stored in Nextcloud, on our own cluster (#247). Same image as docker-compose.yml.
+#
+# The browser opens it at office.assocore.localhost (12-ingress-apps); Nextcloud
+# reads its discovery and Collabora calls Nextcloud back, both inside the cluster.
+# One replica: a document's editors must all reach the same Collabora process.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collabora
+  namespace: assocore
+  labels:
+    app.kubernetes.io/name: collabora
+    app.kubernetes.io/component: office
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 9980
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: collabora
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collabora
+  namespace: assocore
+  labels:
+    app.kubernetes.io/name: collabora
+    app.kubernetes.io/component: office
+    app.kubernetes.io/part-of: assocore
+spec:
+  replicas: 1
+  # Recreate: never two Collabora processes editing the same document.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: collabora
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: collabora
+        app.kubernetes.io/component: office
+    spec:
+      containers:
+        - name: collabora
+          image: collabora/code:26.04.6.2.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 9980
+              protocol: TCP
+          env:
+            # The address the browser opens Collabora at, advertised in its discovery.
+            - name: server_name
+              value: "office.assocore.localhost"
+            # The only WOPI host allowed to open documents here: Nextcloud, at the
+            # address Collabora calls it back on (NEXTCLOUD_WOPI_CALLBACK_URL).
+            - name: aliasgroup1
+              value: "http://nextcloud.assocore.svc.cluster.local:80"
+            # Salts the hashes that stand in for file and user names in the logs.
+            - name: COLLABORA_LOG_SALT
+              valueFrom:
+                secretKeyRef:
+                  name: collabora-secret
+                  key: log-salt
+            # - TLS ends at Traefik: plain HTTP here, HTTPS links in the pages.
+            # - Off: the update check and popup (they contact collaboraonline.com),
+            #   the Zotero plugin (zotero.org), the admin console.
+            # - File and user names in the logs are replaced by salted hashes.
+            # - No slide previews kept on disk after a presentation is closed.
+            # - frame_ancestors: Nextcloud's public host may embed the editor. Collabora
+            #   allows only the WOPI host otherwise, and that one is internal here. The
+            #   setting is marked obsolete in favour of net.content_security_policy,
+            #   whose value needs a space that extra_params can't carry.
+            - name: extra_params
+              value: >-
+                --o:ssl.enable=false --o:ssl.termination=true
+                --o:fetch_update_check=0 --o:allow_update_popup=false
+                --o:zotero.enable=false --o:admin_console.enable=false
+                --o:logging.anonymize.anonymize_user_data=true
+                --o:logging.anonymize.high_strength=true
+                --o:logging.anonymize.anonymization_salt=$(COLLABORA_LOG_SALT)
+                --o:preview_cache[@enable]=false
+                --o:net.frame_ancestors=https://files.assocore.localhost
+          # No Collabora logo (a link to collaboraonline.com) in the editor's corner:
+          # docker/collabora/branding-desktop.css, as the deploy scripts' ConfigMap.
+          volumeMounts:
+            - name: branding
+              mountPath: /usr/share/coolwsd/browser/dist/branding-desktop.css
+              subPath: branding-desktop.css
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /hosting/discovery
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /hosting/discovery
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+      volumes:
+        - name: branding
+          configMap:
+            name: collabora-branding

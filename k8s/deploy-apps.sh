@@ -105,7 +105,14 @@ kubectl wait --for=condition=available deployment/frontend -n $NAMESPACE --timeo
 echo -e "${GREEN}✓ Frontend is ready${NC}"
 echo ""
 
-echo -e "${YELLOW}Step 6: Deploying NextCloud...${NC}"
+echo -e "${YELLOW}Step 6: Deploying NextCloud and Collabora...${NC}"
+# Collabora first: Nextcloud's start hook reads its discovery (#247).
+kubectl create configmap collabora-branding --from-file=docker/collabora/ \
+    --namespace="$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f k8s/11-nextcloud/collabora.yaml
+# The same start hook compose mounts: Office, Team folders, retention (#247).
+kubectl create configmap nextcloud-hooks --from-file=docker/nextcloud/hooks/ \
+    --namespace="$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f k8s/11-nextcloud/nextcloud-config.yaml
 kubectl apply -f k8s/11-nextcloud/nextcloud-statefulset.yaml
 echo -e "${GREEN}✓ NextCloud manifests applied${NC}"

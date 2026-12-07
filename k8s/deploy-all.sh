@@ -826,7 +826,14 @@ if prompt_yes_no "Deploy applications now?" "y"; then
         echo ""
     fi
 
-    echo -e "${YELLOW}Deploying Nextcloud...${NC}"
+    echo -e "${YELLOW}Deploying Nextcloud and Collabora...${NC}"
+    # Collabora first: Nextcloud's start hook reads its discovery (#247).
+    kubectl create configmap collabora-branding --from-file="$SCRIPT_DIR/../docker/collabora/" \
+        --namespace="$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+    kubectl apply -f "$SCRIPT_DIR/11-nextcloud/collabora.yaml"
+    # The same start hook compose mounts: Office, Team folders, retention (#247).
+    kubectl create configmap nextcloud-hooks --from-file="$SCRIPT_DIR/../docker/nextcloud/hooks/" \
+        --namespace="$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
     kubectl apply -f "$SCRIPT_DIR/11-nextcloud/nextcloud-config.yaml"
     kubectl apply -f "$SCRIPT_DIR/11-nextcloud/nextcloud-statefulset.yaml"
     echo "Waiting for Nextcloud to be ready (this may take a few minutes)..."
