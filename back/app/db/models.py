@@ -260,6 +260,37 @@ class Setting(Base):
         return f"<Setting key={self.key!r}>"
 
 
+class Invitation(Base):
+    """An invitation to create an account (A2): the only way in besides an admin.
+
+    The token is stored only as its SHA-256 hash. The row is deleted when the
+    invitation is accepted, and expired or revoked ones after the
+    `invitation_retention_days` setting (`core/invitations.py`).
+    """
+
+    __tablename__ = "invitations"
+
+    id = Column(Integer, primary_key=True)
+    email = Column(String(255), nullable=False, index=True)
+    # Null once the inviter's account is deleted.
+    invited_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Roles granted on acceptance on top of `member`.
+    roles = Column(JSON, nullable=False, default=list)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    revoked_at = Column(DateTime, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    inviter = relationship("User", foreign_keys=[invited_by], lazy="selectin")
+
+    def __repr__(self) -> str:
+        return f"<Invitation id={self.id}>"
+
+
 class Event(Base):
     __tablename__ = "events"
 

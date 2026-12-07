@@ -37,6 +37,10 @@ class AppSettings(BaseModel):
         30, ge=1, le=3650,
         description="Reminders are deleted this many days after their date",
     )
+    invitation_retention_days: int = Field(
+        30, ge=1, le=365,
+        description="Expired and revoked invitations are deleted this many days after they ended",
+    )
     role_audit_retention_months: int = Field(
         24, ge=1, le=120,
         description="Role grants and revocations are deleted this many months (30 days each) after the change",

@@ -4,6 +4,7 @@ import itertools
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from tests.helpers import register
 
 _counter = itertools.count(1000)  # offset from test_auth.py counter
 
@@ -20,7 +21,7 @@ def _unique_user(prefix: str = "pwreset") -> dict:
 
 
 async def _register(client, payload: dict) -> dict:
-    resp = await client.post("/user/", json=payload)
+    resp = await register(client, payload)
     assert resp.status_code == 201, resp.text
     return resp.json()
 

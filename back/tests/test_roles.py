@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 from app.core import roles as roles_mod
 from app.core.roles import purge_role_history
 from app.db.models import Notification, Role, RoleChangeLog, User, user_roles
+from tests.helpers import register
 
 _counter = itertools.count(1)
 
@@ -23,7 +24,7 @@ async def _register_and_login(client, prefix: str) -> tuple[dict, dict]:
         "password": "Test@1234!",
         "mail": f"{prefix}_{n}@example.com",
     }
-    resp = await client.post("/user/", json=payload)
+    resp = await register(client, payload)
     assert resp.status_code == 201, resp.text
     resp = await client.post(
         "/user/login",

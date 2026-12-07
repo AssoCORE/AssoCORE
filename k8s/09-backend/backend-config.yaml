@@ -41,3 +41,4 @@ data:
   # matching the frontend IngressRoute in 12-ingress-apps.
   FRONTEND_URL: "https://assocore.localhost"
   PASSWORD_RESET_EXPIRE_MINUTES: "30"
+  INVITE_EXPIRE_DAYS: "7"

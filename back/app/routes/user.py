@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -25,6 +24,7 @@ from app.core.dependencies import (
     require_admin,
     require_roles,
 )
+from app.core.accounts import EmailTaken, UsernameTaken, add_account, finish_account
 from app.core.crypto import decrypt_secret
 from app.core.mail import FRONTEND_URL, send_mail
 from app.core.notifications import notify, notify_role
@@ -34,11 +34,10 @@ from app.core.nextcloud import (
     NC_PROBE_INTERVAL_HOURS,
     SELF_HEAL_ENABLED,
     ensure_nc_account,
-    provision_nc_user,
 )
 from app.core.erasure import erase_user
 from app.core.export import export_section
-from app.core.nextcloud_jobs import PROVISION, UPDATE, enqueue, nc_login_of
+from app.core.nextcloud_jobs import UPDATE, enqueue, nc_login_of
 from app.core.roles import ROLE_ADMIN, ROLE_MEMBER, ROLE_STAFF
 from app.core.security import (
     REFRESH,
@@ -438,62 +437,33 @@ async def reset_password(
     "/",
     response_model=UserOut,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a new user",
+    summary="Create an account directly (admins only; members join by invitation)",
+    dependencies=[Depends(require_admin)],
 )
-async def create_user(body: UserCreate, session: AsyncSession = Depends(get_session)):
-    clash = await session.execute(
-        select(User).where(
-            (User.username == body.username) | (User.mail == str(body.mail))
+@limiter.limit("10/minute")
+async def create_user(
+    request: Request, body: UserCreate, session: AsyncSession = Depends(get_session)
+):
+    """For support cases. Everyone else joins through `POST /invitation/` (A2):
+    a public sign-up would let any stranger see the association's members."""
+    try:
+        user = await add_account(
+            session,
+            username=body.username,
+            firstname=body.firstname,
+            name=body.name,
+            password=body.password,
+            mail=str(body.mail),
+            phone=body.phone,
+            birth_date=body.birth_date,
         )
-    )
-    if clash.scalars().first():
+    except (UsernameTaken, EmailTaken):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Username or email already taken",
         )
-
-    member = (
-        (await session.execute(select(Role).where(Role.name == ROLE_MEMBER)))
-        .scalars()
-        .first()
-    )
-
-    user = User(
-        name=body.name,
-        firstname=body.firstname,
-        username=body.username,
-        password=hash_password(body.password),
-        mail=str(body.mail),
-        phone=body.phone,
-        birth_date=body.birth_date,
-        # Assigned before add() — on a transient object this initialises the collection
-        # without a round-trip; appending after commit would lazy-load and blow up.
-        roles=[member] if member else [],
-        # The row every account has from the start: storage, erasure and the
-        # reconcile job all read the Nextcloud login from it.
-        nc_account=NextcloudAccount(nc_username=body.username),
-    )
-    session.add(user)
     await session.commit()
-
-    # Provision the matching Nextcloud account now, so the user can use their files
-    # at once. When Nextcloud is down, the worker retries until it succeeds.
-    try:
-        await asyncio.to_thread(
-            provision_nc_user,
-            body.username,
-            str(body.mail),
-            f"{body.firstname} {body.name}",
-        )
-        user.nc_account.checked_at = datetime.now(timezone.utc)
-    except Exception as e:
-        log.warning(
-            "Nextcloud provisioning for user %d failed (%s): queued for retry",
-            user.id,
-            type(e).__name__,
-        )
-        enqueue(session, PROVISION, body.username, user.id)
-    await session.commit()
+    await finish_account(session, user)
 
     result = await session.execute(_user_q().where(User.id == user.id))
     return result.scalars().first()

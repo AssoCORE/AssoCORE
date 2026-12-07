@@ -26,6 +26,7 @@ from app.db.models import (
     Role,
     User,
 )
+from tests.helpers import register
 
 _counter = itertools.count(1)
 
@@ -39,7 +40,7 @@ async def _register(client, prefix="gdpr") -> tuple[dict, dict, dict]:
         "password": "Test@1234!",
         "mail": f"{prefix}_{n}@example.com",
     }
-    resp = await client.post("/user/", json=payload)
+    resp = await register(client, payload)
     assert resp.status_code == 201, resp.text
     tokens = (
         await client.post(
@@ -113,7 +114,7 @@ async def test_registration_creates_the_nextcloud_account_row(client, db_session
 
 
 async def test_failed_provisioning_is_queued_for_retry(client, db_session):
-    with patch("app.routes.user.provision_nc_user", side_effect=OSError("down")):
+    with patch("app.core.accounts.provision_nc_user", side_effect=OSError("down")):
         user, _, payload = await _register(client, "ncdown")
     jobs = await _jobs(db_session, user_id=user["id"])
     assert [(j.action, j.nc_username) for j in jobs] == [(PROVISION, payload["username"])]
