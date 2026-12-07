@@ -43,15 +43,24 @@ async def notify_many(
     user_ids: Iterable[int],
     message: str,
     from_id: int | None = None,
+    link: str | None = None,
 ) -> int:
-    """Send the same notification to several users. Returns how many were stored."""
+    """Send the same notification to several users. Returns how many were stored.
+
+    `link` is where clicking it leads, a frontend path (`/poll?poll=3`)."""
     ids = list(dict.fromkeys(user_ids))  # de-duplicate, keep order
     if not ids:
         return 0
 
     try:
         rows = [
-            Notification(user_id=uid, message=message, from_id=from_id) for uid in ids
+            Notification(
+                user_id=uid,
+                message=message,
+                from_id=from_id,
+                link_row=NotificationLink(url=link) if link else None,
+            )
+            for uid in ids
         ]
         session.add_all(rows)
         await session.commit()

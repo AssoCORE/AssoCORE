@@ -155,6 +155,16 @@ takes the keys to change, and `null` resets one.
   The composer uploads before the post exists (`POST /feed/images`, attached by `image_ids`); unattached
   uploads go after 24 h, and a daily reconcile deletes files no row references. Tests replace `app_files`.
 
+## Polls
+
+- `core/polls.py` holds the rules, `routes/polls.py` the routes. Three modes: `public` (names shown), `hidden`
+  (counts only, admins included), `anonymous`. Who sees counts when is `results_visible()`.
+- `anonymous` keeps who voted (`poll_participations`, no timestamp) and the tally (`poll_option_counts`) in two
+  unlinked tables, written in one transaction. Never add a column, log line or real-time event that links a
+  voter to an option, and keep MariaDB's binary and general logs off: startup logs an error if either is on.
+- Closing (`close_poll()`, a poller for `closes_at`) freezes `poll_option_counts` and `voters_count`, so purged
+  votes and deleted accounts never change closed results. Requests close a due poll before answering.
+
 ## Auth
 
 - Access tokens last 15 min, refresh tokens 30 days. `POST /user/refresh` takes the refresh token in the body

@@ -71,6 +71,7 @@ async def test_defaults_without_rows(client):
         "invitation_retention_days": 30,
         "role_audit_retention_months": 24,
         "feed_post_retention_months": 24,
+        "poll_vote_retention_days": 365,
         "deleted_content_retention_days": 30,
     }
     info = body["info"]["reminder_retention_days"]
