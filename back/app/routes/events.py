@@ -1,7 +1,17 @@
-from datetime import datetime, timezone
+"""Events: CRUD, self-registration, staff, registrants and check-in (Step 1, E1).
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select
+Every member sees an event's counts and its staff, never who registered or
+attended. Organisers (the event's staff, its creator, the `staff` role and
+admins) see the registrants by name and check them in.
+"""
+
+import csv
+import io
+import logging
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -9,11 +19,26 @@ from app.core.dependencies import get_current_user, require_admin, require_roles
 from app.core.export import export_section
 from app.core.notifications import notify, notify_many
 from app.core.pagination import limit_param, offset_param, paginate
+from app.core.roles import ROLE_ADMIN, ROLE_STAFF
+from app.core.settings import load_settings
+from app.core.worker import poller, utcnow
 from app.db.database import get_session
-from app.db.models import Event, User
-from app.schemas.classes import EventCreate, EventOut, EventUpdate, Page
+from app.db.models import (
+    Event,
+    EventStats,
+    User,
+    event_attendances,
+    event_registrations,
+)
+from app.schemas.classes import EventCreate, EventUpdate, Page
+from app.schemas.events import EventOut, RegistrantOut
+from app.schemas.members import MemberCard
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/event", tags=["event"])
+
+EVENT_NOT_FOUND = HTTPException(status.HTTP_404_NOT_FOUND, detail="Event not found")
 
 
 def _event_q():
@@ -24,9 +49,16 @@ def _event_q():
     )
 
 
-def _to_schema(event: Event) -> EventOut:
-    registered_count = len(event.registered_users)
-    spots_left = max(0, event.registrations_limits - registered_count)
+def _card(user: User) -> MemberCard:
+    return MemberCard(id=user.id, firstname=user.firstname, name=user.name, username=user.username)
+
+
+def _to_schema(event: Event, viewer_id: int) -> EventOut:
+    # Rows still present, plus what the retention purge folded into the counts.
+    kept = event.stats
+    registered_count = len(event.registered_users) + (kept.registered if kept else 0)
+    attended_count = len(event.attendees) + (kept.attended if kept else 0)
+    spots_left = max(0, event.registrations_limits - len(event.registered_users))
     return EventOut(
         id=event.id,
         title=event.title,
@@ -36,12 +68,41 @@ def _to_schema(event: Event) -> EventOut:
         registrations_limits=event.registrations_limits,
         creator_id=event.creator_id,
         registered_count=registered_count,
+        attended_count=attended_count,
         spots_left=spots_left,
         is_full=spots_left == 0,
-        registered_user_ids=[u.id for u in event.registered_users],
-        staff_ids=[u.id for u in event.staff],
-        attendee_ids=[u.id for u in event.attendees],
+        is_registered=any(u.id == viewer_id for u in event.registered_users),
+        is_attending=any(u.id == viewer_id for u in event.attendees),
+        is_event_staff=any(u.id == viewer_id for u in event.staff),
+        staff=[_card(u) for u in sorted(event.staff, key=lambda u: (u.name, u.firstname, u.id))],
     )
+
+
+def _has_role(user: User, *names: str) -> bool:
+    return any(r.name in names for r in user.roles)
+
+
+def _is_organiser(event: Event, user: User) -> bool:
+    """The event's staff, its creator, the `staff` role and admins."""
+    return (
+        _has_role(user, ROLE_STAFF, ROLE_ADMIN)
+        or event.creator_id == user.id
+        or any(u.id == user.id for u in event.staff)
+    )
+
+
+async def _load(session: AsyncSession, event_id: int) -> Event:
+    event = (await session.execute(_event_q().where(Event.id == event_id))).scalar_one_or_none()
+    if event is None:
+        raise EVENT_NOT_FOUND
+    return event
+
+
+async def _organised(session: AsyncSession, event_id: int, user: User) -> Event:
+    event = await _load(session, event_id)
+    if not _is_organiser(event, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only the event's organisers can do this")
+    return event
 
 
 # ---------------------------------------------------------------------------
@@ -78,7 +139,11 @@ async def list_events(
         # otherwise limit/offset would page over the wrong set.
         stmt = stmt.where(Event.registered_users.any(User.id == current_user.id))
     return await paginate(
-        session, stmt.order_by(Event.start_date), limit, offset, transform=_to_schema
+        session,
+        stmt.order_by(Event.start_date),
+        limit,
+        offset,
+        transform=lambda e: _to_schema(e, current_user.id),
     )
 
 
@@ -88,13 +153,7 @@ async def get_event(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    result = await session.execute(_event_q().where(Event.id == event_id))
-    event = result.scalar_one_or_none()
-    if event is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
-        )
-    return _to_schema(event)
+    return _to_schema(await _load(session, event_id), current_user.id)
 
 
 @router.post(
@@ -119,7 +178,7 @@ async def create_event(
     session.add(event)
     await session.commit()
     result = await session.execute(_event_q().where(Event.id == event.id))
-    return _to_schema(result.scalar_one())
+    return _to_schema(result.scalar_one(), current_user.id)
 
 
 @router.put(
@@ -151,7 +210,7 @@ async def update_event(
 
     if event.end_date <= event.start_date:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="end_date must be after start_date",
         )
 
@@ -165,7 +224,7 @@ async def update_event(
         f'The event "{updated.title}" has been updated',
         from_id=current_user.id,
     )
-    return _to_schema(updated)
+    return _to_schema(updated, current_user.id)
 
 
 @router.delete(
@@ -280,20 +339,15 @@ async def unregister_from_event(
 @router.post(
     "/{event_id}/checkin/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Check in a user (admin/staff)",
+    summary="Check in a user (the event's organisers)",
 )
 async def checkin_user(
     event_id: int,
     user_id: int,
     session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(require_roles("admin", "staff")),
+    current_user: User = Depends(get_current_user),
 ):
-    result = await session.execute(_event_q().where(Event.id == event_id))
-    event = result.scalar_one_or_none()
-    if event is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
-        )
+    event = await _organised(session, event_id, current_user)
 
     target = await session.get(User, user_id)
     if target is None:
@@ -313,20 +367,15 @@ async def checkin_user(
 @router.delete(
     "/{event_id}/checkin/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Undo a check-in (admin/staff)",
+    summary="Undo a check-in (the event's organisers)",
 )
 async def undo_checkin(
     event_id: int,
     user_id: int,
     session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(require_roles("admin", "staff")),
+    current_user: User = Depends(get_current_user),
 ):
-    result = await session.execute(_event_q().where(Event.id == event_id))
-    event = result.scalar_one_or_none()
-    if event is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Event not found"
-        )
+    event = await _organised(session, event_id, current_user)
 
     target = next((u for u in event.attendees if u.id == user_id), None)
     if target is None:
@@ -336,6 +385,198 @@ async def undo_checkin(
 
     event.attendees.remove(target)
     await session.commit()
+
+
+# ---------------------------------------------------------------------------
+# Event staff (E1)
+# ---------------------------------------------------------------------------
+
+
+async def _staffable(session: AsyncSession, event_id: int, user: User) -> Event:
+    """Assigning staff: the creator, the `staff` role and admins (not event staff)."""
+    event = await _load(session, event_id)
+    if not (_has_role(user, ROLE_STAFF, ROLE_ADMIN) or event.creator_id == user.id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    return event
+
+
+@router.post(
+    "/{event_id}/staff/{user_id}",
+    response_model=EventOut,
+    summary="Make a member staff of an event (creator, staff, admin)",
+)
+async def add_event_staff(
+    event_id: int,
+    user_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    event = await _staffable(session, event_id, current_user)
+    target = await session.get(User, user_id)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
+    if any(u.id == user_id for u in event.staff):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Already staff of this event")
+    event.staff.append(target)
+    await session.commit()
+    log.info("User %d made user %d staff of event %d", current_user.id, user_id, event_id)
+
+    await notify(session, user_id, f'You are now staff for "{event.title}"', from_id=current_user.id)
+    return _to_schema(await _load(session, event_id), current_user.id)
+
+
+@router.delete(
+    "/{event_id}/staff/{user_id}",
+    response_model=EventOut,
+    summary="Remove a member from an event's staff (creator, staff, admin)",
+)
+async def remove_event_staff(
+    event_id: int,
+    user_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    event = await _staffable(session, event_id, current_user)
+    target = next((u for u in event.staff if u.id == user_id), None)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not staff of this event")
+    event.staff.remove(target)
+    await session.commit()
+    log.info("User %d removed user %d from the staff of event %d", current_user.id, user_id, event_id)
+
+    await notify(session, user_id, f'You are no longer staff for "{event.title}"', from_id=current_user.id)
+    return _to_schema(await _load(session, event_id), current_user.id)
+
+
+# ---------------------------------------------------------------------------
+# Registrants (E1): organisers only
+# ---------------------------------------------------------------------------
+
+
+def _registrants_q(event_id: int, q: str | None, checked_in: bool | None):
+    attended = exists().where(
+        and_(event_attendances.c.event_id == event_id, event_attendances.c.user_id == User.id)
+    )
+    stmt = (
+        select(User, attended.label("checked_in"))
+        .join(event_registrations, event_registrations.c.user_id == User.id)
+        .where(event_registrations.c.event_id == event_id)
+        .order_by(User.name, User.firstname, User.id)
+    )
+    if q:
+        term = f"%{q}%"
+        stmt = stmt.where(
+            or_(User.firstname.ilike(term), User.name.ilike(term), User.username.ilike(term))
+        )
+    if checked_in is not None:
+        stmt = stmt.where(attended if checked_in else ~attended)
+    return stmt
+
+
+@router.get(
+    "/{event_id}/registrants",
+    response_model=Page[RegistrantOut],
+    summary="Who registered, with their check-in (the event's organisers)",
+)
+async def list_registrants(
+    event_id: int,
+    q: str | None = Query(default=None, max_length=128, description="Part of a name or username"),
+    checked_in: bool | None = Query(default=None, description="Only those checked in, or not"),
+    limit: int = limit_param(),
+    offset: int = offset_param(),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    await _organised(session, event_id, current_user)
+    stmt = _registrants_q(event_id, q, checked_in)
+    total = await session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
+    rows = (await session.execute(stmt.limit(limit).offset(offset))).all()
+    return {
+        "items": [
+            RegistrantOut(**_card(user).model_dump(), checked_in=bool(done)) for user, done in rows
+        ],
+        "total": total or 0,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+def _csv_cell(value: str) -> str:
+    # A cell starting with = + - @ would run as a formula in a spreadsheet.
+    return "'" + value if value[:1] in ("=", "+", "-", "@") else value
+
+
+@router.get(
+    "/{event_id}/registrants.csv",
+    summary="The attendance sheet as CSV: name, username, check-in (the event's organisers)",
+    response_class=Response,
+)
+async def registrants_csv(
+    event_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    await _organised(session, event_id, current_user)
+    rows = (await session.execute(_registrants_q(event_id, None, None))).all()
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["firstname", "name", "username", "checked_in"])
+    for user, done in rows:
+        writer.writerow(
+            [_csv_cell(user.firstname), _csv_cell(user.name), _csv_cell(user.username), "yes" if done else "no"]
+        )
+    return Response(
+        content=out.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="event-{event_id}-registrants.csv"'},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Retention (GDPR): registrations and attendance become counts
+# ---------------------------------------------------------------------------
+
+
+async def purge_event_attendance(
+    session: AsyncSession, months: int, now: datetime | None = None, batch: int = 50
+) -> int:
+    """Fold the registrations and attendance of events that ended more than
+    `months` (30-day months) ago into `event_stats`, and delete the rows.
+    Returns how many events were processed."""
+    cutoff = (now or utcnow()) - timedelta(days=30 * months)
+    has_rows = or_(
+        exists().where(event_registrations.c.event_id == Event.id),
+        exists().where(event_attendances.c.event_id == Event.id),
+    )
+    ids = (
+        await session.execute(
+            select(Event.id).where(Event.end_date < cutoff, has_rows).limit(batch)
+        )
+    ).scalars().all()
+    for event_id in ids:
+        registered = await session.scalar(
+            select(func.count()).where(event_registrations.c.event_id == event_id)
+        )
+        attended = await session.scalar(
+            select(func.count()).where(event_attendances.c.event_id == event_id)
+        )
+        stats = await session.get(EventStats, event_id)
+        if stats is None:
+            session.add(EventStats(event_id=event_id, registered=registered, attended=attended))
+        else:
+            # Registered after an earlier purge (the event's dates moved): add up.
+            stats.registered += registered
+            stats.attended += attended
+        await session.execute(delete(event_registrations).where(event_registrations.c.event_id == event_id))
+        await session.execute(delete(event_attendances).where(event_attendances.c.event_id == event_id))
+    await session.commit()
+    return len(ids)
+
+
+@poller("purge_event_attendance", every=timedelta(days=1))
+async def _purge_event_attendance_daily(session: AsyncSession) -> int:
+    months = (await load_settings(session)).event_retention_months
+    return await purge_event_attendance(session, months)
 
 
 @export_section("events")
