@@ -283,7 +283,7 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Recipients** | The member. Nextcloud's own sharing, when the member shares a file. Admins can list file names through `GET /nextcloud/files/{username}` until #174 removes it |
 | **Processors** | None: Nextcloud runs in AssoCORE's own deployment, on the same hosting |
 | **Retention** | Files: as long as the account. Deleted files in the trash, older file versions and activity entries: 30 days by default, settings in the table below (trash and versions go sooner when the account runs out of space). Nextcloud applies them: `docker/nextcloud/hooks/20-retention.sh` reads them from AssoCORE at each start and every 5 minutes, and Nextcloud's background jobs, run every 5 minutes by its cron container (k8s: sidecar), expire the data |
-| **Export** | `nextcloud`: login, whether the account is linked, link date (never the app password). The files themselves: Nextcloud's own download |
+| **Export** | `nextcloud`: login, whether the account is linked, link date (never the app password). The files themselves: "Télécharger mon espace" (`GET /storage/archive`) streams the personal space as a zip; Team folders (the association's) and files others shared are left out |
 | **Erasure** | The Nextcloud account and its files are deleted through the `nextcloud_jobs` queue, retried until it succeeds |
 | **Rectification** | Name and email follow `PUT /user/me` through the same queue |
 | **Where** | `nextcloud_accounts` table, `back/app/routes/storage.py`, `back/app/routes/nc_link.py`, Nextcloud's data volume |

@@ -1,0 +1,38 @@
+meta {
+  name: Preview the file
+  type: http
+  seq: 5
+}
+
+docs {
+  The viewer's route: PDF, images and text come back inline with their real type,
+  every other type answers 415. `nosniff` and `Content-Security-Policy: sandbox`
+  stop a file from running as a page.
+}
+
+get {
+  url: {{baseUrl}}/storage/preview?path=bruno-demo/hello.txt
+  body: none
+  auth: bearer
+}
+
+params:query {
+  path: bruno-demo/hello.txt
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 200, inline, as text", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-type"]).to.equal("text/plain; charset=utf-8");
+    expect(res.headers["content-disposition"]).to.match(/^inline;/);
+  });
+
+  test("can't run as a page", function () {
+    expect(res.headers["x-content-type-options"]).to.equal("nosniff");
+    expect(res.headers["content-security-policy"]).to.equal("sandbox");
+  });
+}

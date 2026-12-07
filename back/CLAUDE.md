@@ -198,6 +198,8 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
 - Nextcloud answers 400 to a `Host` it doesn't trust, so the host in `NEXTCLOUD_URL` must be trusted: in
   compose `nextcloud` is in `NEXTCLOUD_TRUSTED_DOMAINS`. In k8s `OVERWRITEHOST` does it and makes Nextcloud's
   links public by itself, so `to_public_url()` (an `http://` prefix swap) only matters in compose (#350).
+- nc-py-api reads a whole download into memory before returning it. File bodies reach the client through
+  `core/nc_http.py` instead, which relays Nextcloud's response chunk by chunk (#249).
 
 ## Production secrets
 

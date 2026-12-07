@@ -1,6 +1,6 @@
 import re
 from datetime import datetime
-from typing import Annotated, Generic, TypeVar
+from typing import Annotated, Generic, Literal, TypeVar
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -216,6 +216,30 @@ class CopyRequest(BaseSchema):
     src: str
     dst: str
     overwrite: bool = False
+
+
+class OfficeOpenRequest(BaseSchema):
+    path: str
+
+
+class OfficeEmbed(BaseSchema):
+    """Open the editor in an iframe: post `access_token` and `access_token_ttl` as a
+    form to `url_src` with `WOPISrc=<wopi_src>` in its query (#248)."""
+
+    mode: Literal["embed"] = "embed"
+    url_src: str
+    wopi_src: str
+    access_token: str
+    # Collabora's form field: when the token expires, in milliseconds since the epoch.
+    access_token_ttl: int
+
+
+class OfficeTab(BaseSchema):
+    """Fallback: a single-use link to open in a new tab, valid until `expires_at`."""
+
+    mode: Literal["tab"] = "tab"
+    url: str
+    expires_at: datetime
 
 
 # --- Event ---

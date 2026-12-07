@@ -1,0 +1,28 @@
+meta {
+  name: Download my space
+  type: http
+  seq: 7
+}
+
+docs {
+  "Télécharger mon espace": the member's own files as a streamed zip. Team folders
+  and files others shared are left out.
+}
+
+get {
+  url: {{baseUrl}}/storage/archive
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 200 with a zip", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-type"]).to.equal("application/zip");
+    expect(res.headers["content-disposition"]).to.contain("mon-espace.zip");
+  });
+}

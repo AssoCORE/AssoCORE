@@ -39,8 +39,7 @@ back/
 │       ├── __init__.py      # pkgutil discovery + api_router aggregation
 │       ├── user.py          # Auth, users, notifications, reminders, password reset
 │       ├── events.py        # Full event CRUD + registration + check-in
-│       ├── storage.py       # User-scoped file storage via Nextcloud
-│       ├── apps.py          # Nextcloud embedded-app URL helpers
+│       ├── storage.py       # User-scoped file storage via Nextcloud, preview, Office
 │       ├── nextcloud.py     # Admin Nextcloud user/file management (admin-gated)
 │       └── nc_link.py       # Link a real Nextcloud account via Login Flow v2
 │
@@ -293,7 +292,11 @@ All foreign keys use `ondelete="CASCADE"` so deleting a user removes their notif
 | GET | `/storage/info?path=` | File metadata |
 | GET | `/storage/search?q=` | Search by name |
 | POST | `/storage/upload?path=` | Upload file (multipart) |
-| GET | `/storage/download?path=` | Download file |
+| GET | `/storage/download?path=` | Download a file, streamed |
+| GET | `/storage/archive` | "Télécharger mon espace": the personal space as a streamed zip, without Team folders or files others shared |
+| GET | `/storage/preview?path=` | PDF, PNG/JPEG/GIF/WebP or text, inline for the viewer (`nosniff`, `CSP: sandbox`); 415 for any other type, 413 above `VIEWER_MAX_BYTES` (25 MB) |
+| GET | `/storage/thumbnail?path=&size=` | Nextcloud's preview, fitted in a `size` square (16–512) |
+| POST | `/storage/office/open` | Open a document in Nextcloud Office: a token to embed Collabora (`mode: embed`), or a direct link for a new tab (`mode: tab`) |
 | POST | `/storage/folder` | Create folder |
 | DELETE | `/storage/?path=` | Delete file or folder |
 | POST | `/storage/move` | Move / rename |
