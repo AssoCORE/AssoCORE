@@ -745,3 +745,127 @@ class PollOptionCount(Base):
         Integer, ForeignKey("poll_options.id", ondelete="CASCADE"), primary_key=True
     )
     count = Column(Integer, nullable=False, default=0)
+
+
+# --- Messaging (F6) ---
+
+
+class Conversation(Base):
+    """A direct message, a group, an event chat or a role channel (F6, `core/messaging.py`).
+
+    `direct_key` ("<min id>:<max id>") makes the database refuse a second DM
+    between the same two people. An event chat outlives its event: when the
+    event is deleted, `event_id` goes null and `archived_at` is set.
+    """
+
+    __tablename__ = "conversations"
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(
+        Enum("direct", "group", "event", "role", name="conversation_kind"),
+        nullable=False,
+    )
+    title = Column(String(255), nullable=True)
+    direct_key = Column(String(32), nullable=True, unique=True)
+    event_id = Column(
+        Integer,
+        ForeignKey("events.id", ondelete="SET NULL"),
+        nullable=True,
+        unique=True,
+    )
+    role_id = Column(
+        Integer, ForeignKey("roles.id", ondelete="CASCADE"), nullable=True, unique=True
+    )
+    created_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    # Sorting by latest activity without scanning messages.
+    last_message_at = Column(DateTime, nullable=True, index=True)
+    # Read-only from then on; purged `archived_chat_retention_months` later.
+    archived_at = Column(DateTime, nullable=True, index=True)
+
+    role = relationship("Role", lazy="selectin")
+
+    def __repr__(self) -> str:
+        return f"<Conversation id={self.id} kind={self.kind}>"
+
+
+class ConversationMember(Base):
+    """Who is in a conversation. For event chats and role channels the rows
+    follow eligibility (registrants and event staff, role holders, admins)."""
+
+    __tablename__ = "conversation_members"
+
+    conversation_id = Column(
+        Integer, ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+    role = Column(
+        Enum("owner", "member", name="conversation_member_role"),
+        nullable=False,
+        default="member",
+    )
+    joined_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    # The newest message this member has read; unread = newer messages from others.
+    last_read_message_id = Column(Integer, nullable=True)
+
+    user = relationship("User", lazy="selectin")
+
+
+class Message(Base):
+    """A chat message. Deleting keeps the row as "message supprimé"; its body
+    and revisions are purged after `deleted_content_retention_days`."""
+
+    __tablename__ = "messages"
+
+    id = Column(Integer, primary_key=True)
+    conversation_id = Column(
+        Integer,
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # Null once the sender's account is deleted ("Utilisateur supprimé").
+    sender_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Empty when the message only carries attachments; null once purged.
+    body = Column(Text, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
+    edited_at = Column(DateTime, nullable=True)
+    deleted_at = Column(DateTime, nullable=True, index=True)
+    deleted_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+    sender = relationship("User", foreign_keys=[sender_id], lazy="selectin")
+
+
+class MessageRevision(Base):
+    """An earlier wording of an edited message."""
+
+    __tablename__ = "message_revisions"
+
+    id = Column(Integer, primary_key=True)
+    message_id = Column(
+        Integer,
+        ForeignKey("messages.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    body = Column(Text, nullable=False)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
