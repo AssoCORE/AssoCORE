@@ -8,7 +8,15 @@ the same 404, so a guessed token reveals nothing, and subscribing always answers
 
 import logging
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.accounts import EmailTaken, UsernameTaken, add_account, finish_account
@@ -23,6 +31,7 @@ from app.core.newsletter import (
     unsubscribe,
 )
 from app.core.rate_limit import limiter
+from app.core.settings import load_settings
 from app.core.roles import ROLE_MEMBER, RoleAssignmentError, set_roles
 from app.core.tokens import RedisUnavailable, TokenStore, get_token_store
 from app.db import get_session
@@ -31,10 +40,32 @@ from app.routes.user import AUTH_BACKEND_DOWN, _issue_pair, _user_q
 from app.schemas.classes import Token
 from app.schemas.invitations import InvitationAccept, PublicInvitationOut
 from app.schemas.newsletter import ConsentWording, SubscribeRequest, UnsubscribeResult
+from app.schemas.settings import NextcloudRetention
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/public", tags=["public"])
+
+
+@router.get(
+    "/nextcloud/retention",
+    response_model=NextcloudRetention,
+    summary="Nextcloud's trash, version and activity retention, in days",
+)
+@limiter.limit("30/minute")
+async def nextcloud_retention(
+    request: Request, session: AsyncSession = Depends(get_session)
+):
+    """Read by Nextcloud every 5 minutes (docker/nextcloud/hooks/20-retention.sh),
+    which writes the values into its config.php: no Nextcloud API can, so the
+    backend can't push them (#380). Public: the GDPR register publishes them too."""
+    values = await load_settings(session)
+    return NextcloudRetention(
+        trash_days=values.nc_trash_retention_days,
+        versions_days=values.nc_versions_retention_days,
+        activity_days=values.nc_activity_retention_days,
+    )
+
 
 INVALID = HTTPException(
     status.HTTP_404_NOT_FOUND, detail="This invitation is invalid or has expired"
@@ -98,7 +129,11 @@ async def accept_invitation(
             status.HTTP_409_CONFLICT, detail="An account already exists for this email"
         )
 
-    invitation_id, roles, invited_by = invitation.id, list(invitation.roles or []), invitation.invited_by
+    invitation_id, roles, invited_by = (
+        invitation.id,
+        list(invitation.roles or []),
+        invitation.invited_by,
+    )
     # Deleted on acceptance (GDPR): the account now holds the address.
     await session.delete(invitation)
     if body.newsletter_opt_in:
@@ -110,7 +145,9 @@ async def accept_invitation(
 
     if roles:
         # Through set_roles, so the grant is audited (by the inviter) and notified.
-        user = (await session.execute(_user_q().where(User.id == user.id))).scalars().one()
+        user = (
+            (await session.execute(_user_q().where(User.id == user.id))).scalars().one()
+        )
         try:
             await set_roles(session, user, [ROLE_MEMBER, *roles], changed_by=invited_by)
         except RoleAssignmentError:
@@ -188,6 +225,10 @@ async def newsletter_unsubscribe(
 ):
     # Mail clients doing a one-click unsubscribe POST this exact form body.
     one_click = b"List-Unsubscribe=One-Click" in await request.body()
-    if not await unsubscribe(session, token, "one_click" if one_click else "unsubscribe_link"):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Invalid unsubscribe link")
+    if not await unsubscribe(
+        session, token, "one_click" if one_click else "unsubscribe_link"
+    ):
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, detail="Invalid unsubscribe link"
+        )
     return UnsubscribeResult()

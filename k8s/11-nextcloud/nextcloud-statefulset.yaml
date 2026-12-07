@@ -137,17 +137,29 @@ spec:
               memory: 2Gi
         # Nextcloud's background jobs (trash, version and activity expiry among them),
         # every 5 minutes. Nextcloud's default runs them only while someone browses
-        # its web UI, which AssoCORE's members never do (#247).
+        # its web UI, which AssoCORE's members never do (#247). Its crontab also
+        # applies the association's retention settings (20-retention.sh, #380).
         - name: cron
           image: nextcloud:35-apache
           imagePullPolicy: IfNotPresent
-          command: ["/cron.sh"]
+          # busybox crond skips a crontab that root doesn't own: copy it into place,
+          # as root, then start the image's crond (the same as compose).
+          command:
+            - sh
+            - -c
+            - cp /docker-entrypoint-hooks.d/before-starting/crontab /var/spool/cron/crontabs/www-data && exec /cron.sh
+          envFrom:
+            - configMapRef:
+                name: nextcloud-config
           volumeMounts:
             - name: data
               mountPath: /var/www/html
             - name: php
               mountPath: /usr/local/etc/php/conf.d/zz-no-jit.ini
               subPath: zz-no-jit.ini
+              readOnly: true
+            - name: hooks
+              mountPath: /docker-entrypoint-hooks.d/before-starting
               readOnly: true
           resources:
             requests:

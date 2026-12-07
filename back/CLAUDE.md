@@ -108,6 +108,8 @@ redis isn't persistent in our deployments, so domain rows are the queue.
 field there and reads it with `load_settings(session)` where it is used (at each purge run), so a change
 applies without a restart. A stored value outside the bounds falls back to the default. `PUT /settings/` (admin)
 takes the keys to change, and `null` resets one.
+The `nc_*_retention_days` keys are Nextcloud's, which no Nextcloud API can set: Nextcloud pulls them from the
+public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hooks/20-retention.sh`, #380).
 
 ## Accounts and invitations
 

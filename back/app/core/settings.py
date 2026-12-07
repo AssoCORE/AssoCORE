@@ -71,6 +71,26 @@ class AppSettings(BaseModel):
         le=365,
         description="Deleted comments and messages keep their content, visible to moderators only, this many days before it is erased",
     )
+    # Applied by Nextcloud itself: docker/nextcloud/hooks/20-retention.sh pulls them
+    # from GET /public/nextcloud/retention every 5 minutes (#380).
+    nc_trash_retention_days: int = Field(
+        30,
+        ge=1,
+        le=365,
+        description="Deleted files stay in Nextcloud's trash at most this many days (sooner when the account runs out of space)",
+    )
+    nc_versions_retention_days: int = Field(
+        30,
+        ge=1,
+        le=365,
+        description="Older versions of Nextcloud files are kept at most this many days (sooner when the account runs out of space)",
+    )
+    nc_activity_retention_days: int = Field(
+        30,
+        ge=1,
+        le=365,
+        description="Nextcloud's activity entries (who changed which file) are deleted this many days after the change",
+    )
 
 
 def _bounds(name: str) -> tuple[Any, Any]:
