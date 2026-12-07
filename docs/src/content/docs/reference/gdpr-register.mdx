@@ -170,6 +170,39 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Rectification** | The member deletes a reminder and writes it again (there is no edit route) |
 | **Where** | `reminders` table, `back/app/routes/user.py` |
 
+## Newsletter
+
+### Members' newsletter consent
+
+| | |
+|---|---|
+| **Purpose** | Send the association's newsletter only to members who asked for it, and keep the proof that they did |
+| **Lawful basis** | Consent (art. 6(1)(a)), opt-in only, with its proof (art. 7(1)) |
+| **People concerned** | Members who tick or untick "Recevoir la newsletter" |
+| **Data** | An append-only log per member: opt-in or opt-out, the version of the wording they saw, where they chose (invitation, profile, unsubscribe link, one-click), date. No IP |
+| **Recipients** | The member (`GET /newsletter/subscription`). The sending job, once newsletters are sent (F5 part 2) |
+| **Processors** | The SMTP relay, once newsletters are sent |
+| **Retention** | As long as the account |
+| **Export** | `newsletter_consents`, with the wording of each choice |
+| **Erasure** | Deleted with the account |
+| **Rectification** | The member changes their choice at any time (`PUT /newsletter/subscription`, or the link in every newsletter) |
+| **Where** | `newsletter_consents` table, `back/app/core/newsletter.py`, `back/app/routes/newsletter.py` |
+
+### External newsletter subscribers
+
+| | |
+|---|---|
+| **Purpose** | Send the newsletter to people without an account who asked for it |
+| **Lawful basis** | Consent (art. 6(1)(a)), confirmed by email (double opt-in) |
+| **People concerned** | People who subscribe through the public form |
+| **Data** | Email, optional name, status (pending or active), dates, the confirmation link's token as its SHA-256 hash only, and the consent log as for members |
+| **Recipients** | Admins and the `communication` role (`GET /newsletter/subscribers/`) |
+| **Processors** | The SMTP relay (the confirmation email, and the newsletters) |
+| **Retention** | Unconfirmed: deleted 7 days after the last confirmation email, daily by `purge_pending_subscribers`. Confirmed: until they unsubscribe |
+| **Export** | They have no account: an access request arrives by email and is answered from `GET /newsletter/subscribers/` |
+| **Erasure** | Unsubscribing deletes the subscriber and their consent log at once. An erasure request by email: `DELETE /newsletter/subscribers/{id}` |
+| **Where** | `newsletter_subscribers` and `newsletter_consents` tables, `back/app/core/newsletter.py`, `back/app/routes/public.py`, `back/app/routes/newsletter_subscribers.py` |
+
 ## Events
 
 ### Events, registrations, staff and attendance
@@ -248,7 +281,7 @@ the fields each one needs.
 | Processor | Receives | For |
 |---|---|---|
 | Hosting provider of the server (filled in by the association deploying AssoCORE) | Everything AssoCORE stores, at rest and in transit | Running the service. Hosting inside the EU (or with art. 46 safeguards) is required |
-| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
+| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations, newsletter confirmations). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
 | Stripe (not in use yet: the Stripe payments feature, F11) | Payer's name and email, amount | Card payments of dues. Stripe receives no other member data |
 
 In development, mail goes to Mailpit, a local container that catches it and sends nothing out.
