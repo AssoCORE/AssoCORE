@@ -12,11 +12,7 @@ docs {
 get {
   url: {{baseUrl}}/storage/archive
   body: none
-  auth: bearer
-}
-
-auth:bearer {
-  token: {{memberToken}}
+  auth: inherit
 }
 
 tests {

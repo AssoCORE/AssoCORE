@@ -304,6 +304,20 @@ All foreign keys use `ondelete="CASCADE"` so deleting a user removes their notif
 | POST | `/storage/favourite?path=&value=` | Set/unset favourite |
 | GET | `/storage/favourites` | List favourites |
 
+### Shared folders (`/storage/shared-folders`) — admin-only
+
+Nextcloud Team folders granted to roles, through the groups `assocore-<role>` (#250). The tables are the source
+of truth: a change is pushed to Nextcloud at once, and the `sync_shared_folders` poller repairs drift every
+10 minutes. A member's groups and personal quota (the largest `nc_quota_<role>_mb` setting among their roles)
+follow their roles through `sync` jobs in the `nextcloud_jobs` queue.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/storage/shared-folders/` | List them, paginated |
+| POST | `/storage/shared-folders/` | Create one: name, quota, role → `read` / `write` / `manage` |
+| PUT | `/storage/shared-folders/{id}` | Replace its name, quota and grants |
+| DELETE | `/storage/shared-folders/{id}` | Delete it **with its files**, in Nextcloud first (503 while Nextcloud is down) |
+
 ### Nextcloud Admin (`/nextcloud`) — admin-only
 
 | Method | Path | Description |

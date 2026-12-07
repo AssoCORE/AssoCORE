@@ -13,15 +13,11 @@ docs {
 get {
   url: {{baseUrl}}/storage/preview?path=bruno-demo/hello.txt
   body: none
-  auth: bearer
+  auth: inherit
 }
 
 params:query {
   path: bruno-demo/hello.txt
-}
-
-auth:bearer {
-  token: {{memberToken}}
 }
 
 tests {

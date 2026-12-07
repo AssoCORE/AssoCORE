@@ -132,6 +132,10 @@ def _node_to_schema(node: FsNode) -> FileNode:
         last_modified=last_mod,
         etag=node.etag,
         file_id=node.file_id,
+        # Team folders are mounted; shares from others are flagged shared.
+        shared=node.is_mounted or node.is_shared,
+        # W: write a file; C: create in a folder.
+        can_write=any(p in (node.info.permissions or "") for p in "WC"),
     )
 
 

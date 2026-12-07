@@ -294,10 +294,11 @@ Every change that adds or changes personal data updates this page in the same pu
 
 | | |
 |---|---|
-| **Purpose** | Give each member file storage, shared with the association's Nextcloud |
+| **Purpose** | Give members whose role needs it personal file storage, in the association's Nextcloud |
 | **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
 | **People concerned** | Members, and anyone their files are about |
-| **Data** | The Nextcloud account (login, display name, email) and the files the member stores, with their trash and older versions. Nextcloud's activity entries: who created, changed, shared or deleted which file. A member who links their own Nextcloud account: an app password, encrypted at rest (`core/crypto.py`), and the link date |
+| **Minimisation** | Personal space is set per role (`nc_quota_<role>_mb` settings): members get **none** by default, only the shared folders, so the association hosts no personal files it has no purpose for. Staff, communication and admin get 2 GB. Lowering a quota never deletes files: Nextcloud refuses new uploads above it |
+| **Data** | The Nextcloud account (login, display name, email, the groups of the member's roles) and the files the member stores, with their trash and older versions. Nextcloud's activity entries: who created, changed, shared or deleted which file. A member who links their own Nextcloud account: an app password, encrypted at rest (`core/crypto.py`), and the link date |
 | **Recipients** | The member. Nextcloud's own sharing, when the member shares a file. Admins can list file names through `GET /nextcloud/files/{username}` until #174 removes it |
 | **Processors** | None: Nextcloud runs in AssoCORE's own deployment, on the same hosting |
 | **Retention** | Files: as long as the account. Deleted files in the trash, older file versions and activity entries: 30 days by default, settings in the table below (trash and versions go sooner when the account runs out of space). Nextcloud applies them: `docker/nextcloud/hooks/20-retention.sh` reads them from AssoCORE at each start and every 5 minutes, and Nextcloud's background jobs, run every 5 minutes by its cron container (k8s: sidecar), expire the data |
@@ -305,6 +306,22 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Erasure** | The Nextcloud account and its files are deleted through the `nextcloud_jobs` queue, retried until it succeeds |
 | **Rectification** | Name and email follow `PUT /user/me` through the same queue |
 | **Where** | `nextcloud_accounts` table, `back/app/routes/storage.py`, `back/app/routes/nc_link.py`, Nextcloud's data volume |
+
+### Shared folders
+
+| | |
+|---|---|
+| **Purpose** | Let roles work on the association's documents together: Nextcloud Team folders, granted to roles by admins |
+| **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) for the members using them; the association's legitimate interest (art. 6(1)(f)) in keeping its own documents |
+| **People concerned** | Members of the roles granted a folder, and anyone its documents are about |
+| **Data** | The folders' names, quotas and which role reaches which (`shared_folders`, `shared_folder_roles`: no personal data). The documents members put in them, with Nextcloud's trash, versions and activity entries (who changed which file) |
+| **Recipients** | Members of the granted roles, read-only or not as the grant says. Nobody can share a shared folder's files further: the permission to share is never granted |
+| **Processors** | None: Nextcloud runs in AssoCORE's own deployment |
+| **Retention** | The documents belong to the association and stay until an admin deletes them or the folder; deleting a folder deletes its files. Trash, versions and activity entries: the Nextcloud periods in the table below |
+| **Export** | `shared_folders`: the folders the member's roles reach, with their strongest permission. The documents are the association's, not the member's: they aren't in "Télécharger mon espace" |
+| **Erasure** | Deleting an account removes its Nextcloud account and so its group memberships. Documents it put in shared folders stay: they are the association's. Its name remains in their activity entries until those expire |
+| **Rectification** | Role changes reach Nextcloud's groups through the `nextcloud_jobs` queue, retried until they succeed |
+| **Where** | `shared_folders`, `shared_folder_roles` tables, `back/app/core/shared_folders.py`, `back/app/routes/shared_folders.py`; Nextcloud's Team folders app |
 
 ### Document editing (Nextcloud Office)
 

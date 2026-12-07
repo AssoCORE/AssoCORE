@@ -12,6 +12,7 @@ with backoff until it succeeds:
   as soon as the Nextcloud account is.
 - `update`: name and email, after the user edits their profile.
 - `provision`: an account Nextcloud never got (it was down at registration).
+- `sync`: the member's role groups and personal quota (core/shared_folders.py).
 
 A daily reconcile re-queues jobs that ran out of attempts and fills in what
 should exist, so nothing is given up on for good.
@@ -28,7 +29,7 @@ from app.core.erasure import erasure_step
 from app.core.nextcloud import ensure_nc_account, get_async_admin_nc, owns_account
 from app.core.worker import FAILED, PENDING, claim, fail, poller, utcnow
 
-PROVISION, UPDATE, DELETE = "provision", "update", "delete"
+PROVISION, UPDATE, DELETE, SYNC = "provision", "update", "delete", "sync"
 MAX_ATTEMPTS = 12  # with the worker's backoff: about 17 hours of retries
 BATCH = 5
 
@@ -55,6 +56,7 @@ def nc_login_of(user) -> str:
 
 async def _run(session: AsyncSession, job) -> None:
     """Perform one job. Raises to have it retried."""
+    from app.core.shared_folders import sync_member
     from app.db.models import NextcloudAccount, User
 
     if job.action == DELETE:
@@ -108,6 +110,9 @@ async def _run(session: AsyncSession, job) -> None:
             raise RuntimeError("Nextcloud unreachable")
         if account is not None:
             account.checked_at = utcnow()
+        await sync_member(session, user.id, job.nc_username)
+    elif job.action == SYNC:
+        await sync_member(session, user.id, job.nc_username)
 
 
 @poller("nextcloud_jobs")
@@ -197,6 +202,12 @@ async def reconcile_nextcloud(session: AsyncSession) -> int:
     for user in missing:
         enqueue(session, PROVISION, user.username, user.id)
         queued += 1
+
+    # Groups and quotas, for drift and for members from before #250. Not counted
+    # below: these jobs run at once, so counting them would re-queue them forever.
+    from app.core.shared_folders import enqueue_sync_all
+
+    await enqueue_sync_all(session)
 
     await session.commit()
     done = requeued + len(missing)

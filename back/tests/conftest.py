@@ -45,6 +45,15 @@ async def _setup_db():
     await _engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def _no_nextcloud_sync():
+    """Registration and role changes queue a Nextcloud groups-and-quota sync
+    (#250): a no-op here, so job tests see only their own work. Its own tests
+    override this fixture."""
+    with patch("app.core.shared_folders.sync_member", new_callable=AsyncMock):
+        yield
+
+
 @pytest_asyncio.fixture
 async def db_session():
     async with _session_factory() as session:

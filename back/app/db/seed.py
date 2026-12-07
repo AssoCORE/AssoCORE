@@ -12,6 +12,7 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
 from app.core.roles import DEFAULT_ROLES, ROLE_ADMIN, ROLE_MEMBER
+from app.core.shared_folders import seed_shared_folders
 from app.core.security import hash_password
 from app.db.database import async_session
 from app.db.models import Role, User
@@ -125,3 +126,4 @@ async def seed_all() -> None:
         await seed_roles(session)
         await seed_admin_user(session)
         await backfill_member_role(session)
+        await seed_shared_folders(session)

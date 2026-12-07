@@ -109,6 +109,33 @@ class AppSettings(BaseModel):
         le=365,
         description="Nextcloud's activity entries (who changed which file) are deleted this many days after the change",
     )
+    # Personal space by role (#250): a member gets the largest quota among their
+    # roles, applied through the nextcloud_jobs queue. Lowering one never deletes
+    # files: Nextcloud refuses new uploads above it. Shared folders don't count.
+    nc_quota_member_mb: int = Field(
+        0,
+        ge=0,
+        le=1048576,
+        description="Personal Nextcloud space of the member role, in MB (0: none, only the shared folders)",
+    )
+    nc_quota_staff_mb: int = Field(
+        2048,
+        ge=0,
+        le=1048576,
+        description="Personal Nextcloud space of the staff role, in MB",
+    )
+    nc_quota_communication_mb: int = Field(
+        2048,
+        ge=0,
+        le=1048576,
+        description="Personal Nextcloud space of the communication role, in MB",
+    )
+    nc_quota_admin_mb: int = Field(
+        2048,
+        ge=0,
+        le=1048576,
+        description="Personal Nextcloud space of the admin role, in MB",
+    )
 
 
 def _bounds(name: str) -> tuple[Any, Any]:

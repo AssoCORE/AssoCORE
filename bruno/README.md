@@ -35,7 +35,7 @@ Folders run in order, and each uses what the previous ones created:
 | 04 Notifications | Admin to member, read state, broadcast to a role, members can't send |
 | 05 Reminders | A member's own reminders |
 | 06 Events | Create, register, double registration refused, check-in; members see counts, not people; event staff see the registrants by name and the CSV sheet; others can't; members can't create |
-| 07 Storage | Folder, upload, list, download, preview, thumbnail, the space as a zip, delete, in the member's Nextcloud space (needs Nextcloud) |
+| 07 Storage | Folder, upload, list, download, preview, thumbnail, the space as a zip, delete, in the admin's Nextcloud space: members have none by default (needs Nextcloud) |
 | 08 Roles | The role list, an admin making the member staff, refusals (member, unknown role, last admin), the audit history, the member's notification |
 | 09 My data | The member's GDPR export (profile, roles, notifications, reminders, events, Nextcloud link, role history, feed, polls), and an admin exporting it for them |
 | 10 Password reset | Same answer for a real and an unknown address; the email read from Mailpit; the new password works and the old session is revoked (needs Mailpit and `MAIL_ENABLED=true`) |
@@ -46,6 +46,7 @@ Folders run in order, and each uses what the previous ones created:
 | 15 Feed | The admin uploads a photo (its GPS metadata is stripped) and publishes a post with it; the member reads it, can't post, reacts, comments and edits the comment, whose first version stays readable; the admin is notified once, with a link; a staff-only post stays hidden from the member; pinning; a deleted comment leaves a placeholder (needs Nextcloud for the photo) |
 | 16 Polls | A public poll: the member is told, sees the results only after voting, with names; members can't create polls. An anonymous poll: the vote leaves no trace of the choice and is final, even the creator sees only how many voted, and closing with one voter withholds the counts |
 | 17 Messaging | A DM between the admin and the member: one per pair, unread count and read cursor, an edit keeps the earlier version, a deletion shows "message supprimé" whose content not even an admin reads in a DM. A group passes to the longest-standing member when its owner leaves, and goes once empty. An event's chat takes in its registrants read-only and is archived when the event is deleted. Attachments: a photo shows inline without its metadata, a web page only downloads, sandboxed. The offline admin gets one notification for the DM, read along with it |
+| 18 Shared folders | Create, change and delete a Team folder granted to roles; members can't (needs Nextcloud) |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure) |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of
