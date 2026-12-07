@@ -1,0 +1,26 @@
+meta {
+  name: A forged unsubscribe link is refused
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/public/newsletter/unsubscribe?token=u.1.forged
+  body: none
+  auth: none
+}
+
+params:query {
+  token: u.1.forged
+}
+
+tests {
+  test("answers 404", function () {
+    expect(res.status).to.equal(404);
+  });
+}
+
+docs {
+  Unsubscribe links are signed per recipient (HMAC), so nobody can unsubscribe someone else. Real links come with
+  the newsletters themselves (F5 part 2).
+}

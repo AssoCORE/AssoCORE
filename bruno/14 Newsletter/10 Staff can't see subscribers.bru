@@ -1,0 +1,26 @@
+meta {
+  name: Staff can't see subscribers
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/newsletter/subscribers/
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  The demo member is staff since *08 Roles*: staff write newsletters, but only admins and `communication` send
+  them and see who receives them.
+}

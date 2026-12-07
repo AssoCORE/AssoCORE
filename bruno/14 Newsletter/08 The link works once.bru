@@ -1,0 +1,21 @@
+meta {
+  name: The link works once
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/public/newsletter/confirm?token={{confirmToken}}
+  body: none
+  auth: none
+}
+
+params:query {
+  token: {{confirmToken}}
+}
+
+tests {
+  test("answers 404", function () {
+    expect(res.status).to.equal(404);
+  });
+}

@@ -1,0 +1,31 @@
+meta {
+  name: The admin finds the subscriber
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/newsletter/subscribers/?q={{subscriberMail}}
+  body: none
+  auth: inherit
+}
+
+params:query {
+  q: {{subscriberMail}}
+}
+
+script:post-response {
+  bru.setVar("subscriberId", res.body.items[0].id);
+}
+
+tests {
+  test("is active", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.items[0].status).to.equal("active");
+  });
+}
+
+docs {
+  Admins and the `communication` role manage external subscribers. They have no account, so access and erasure
+  requests arrive by email and are answered from here.
+}
