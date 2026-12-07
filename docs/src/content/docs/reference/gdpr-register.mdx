@@ -145,13 +145,13 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Purpose** | Tell members about what concerns them: a role change, an event update, an admin's message |
 | **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
 | **People concerned** | Recipients, and the member who caused a notification (sender ID) |
-| **Data** | Recipient ID, message, date, read state, sender ID |
+| **Data** | Recipient ID, message, date, read state, sender ID, and for some a link to what they are about (a post) |
 | **Recipients** | The recipient only |
 | **Processors** | None |
 | **Retention** | 12 months after sending by default (`notification_retention_months`), deleted daily by `purge_notifications` |
 | **Export** | `notifications`: date, message, read state, without the sender |
 | **Erasure** | The member's own notifications are deleted. Those they sent to others stay, with the sender ID removed |
-| **Where** | `notifications` table, `back/app/core/notifications.py` |
+| **Where** | `notifications`, `notification_links` tables, `back/app/core/notifications.py` |
 
 ### Reminders
 
@@ -232,6 +232,25 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Retention, export, erasure** | It reads the accounts (see *Member accounts*): nothing is stored of its own |
 | **Where** | `back/app/routes/directory.py` |
 
+## Activity feed
+
+### Internal feed
+
+| | |
+|---|---|
+| **Purpose** | The association's internal life: news, event announcements, comments and reactions on the home page |
+| **Lawful basis** | Legitimate interest of the association in informing its members and letting them respond (art. 6(1)(f)) |
+| **People concerned** | Authors of posts (staff, `communication`, admins), members who comment or react, and anyone shown in a post's text or images |
+| **Data** | Posts: author ID, title, Markdown text, audience, images, dates. Comments: author ID, text, earlier versions, dates, who deleted it. Reactions: member ID and one of five emoji |
+| **Recipients** | The post's audience: every member, or the members holding the chosen roles; admins see every post. Who reacted is shown to the same readers. A deleted comment's content is shown to `communication` and admins only, for moderation |
+| **Processors** | None. Images are stored in AssoCORE's own Nextcloud, outside members' folders, and served only after the same audience check |
+| **Retention** | Posts of every kind, pinned too: 24 months after publication by default (`feed_post_retention_months`), deleted daily by `purge_feed_posts` with their comments, reactions and images. A deleted comment's content and earlier versions: 30 days after the deletion (`deleted_content_retention_days`, `purge_deleted_feed_comments`), then only "commentaire supprimé" remains. Images uploaded for a post never published: 24 hours (`sweep_feed_draft_images`). Image files no row references: removed daily (`reconcile_feed_files`) |
+| **Minimisation** | Images are re-encoded on upload, which removes their metadata (GPS position, camera, date). The editor reminds authors that photos of identifiable people need their agreement |
+| **Export** | `feed`: the member's posts, comments with their earlier versions, and reactions |
+| **Erasure** | The member's comments (with their versions) and reactions are deleted. Their posts stay, published on behalf of the association, with the author shown as "Utilisateur supprimé" (decided). Their unpublished images are deleted |
+| **Rectification** | Authors edit their posts and comments; posts show "modifié", and a comment's earlier versions stay readable until it is deleted |
+| **Where** | `posts`, `post_audience_roles`, `post_images`, `post_comments`, `post_comment_revisions`, `post_reactions`, `post_notifications` tables, Nextcloud `AssoCORE/Feed/`, `back/app/core/feed.py`, `back/app/routes/feed.py` |
+
 ## Storage
 
 ### Nextcloud files
@@ -282,6 +301,8 @@ applies at the next daily purge. The values listed are the defaults.
 | Reminders | 30 days after their date | 1–3650 days | `reminder_retention_days` | `purge_reminders` |
 | Event registrations and attendance (the counts stay) | 24 months after the event | 1–120 months | `event_retention_months` | `purge_event_attendance` |
 | Expired or revoked invitations | 30 days after they ended | 1–365 days | `invitation_retention_days` | `purge_invitations` |
+| Feed posts, with their comments, reactions and images | 24 months after publication | 1–120 months | `feed_post_retention_months` | `purge_feed_posts` |
+| Content of deleted comments (the placeholder stays) | 30 days after deletion | 1–365 days | `deleted_content_retention_days` | `purge_deleted_feed_comments` |
 | Role-change audit log, and who changed a setting | 24 months after the change | 1–120 months | `role_audit_retention_months` | `purge_role_history`, `purge_settings_authors` |
 
 A month is 30 days. `GET /settings/` returns the current values.
