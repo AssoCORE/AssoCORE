@@ -58,3 +58,6 @@ class InvitationAccept(BaseSchema):
     password: PasswordStr
     phone: str | None = Field(default=None, pattern=r"^\+?[1-9]\d{1,14}$")
     birth_date: datetime | None = None
+    # The newsletter checkbox, unticked by default. Ticked, it logs an opt-in with
+    # the current consent wording (F5).
+    newsletter_opt_in: bool = False

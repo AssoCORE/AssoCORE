@@ -1,16 +1,27 @@
-"""Routes for people without an account yet: viewing and accepting an invitation (A2).
+"""Routes for people without an account: accepting an invitation (A2), and
+subscribing to or unsubscribing from the newsletter (F5).
 
-Rate-limited per client IP. An unknown, expired or revoked token gets the same
-404, so a guessed token reveals nothing.
+Each is rate-limited per client IP. An unknown, expired or revoked token gets
+the same 404, so a guessed token reveals nothing, and subscribing always answers
+202, so it never tells whether an address is already known.
 """
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.accounts import EmailTaken, UsernameTaken, add_account, finish_account
 from app.core.invitations import find_usable
+from app.core.newsletter import (
+    CURRENT_WORDING,
+    NEWSLETTER_CONSENT_WORDING,
+    confirm_subscription,
+    request_subscription,
+    send_confirmation,
+    set_user_consent,
+    unsubscribe,
+)
 from app.core.rate_limit import limiter
 from app.core.roles import ROLE_MEMBER, RoleAssignmentError, set_roles
 from app.core.tokens import RedisUnavailable, TokenStore, get_token_store
@@ -19,6 +30,7 @@ from app.db.models import User
 from app.routes.user import AUTH_BACKEND_DOWN, _issue_pair, _user_q
 from app.schemas.classes import Token
 from app.schemas.invitations import InvitationAccept, PublicInvitationOut
+from app.schemas.newsletter import ConsentWording, SubscribeRequest, UnsubscribeResult
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +101,9 @@ async def accept_invitation(
     invitation_id, roles, invited_by = invitation.id, list(invitation.roles or []), invitation.invited_by
     # Deleted on acceptance (GDPR): the account now holds the address.
     await session.delete(invitation)
+    if body.newsletter_opt_in:
+        # Unticked by default; the consent log records the wording shown (F5).
+        await set_user_consent(session, user.id, True, "invitation")
     await session.commit()
     await finish_account(session, user)
     log.info("User %d joined through invitation %d", user.id, invitation_id)
@@ -107,3 +122,72 @@ async def accept_invitation(
     except RedisUnavailable:
         # The account exists; the user can log in once redis is back.
         raise AUTH_BACKEND_DOWN
+
+
+# --- newsletter (F5) ---
+
+
+@router.get(
+    "/newsletter/wording",
+    response_model=ConsentWording,
+    summary="The consent text to show next to a newsletter checkbox",
+)
+async def newsletter_wording():
+    return ConsentWording(
+        version=CURRENT_WORDING, text=NEWSLETTER_CONSENT_WORDING[CURRENT_WORDING]
+    )
+
+
+@router.post(
+    "/newsletter/subscribe",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Subscribe without an account: a confirmation email follows (double opt-in)",
+)
+@limiter.limit("5/minute")
+async def newsletter_subscribe(
+    request: Request,
+    body: SubscribeRequest,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_session),
+):
+    """Always 202, whether the address is new, pending or already subscribed."""
+    email = str(body.email)
+    issued = await request_subscription(session, email, body.name)
+    if issued is not None:
+        subscriber_id, token = issued
+        background_tasks.add_task(send_confirmation, subscriber_id, email, token)
+
+
+@router.get(
+    "/newsletter/confirm",
+    summary="Confirm a subscription from its emailed link",
+)
+@limiter.limit("10/minute")
+async def newsletter_confirm(
+    request: Request,
+    token: str = Query(max_length=128),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    if await confirm_subscription(session, token) is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, detail="This link is invalid or has expired"
+        )
+    return {"confirmed": True}
+
+
+@router.post(
+    "/newsletter/unsubscribe",
+    response_model=UnsubscribeResult,
+    summary="Unsubscribe with the link from a newsletter (RFC 8058 one-click, or the unsubscribe page)",
+)
+@limiter.limit("20/minute")
+async def newsletter_unsubscribe(
+    request: Request,
+    token: str = Query(max_length=128),
+    session: AsyncSession = Depends(get_session),
+):
+    # Mail clients doing a one-click unsubscribe POST this exact form body.
+    one_click = b"List-Unsubscribe=One-Click" in await request.body()
+    if not await unsubscribe(session, token, "one_click" if one_click else "unsubscribe_link"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Invalid unsubscribe link")
+    return UnsubscribeResult()
