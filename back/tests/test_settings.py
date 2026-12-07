@@ -57,6 +57,7 @@ async def test_defaults_without_rows(client):
     assert body["values"] == {
         "notification_retention_months": 12,
         "reminder_retention_days": 30,
+        "invitation_retention_days": 30,
         "role_audit_retention_months": 24,
     }
     info = body["info"]["reminder_retention_days"]

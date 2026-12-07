@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.db.models import Notification, Role, User
+from tests.helpers import register
 
 _counter = itertools.count(1)
 
@@ -30,7 +31,7 @@ def _unique_user(prefix: str) -> dict:
 
 async def _register_and_login(client, prefix: str) -> tuple[dict, dict]:
     payload = _unique_user(prefix)
-    resp = await client.post("/user/", json=payload)
+    resp = await register(client, payload)
     assert resp.status_code == 201, resp.text
     user = resp.json()
     resp = await client.post(
@@ -82,7 +83,7 @@ async def test_user_list_slices_but_total_counts_every_match(client, db_session)
     prefix = "sliceme"
     for _ in range(3):
         payload = _unique_user(prefix)
-        assert (await client.post("/user/", json=payload)).status_code == 201
+        assert (await register(client, payload)).status_code == 201
 
     resp = await client.get(
         f"/user/?q={prefix}&limit=2&offset=0", headers=_auth(tokens)
@@ -109,7 +110,7 @@ async def test_user_search_matches_mail_and_is_case_insensitive(client, db_sessi
     await _make_admin(db_session, admin["id"])
 
     payload = _unique_user("findme")
-    assert (await client.post("/user/", json=payload)).status_code == 201
+    assert (await register(client, payload)).status_code == 201
 
     resp = await client.get("/user/?q=FINDME", headers=_auth(tokens))
     assert resp.status_code == 200

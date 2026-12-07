@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db.models import Role, User
 from app.main import docs_urls
+from tests.helpers import register
 
 _counter = itertools.count(1)
 
@@ -20,7 +21,7 @@ async def _login(client, prefix: str) -> tuple[dict, dict]:
         "password": "Test@1234!",
         "mail": f"{prefix}_{n}@example.com",
     }
-    user = (await client.post("/user/", json=payload)).json()
+    user = (await register(client, payload)).json()
     tokens = (
         await client.post(
             "/user/login",

@@ -21,6 +21,7 @@ from app.core.realtime import (
     user_channel,
 )
 from app.core.security import ALGORITHM, SECRET_KEY
+from tests.helpers import register
 
 _counter = itertools.count(1)
 
@@ -170,7 +171,7 @@ async def _register(client) -> tuple[dict, dict]:
         "password": "Test@1234!",
         "mail": f"rt_{n}@example.com",
     }
-    user = (await client.post("/user/", json=payload)).json()
+    user = (await register(client, payload)).json()
     tokens = (
         await client.post(
             "/user/login",

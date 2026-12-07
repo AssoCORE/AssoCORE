@@ -3,6 +3,7 @@
 import itertools
 
 import pytest
+from tests.helpers import register
 
 # Unique username counter so tests never collide in the shared in-memory DB.
 _counter = itertools.count(1)
@@ -20,7 +21,7 @@ def _unique_user(prefix: str = "user") -> dict:
 
 
 async def _register(client, payload: dict) -> dict:
-    resp = await client.post("/user/", json=payload)
+    resp = await register(client, payload)
     assert resp.status_code == 201, resp.text
     return resp.json()
 
@@ -48,7 +49,7 @@ async def _register_and_login(client, prefix: str = "user") -> tuple[dict, dict,
 
 async def test_register_returns_user_without_password(client):
     payload = _unique_user("reg")
-    resp = await client.post("/user/", json=payload)
+    resp = await register(client, payload)
 
     assert resp.status_code == 201
     body = resp.json()
@@ -59,25 +60,25 @@ async def test_register_returns_user_without_password(client):
 
 async def test_register_duplicate_username_fails(client):
     payload = _unique_user("dup")
-    await client.post("/user/", json=payload)
+    await register(client, payload)
 
     dupe = {**payload, "mail": "different@example.com"}
-    resp = await client.post("/user/", json=dupe)
+    resp = await register(client, dupe)
     assert resp.status_code == 409
 
 
 async def test_register_duplicate_email_fails(client):
     payload = _unique_user("dupemail")
-    await client.post("/user/", json=payload)
+    await register(client, payload)
 
     dupe = {**payload, "username": "totally_different_username"}
-    resp = await client.post("/user/", json=dupe)
+    resp = await register(client, dupe)
     assert resp.status_code == 409
 
 
 async def test_register_weak_password_rejected(client):
     payload = {**_unique_user("weakpw"), "password": "simple"}
-    resp = await client.post("/user/", json=payload)
+    resp = await register(client, payload)
     assert resp.status_code == 422
 
 

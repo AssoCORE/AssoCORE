@@ -104,6 +104,16 @@ field there and reads it with `load_settings(session)` where it is used (at each
 applies without a restart. A stored value outside the bounds falls back to the default. `PUT /settings/` (admin)
 takes the keys to change, and `null` resets one.
 
+## Accounts and invitations
+
+- Accounts are created by invitation (A2): staff and admins `POST /invitation/`, the invitee accepts at
+  `POST /public/invitation/{token}/accept` and is logged in. `POST /user/` is admin-only, for support cases.
+- Every account goes through `core/accounts.py`: `add_account()` (checks, `member`, the `NextcloudAccount` row,
+  no commit), the caller's commit, then `finish_account()` (Nextcloud provisioning or a queued retry). Extra
+  roles go through `set_roles()` afterwards, so they are audited. Tests patch `app.core.accounts.provision_nc_user`.
+- Tests create users with `tests/helpers.py` `register(client, payload)`, which posts as a dedicated test admin.
+- `routes/public.py` holds the unauthenticated routes besides login and password reset; rate-limit each one.
+
 ## Auth
 
 - Access tokens last 15 min, refresh tokens 30 days. `POST /user/refresh` takes the refresh token in the body

@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.db.models import Role, User
+from tests.helpers import register
 
 _counter = itertools.count(1)
 
@@ -29,7 +30,7 @@ def _unique_user(prefix: str) -> dict:
 
 async def _register_and_login(client, prefix: str) -> tuple[dict, dict]:
     payload = _unique_user(prefix)
-    resp = await client.post("/user/", json=payload)
+    resp = await register(client, payload)
     assert resp.status_code == 201, resp.text
     user = resp.json()
     resp = await client.post(

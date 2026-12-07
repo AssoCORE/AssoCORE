@@ -68,7 +68,7 @@ async def client(db_session):
     app.dependency_overrides[get_token_store] = _get_store
 
     with (
-        patch("app.routes.user.provision_nc_user", return_value=None),
+        patch("app.core.accounts.provision_nc_user", return_value=None),
         patch("app.routes.user._sync_nc_account", new_callable=AsyncMock),
     ):
         async with AsyncClient(
