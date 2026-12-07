@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .core import redis_client
+from .core import retention  # noqa: F401  (registers the retention purge pollers)
 from .core.rate_limit import limiter, warn_if_unconfigured
 from .core.worker import worker
 from .db import init_db

@@ -33,10 +33,6 @@ ROLE_LABELS = {
     ROLE_MEMBER: "Membre",
 }
 
-# How long the role-change audit log is kept (GDPR art. 5(1)(e)). The default
-# for the `role_audit_retention_months` setting, which #199 makes configurable.
-ROLE_AUDIT_RETENTION_MONTHS = 24
-
 log = logging.getLogger(__name__)
 
 
@@ -248,13 +244,13 @@ async def erase_role_history(session: AsyncSession, user_id: int) -> None:
 
 async def purge_role_history(
     session: AsyncSession,
-    months: int = ROLE_AUDIT_RETENTION_MONTHS,
+    months: int,
     now: datetime | None = None,
 ) -> int:
     """Delete audit rows older than `months` (30-day months). Returns how many.
 
-    The retention purge for `role_changes`, run daily by the worker below.
-    #199 will read `months` from the `role_audit_retention_months` setting.
+    The retention purge for `role_changes`, run daily by the worker below with
+    the `role_audit_retention_months` setting.
     """
     from app.db.models import RoleChangeLog
 
@@ -268,7 +264,10 @@ async def purge_role_history(
 
 @poller("purge_role_history", every=timedelta(days=1))
 async def _purge_role_history_daily(session: AsyncSession) -> int:
-    return await purge_role_history(session)
+    from app.core.settings import load_settings
+
+    months = (await load_settings(session)).role_audit_retention_months
+    return await purge_role_history(session, months)
 
 
 @export_section("role_history")

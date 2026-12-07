@@ -1,0 +1,157 @@
+"""Association-wide settings, configurable by admins (`GET/PUT /settings/`).
+
+`AppSettings` declares every key with its default and bounds; the `settings`
+table holds only the values an admin changed. A feature adds its key here:
+
+    my_feature_retention_days: int = Field(30, ge=1, le=3650, description="...")
+
+`ge`/`le` are the bounds the API enforces: legal floors for financial data, 1
+otherwise. Read values with `load_settings(session)` where they are used (a
+purge at each run), so a change applies at the next run without a restart.
+"""
+
+import logging
+from datetime import datetime, timezone
+from typing import Any
+
+from annotated_types import Ge, Le
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.erasure import erasure_step
+from app.core.export import export_section
+
+log = logging.getLogger(__name__)
+
+
+class AppSettings(BaseModel):
+    # Strict: "12" or true is refused rather than read as 12 or 1.
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    notification_retention_months: int = Field(
+        12, ge=1, le=120,
+        description="Notifications are deleted this many months (30 days each) after they were sent",
+    )
+    reminder_retention_days: int = Field(
+        30, ge=1, le=3650,
+        description="Reminders are deleted this many days after their date",
+    )
+    role_audit_retention_months: int = Field(
+        24, ge=1, le=120,
+        description="Role grants and revocations are deleted this many months (30 days each) after the change",
+    )
+
+
+def _bounds(name: str) -> tuple[Any, Any]:
+    lo = hi = None
+    for m in AppSettings.model_fields[name].metadata:
+        if isinstance(m, Ge):
+            lo = m.ge
+        elif isinstance(m, Le):
+            hi = m.le
+    return lo, hi
+
+
+class SettingInfo(BaseModel):
+    default: Any
+    min: Any
+    max: Any
+    description: str
+
+
+def settings_info() -> dict[str, SettingInfo]:
+    info = {}
+    for name, field in AppSettings.model_fields.items():
+        lo, hi = _bounds(name)
+        info[name] = SettingInfo(
+            default=field.default, min=lo, max=hi, description=field.description or ""
+        )
+    return info
+
+
+# The PUT body: every key optional. A key left out is unchanged; `null` resets
+# it to its default.
+SettingsUpdate = create_model(
+    "SettingsUpdate",
+    __config__=ConfigDict(extra="forbid", strict=True),
+    **{
+        name: (
+            field.annotation | None,
+            Field(None, ge=_bounds(name)[0], le=_bounds(name)[1], description=field.description),
+        )
+        for name, field in AppSettings.model_fields.items()
+    },
+)
+
+
+async def load_settings(session: AsyncSession) -> AppSettings:
+    """The current settings: stored values over the defaults.
+
+    A stored value the bounds no longer accept (they were tightened, or the row
+    was edited by hand) falls back to its default rather than breaking its users.
+    """
+    from app.db.models import Setting
+
+    rows = (await session.execute(select(Setting.key, Setting.value))).all()
+    values = {}
+    for key, value in rows:
+        if key not in AppSettings.model_fields:
+            continue  # a key from a newer or removed feature
+        try:
+            AppSettings.model_validate({key: value})
+        except ValidationError:
+            log.warning("Setting %s holds an invalid value, using its default", key)
+            continue
+        values[key] = value
+    return AppSettings.model_validate(values)
+
+
+async def save_settings(
+    session: AsyncSession, changes: dict[str, Any], changed_by: int
+) -> AppSettings:
+    """Apply `changes` (already validated by `SettingsUpdate`) and commit.
+
+    `None` resets a key to its default by deleting its row.
+    """
+    from app.db.models import Setting
+
+    now = datetime.now(timezone.utc)
+    for key, value in changes.items():
+        row = await session.get(Setting, key)
+        if value is None:
+            if row is not None:
+                await session.delete(row)
+        elif row is None:
+            session.add(Setting(key=key, value=value, updated_at=now, updated_by=changed_by))
+        else:
+            row.value, row.updated_at, row.updated_by = value, now, changed_by
+    await session.commit()
+    if changes:
+        log.info("User %d changed settings: %s", changed_by, ", ".join(sorted(changes)))
+    return await load_settings(session)
+
+
+@export_section("settings_changed")
+async def _export_settings_changed(session: AsyncSession, user) -> list[dict]:
+    """The settings whose current value this user (an admin) set."""
+    from app.db.models import Setting
+
+    rows = (
+        await session.execute(
+            select(Setting.key, Setting.updated_at)
+            .where(Setting.updated_by == user.id)
+            .order_by(Setting.key)
+        )
+    ).all()
+    return [{"key": k, "updated_at": at.isoformat()} for k, at in rows]
+
+
+@erasure_step("settings")
+async def _erase_settings_author(session: AsyncSession, user) -> None:
+    # The values are the association's and stay; only the author goes.
+    from app.db.models import Setting
+
+    await session.execute(
+        update(Setting).where(Setting.updated_by == user.id).values(updated_by=None)
+    )

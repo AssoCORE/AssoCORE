@@ -1,0 +1,268 @@
+"""Settings (#199): `GET/PUT /settings/`, bounds, and the retention purges they drive."""
+
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import delete, func, select
+
+from app.core import worker as worker_mod
+from app.core.retention import purge_notifications, purge_reminders, purge_settings_authors
+from app.core.settings import load_settings
+from app.core.worker import Worker, utcnow
+from app.db.models import Notification, Reminder, RoleChangeLog, Role, Setting, User
+from tests.test_roles import _admin, _auth, _register_and_login
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _clean_settings(db_session):
+    # The test database is shared: a stored value would change other tests' purges.
+    yield
+    await db_session.rollback()
+    await db_session.execute(delete(Setting))
+    await db_session.commit()
+
+
+def _worker(db_session, *names):
+    @asynccontextmanager
+    async def factory():
+        yield db_session
+
+    # Fresh copies: a registered daily poller that found nothing would wait a day.
+    return Worker(
+        factory,
+        pollers={n: replace(worker_mod._pollers[n], idle_since=None) for n in names},
+    )
+
+
+async def _user(db_session, username: str) -> User:
+    user = User(name="S", firstname="S", username=username, password="x", mail=f"{username}@example.com")
+    db_session.add(user)
+    await db_session.commit()
+    return user
+
+
+# --- the API ---
+
+
+async def test_defaults_without_rows(client):
+    _, tokens = await _register_and_login(client, "set_reader")
+
+    resp = await client.get("/settings/", headers=_auth(tokens))
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["values"] == {
+        "notification_retention_months": 12,
+        "reminder_retention_days": 30,
+        "role_audit_retention_months": 24,
+    }
+    info = body["info"]["reminder_retention_days"]
+    assert (info["default"], info["min"], info["max"]) == (30, 1, 3650)
+    assert info["description"]
+
+
+async def test_settings_require_login(client):
+    assert (await client.get("/settings/")).status_code in (401, 403)
+
+
+async def test_admin_changes_one_key_and_others_keep_theirs(client, db_session):
+    admin, tokens = await _admin(client, db_session, "set_admin")
+
+    resp = await client.put(
+        "/settings/", json={"reminder_retention_days": 7}, headers=_auth(tokens)
+    )
+
+    assert resp.status_code == 200, resp.text
+    values = resp.json()["values"]
+    assert values["reminder_retention_days"] == 7
+    assert values["notification_retention_months"] == 12
+    row = await db_session.get(Setting, "reminder_retention_days")
+    await db_session.refresh(row)
+    assert (row.value, row.updated_by) == (7, admin["id"])
+    # Readable by everyone afterwards.
+    _, member = await _register_and_login(client, "set_after")
+    got = await client.get("/settings/", headers=_auth(member))
+    assert got.json()["values"]["reminder_retention_days"] == 7
+
+
+async def test_null_resets_to_the_default(client, db_session):
+    _, tokens = await _admin(client, db_session, "set_reset")
+    await client.put("/settings/", json={"reminder_retention_days": 7}, headers=_auth(tokens))
+
+    resp = await client.put(
+        "/settings/", json={"reminder_retention_days": None}, headers=_auth(tokens)
+    )
+
+    assert resp.json()["values"]["reminder_retention_days"] == 30
+    count = (await db_session.execute(select(func.count()).select_from(Setting))).scalar_one()
+    assert count == 0
+
+
+async def test_member_cannot_change_settings(client, db_session):
+    _, tokens = await _register_and_login(client, "set_member")
+
+    resp = await client.put(
+        "/settings/", json={"reminder_retention_days": 7}, headers=_auth(tokens)
+    )
+
+    assert resp.status_code == 403
+    assert await db_session.get(Setting, "reminder_retention_days") is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"reminder_retention_days": 0},  # below the minimum
+        {"notification_retention_months": 121},  # above the maximum
+        {"reminder_retention_days": "7"},  # strings aren't numbers
+        {"reminder_retention_days": True},
+        {"reminder_retention_days": 7.5},
+        {"unknown_key": 1},
+    ],
+)
+async def test_out_of_bounds_and_unknown_values_are_refused(client, db_session, body):
+    _, tokens = await _admin(client, db_session, "set_bounds")
+
+    resp = await client.put("/settings/", json=body, headers=_auth(tokens))
+
+    assert resp.status_code == 422, resp.text
+    count = (await db_session.execute(select(func.count()).select_from(Setting))).scalar_one()
+    assert count == 0
+
+
+async def test_an_invalid_stored_value_falls_back_to_its_default(db_session):
+    db_session.add_all(
+        [
+            Setting(key="reminder_retention_days", value=0),
+            Setting(key="notification_retention_months", value=6),
+            Setting(key="from_a_future_feature", value="x"),
+        ]
+    )
+    await db_session.commit()
+
+    settings = await load_settings(db_session)
+
+    assert settings.reminder_retention_days == 30
+    assert settings.notification_retention_months == 6
+
+
+# --- GDPR: the author of a change ---
+
+
+async def test_export_and_erasure_of_the_author(client, db_session):
+    admin, tokens = await _admin(client, db_session, "set_author")
+    await _admin(client, db_session, "set_other_admin")  # so the first isn't the last admin
+    await client.put("/settings/", json={"reminder_retention_days": 9}, headers=_auth(tokens))
+
+    export = (await client.get("/user/me/export", headers=_auth(tokens))).json()
+    assert [s["key"] for s in export["settings_changed"]] == ["reminder_retention_days"]
+
+    assert (await client.delete("/user/me", headers=_auth(tokens))).status_code in (200, 204)
+
+    row = await db_session.get(Setting, "reminder_retention_days")
+    await db_session.refresh(row)
+    assert (row.value, row.updated_by) == (9, None)
+
+
+async def test_the_author_is_forgotten_after_the_audit_retention(db_session):
+    user = await _user(db_session, "set_old_author")
+    now = utcnow()
+    db_session.add_all(
+        [
+            Setting(key="reminder_retention_days", value=9, updated_by=user.id,
+                    updated_at=now - timedelta(days=30 * 24 + 1)),
+            Setting(key="notification_retention_months", value=6, updated_by=user.id,
+                    updated_at=now - timedelta(days=30 * 24 - 1)),
+        ]
+    )
+    await db_session.commit()
+
+    assert await purge_settings_authors(db_session, months=24, now=now) == 1
+
+    rows = dict((await db_session.execute(select(Setting.key, Setting.updated_by))).all())
+    assert rows == {"reminder_retention_days": None, "notification_retention_months": user.id}
+
+
+# --- the purges ---
+
+
+async def test_notifications_are_purged_after_their_retention(db_session):
+    user = await _user(db_session, "set_notif")
+    now = utcnow()
+    db_session.add_all(
+        [
+            Notification(user_id=user.id, message="old", date=now - timedelta(days=30 * 12 + 1)),
+            Notification(user_id=user.id, message="recent", date=now - timedelta(days=30 * 12 - 1)),
+        ]
+    )
+    await db_session.commit()
+
+    assert await purge_notifications(db_session, months=12, now=now) == 1
+
+    left = (await db_session.execute(select(Notification.message).where(Notification.user_id == user.id))).scalars().all()
+    assert left == ["recent"]
+
+
+async def test_reminders_are_purged_days_after_their_date(db_session):
+    user = await _user(db_session, "set_remind")
+    now = utcnow()
+    db_session.add_all(
+        [
+            Reminder(user_id=user.id, title="old", date=now - timedelta(days=31)),
+            Reminder(user_id=user.id, title="recent", date=now - timedelta(days=29)),
+            Reminder(user_id=user.id, title="future", date=now + timedelta(days=5)),
+        ]
+    )
+    await db_session.commit()
+
+    assert await purge_reminders(db_session, days=30, now=now) == 1
+
+    left = (await db_session.execute(select(Reminder.title).where(Reminder.user_id == user.id))).scalars().all()
+    assert sorted(left) == ["future", "recent"]
+
+
+async def test_the_daily_purges_read_the_settings(db_session):
+    """A changed setting applies at the next run: 2 days keeps a 3-day-old
+    reminder by default (30) but purges it once set."""
+    user = await _user(db_session, "set_daily")
+    now = utcnow()
+    db_session.add(Reminder(user_id=user.id, title="3 days ago", date=now - timedelta(days=3)))
+    db_session.add(Notification(user_id=user.id, message="2 months", date=now - timedelta(days=61)))
+    await db_session.commit()
+    names = ("purge_reminders", "purge_notifications")
+    for name in names:
+        assert worker_mod._pollers[name].every == timedelta(days=1)
+
+    await _worker(db_session, *names).run_once()
+    assert len((await db_session.execute(select(Reminder).where(Reminder.user_id == user.id))).all()) == 1
+
+    db_session.add_all(
+        [
+            Setting(key="reminder_retention_days", value=2),
+            Setting(key="notification_retention_months", value=1),
+        ]
+    )
+    await db_session.commit()
+    await _worker(db_session, *names).run_once()
+
+    assert (await db_session.execute(select(Reminder).where(Reminder.user_id == user.id))).first() is None
+    assert (await db_session.execute(select(Notification).where(Notification.user_id == user.id))).first() is None
+
+
+async def test_the_role_history_purge_reads_its_setting(db_session):
+    user = await _user(db_session, "set_roles_purge")
+    role_id = (await db_session.execute(select(Role.id).where(Role.name == "staff"))).scalar_one()
+    db_session.add(
+        RoleChangeLog(user_id=user.id, role_id=role_id, action="grant",
+                      created_at=utcnow() - timedelta(days=45))
+    )
+    db_session.add(Setting(key="role_audit_retention_months", value=1))
+    await db_session.commit()
+
+    await _worker(db_session, "purge_role_history").run_once()
+
+    left = (await db_session.execute(select(RoleChangeLog).where(RoleChangeLog.user_id == user.id))).first()
+    assert left is None
