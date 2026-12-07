@@ -6,12 +6,12 @@ applies at the next daily run. The role audit log's purge lives in `core/roles.p
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.settings import load_settings
 from app.core.worker import poller, utcnow
-from app.db.models import Notification, Reminder, Setting
+from app.db.models import Notification, NotificationLink, Reminder, Setting
 
 DAILY = timedelta(days=1)
 
@@ -21,7 +21,14 @@ async def purge_notifications(
 ) -> int:
     """Delete notifications sent more than `months` (30-day months) ago."""
     cutoff = (now or utcnow()) - timedelta(days=30 * months)
-    result = await session.execute(delete(Notification).where(Notification.date < cutoff))
+    old = select(Notification.id).where(Notification.date < cutoff)
+    # Explicit: SQLite, in tests, doesn't enforce the links' ON DELETE CASCADE.
+    await session.execute(
+        delete(NotificationLink).where(NotificationLink.notification_id.in_(old))
+    )
+    result = await session.execute(
+        delete(Notification).where(Notification.date < cutoff)
+    )
     await session.commit()
     return result.rowcount or 0
 

@@ -11,7 +11,8 @@ Same posture as the best-effort Nextcloud calls in `routes/user.py`.
 """
 
 import logging
-from typing import Iterable
+from datetime import datetime, timezone
+from typing import Awaitable, Callable, Iterable
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.erasure import erasure_step
 from app.core.export import export_section
 from app.core.realtime import publish, user_channel
-from app.db.models import Notification, Role, User
+from app.db.models import Notification, NotificationLink, Role, User
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +50,9 @@ async def notify_many(
         return 0
 
     try:
-        rows = [Notification(user_id=uid, message=message, from_id=from_id) for uid in ids]
+        rows = [
+            Notification(user_id=uid, message=message, from_id=from_id) for uid in ids
+        ]
         session.add_all(rows)
         await session.commit()
     except Exception:
@@ -72,6 +75,66 @@ async def notify_many(
     for row in rows:
         await publish(user_channel(row.user_id), "notification", {"id": row.id})
     return len(ids)
+
+
+async def upsert_notification(
+    session: AsyncSession,
+    user_id: int,
+    message: str,
+    *,
+    replaces: int | None,
+    link: str | None = None,
+    from_id: int | None = None,
+    on_created: Callable[[int], Awaitable[None]] | None = None,
+) -> int | None:
+    """One notification that a repeated trigger updates rather than multiplies
+    (new comments on a post, new messages in a conversation).
+
+    `replaces` is the notification the caller recorded for this trigger last
+    time. When it still exists and belongs to `user_id`, it is rewritten in
+    place: new message and date, unread again. Otherwise a new one is created
+    and `on_created(notification_id)` runs before the commit, so the caller can
+    record it in its own table in the same transaction. Same contract as
+    `notify()`: call it after committing the trigger; it never raises. Returns
+    the notification's ID, or None when nothing was stored.
+    """
+    try:
+        row = (
+            await session.get(Notification, replaces) if replaces is not None else None
+        )
+        if row is not None and row.user_id != user_id:
+            row = None
+        if row is not None:
+            # session.get() loaded link_row (lazy="selectin").
+            row.message, row.from_id, row.read = message, from_id, False
+            row.date = datetime.now(timezone.utc)
+            if link is not None:
+                if row.link_row is None:
+                    row.link_row = NotificationLink(url=link)
+                else:
+                    row.link_row.url = link
+        else:
+            row = Notification(user_id=user_id, message=message, from_id=from_id)
+            if link is not None:
+                row.link_row = NotificationLink(url=link)
+            session.add(row)
+            await session.flush()
+            if on_created is not None:
+                await on_created(row.id)
+        await session.commit()
+    except Exception:
+        # Broad on purpose, as in notify_many().
+        try:
+            await session.rollback()
+        except Exception:
+            log.warning("Rollback after a failed notification also failed")
+        log.warning(
+            "Failed to upsert a notification for user %d", user_id, exc_info=True
+        )
+        return None
+
+    await publish(user_channel(user_id), "notification", {"id": row.id})
+    return row.id
 
 
 async def notify_role(

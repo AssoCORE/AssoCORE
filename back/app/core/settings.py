@@ -30,24 +30,46 @@ class AppSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     notification_retention_months: int = Field(
-        12, ge=1, le=120,
+        12,
+        ge=1,
+        le=120,
         description="Notifications are deleted this many months (30 days each) after they were sent",
     )
     reminder_retention_days: int = Field(
-        30, ge=1, le=3650,
+        30,
+        ge=1,
+        le=3650,
         description="Reminders are deleted this many days after their date",
     )
     event_retention_months: int = Field(
-        24, ge=1, le=120,
+        24,
+        ge=1,
+        le=120,
         description="Who registered for and attended an event is deleted this many months (30 days each) after it ends; the counts stay",
     )
     invitation_retention_days: int = Field(
-        30, ge=1, le=365,
+        30,
+        ge=1,
+        le=365,
         description="Expired and revoked invitations are deleted this many days after they ended",
     )
     role_audit_retention_months: int = Field(
-        24, ge=1, le=120,
+        24,
+        ge=1,
+        le=120,
         description="Role grants and revocations are deleted this many months (30 days each) after the change",
+    )
+    feed_post_retention_months: int = Field(
+        24,
+        ge=1,
+        le=120,
+        description="Feed posts, with their comments, reactions and images, are deleted this many months (30 days each) after they were published",
+    )
+    deleted_content_retention_days: int = Field(
+        30,
+        ge=1,
+        le=365,
+        description="Deleted comments and messages keep their content, visible to moderators only, this many days before it is erased",
     )
 
 
@@ -86,7 +108,12 @@ SettingsUpdate = create_model(
     **{
         name: (
             field.annotation | None,
-            Field(None, ge=_bounds(name)[0], le=_bounds(name)[1], description=field.description),
+            Field(
+                None,
+                ge=_bounds(name)[0],
+                le=_bounds(name)[1],
+                description=field.description,
+            ),
         )
         for name, field in AppSettings.model_fields.items()
     },
@@ -131,7 +158,9 @@ async def save_settings(
             if row is not None:
                 await session.delete(row)
         elif row is None:
-            session.add(Setting(key=key, value=value, updated_at=now, updated_by=changed_by))
+            session.add(
+                Setting(key=key, value=value, updated_at=now, updated_by=changed_by)
+            )
         else:
             row.value, row.updated_at, row.updated_by = value, now, changed_by
     await session.commit()
