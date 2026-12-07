@@ -1,0 +1,19 @@
+meta {
+  name: Not even the admin reads it in a DM
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/conversation/{{dmId}}/messages?include_deleted=true
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("still hidden", function () {
+    expect(res.status).to.equal(200);
+    const m = res.body.items.find((i) => i.id === bru.getVar("messageId"));
+    expect(m.body).to.equal(null);
+  });
+}

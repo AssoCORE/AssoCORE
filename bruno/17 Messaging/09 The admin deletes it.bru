@@ -1,0 +1,17 @@
+meta {
+  name: The admin deletes it
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{baseUrl}}/message/{{messageId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}

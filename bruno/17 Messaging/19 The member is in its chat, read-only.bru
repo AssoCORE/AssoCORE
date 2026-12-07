@@ -1,0 +1,33 @@
+meta {
+  name: The member is in its chat, read-only
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{baseUrl}}/conversation/?kind=event
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+script:post-response {
+  const c = res.body.items.find((i) => i.event_id === bru.getVar("chatEventId"));
+  if (c) bru.setVar("eventChatId", c.id);
+}
+
+tests {
+  test("announcements from staff and admins only", function () {
+    expect(res.status).to.equal(200);
+    const c = res.body.items.find((i) => i.event_id === bru.getVar("chatEventId"));
+    expect(c.title).to.equal("Door duty briefing");
+    expect(c.can_post).to.equal(false);
+  });
+}
+
+docs {
+  Unregistering takes the member out again. Role channels work the same way, for each role's holders.
+}

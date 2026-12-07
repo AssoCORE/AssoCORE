@@ -1,0 +1,21 @@
+meta {
+  name: The admin leaves too
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/conversation/{{groupId}}/leave
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  Nobody is left, so the group and its messages are deleted.
+}

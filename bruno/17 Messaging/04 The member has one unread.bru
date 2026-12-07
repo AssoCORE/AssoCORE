@@ -1,0 +1,23 @@
+meta {
+  name: The member has one unread
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/conversation/{{dmId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("one unread, shown as the last message", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.unread_count).to.equal(1);
+    expect(res.body.last_message.id).to.equal(bru.getVar("messageId"));
+  });
+}

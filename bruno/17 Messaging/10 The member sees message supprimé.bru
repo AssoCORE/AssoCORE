@@ -1,0 +1,29 @@
+meta {
+  name: The member sees message supprimé
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/conversation/{{dmId}}/messages?limit=20
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("deleted, without content or sender", function () {
+    expect(res.status).to.equal(200);
+    const m = res.body.items.find((i) => i.id === bru.getVar("messageId"));
+    expect(m.deleted).to.equal(true);
+    expect(m.body).to.equal(null);
+    expect(m.sender).to.equal(null);
+  });
+}
+
+docs {
+  History is a cursor page, oldest first: `before_id` = the first item's ID gives older ones, while `has_more`. The content stays 30 days for moderation (admins, outside DMs only), then is purged.
+}
