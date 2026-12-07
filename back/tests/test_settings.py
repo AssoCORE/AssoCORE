@@ -72,6 +72,9 @@ async def test_defaults_without_rows(client):
         "role_audit_retention_months": 24,
         "feed_post_retention_months": 24,
         "deleted_content_retention_days": 30,
+        "nc_trash_retention_days": 30,
+        "nc_versions_retention_days": 30,
+        "nc_activity_retention_days": 30,
     }
     info = body["info"]["reminder_retention_days"]
     assert (info["default"], info["min"], info["max"]) == (30, 1, 3650)
@@ -357,3 +360,31 @@ async def test_the_role_history_purge_reads_its_setting(db_session):
         )
     ).first()
     assert left is None
+
+
+async def test_nextcloud_reads_its_retention_without_credentials(client, db_session):
+    # Nextcloud's cron pulls these (#380): no login, and a change shows at once.
+    resp = await client.get("/public/nextcloud/retention")
+    assert resp.status_code == 200
+    assert resp.json() == {"trash_days": 30, "versions_days": 30, "activity_days": 30}
+
+    _, tokens = await _admin(client, db_session, "nc_ret_admin")
+    changed = await client.put(
+        "/settings/",
+        json={"nc_trash_retention_days": 7, "nc_activity_retention_days": 90},
+        headers=_auth(tokens),
+    )
+    assert changed.status_code == 200, changed.text
+    resp = await client.get("/public/nextcloud/retention")
+    assert resp.json() == {"trash_days": 7, "versions_days": 30, "activity_days": 90}
+
+
+async def test_nextcloud_retention_is_bounded(client, db_session):
+    _, tokens = await _admin(client, db_session, "nc_bound_admin")
+    for value in (0, 366):
+        resp = await client.put(
+            "/settings/",
+            json={"nc_versions_retention_days": value},
+            headers=_auth(tokens),
+        )
+        assert resp.status_code == 422, value

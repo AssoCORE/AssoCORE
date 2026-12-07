@@ -574,7 +574,9 @@ Office documents stored in Nextcloud open and are edited in **Collabora**, which
 
 - **Setup.** At every Nextcloud start, `docker/nextcloud/hooks/10-assocore.sh` (the `nextcloud-hooks` ConfigMap)
   installs the `richdocuments` (Office) and `groupfolders` (Team folders) apps, points Office at Collabora,
-  sets the trash, version and activity retention from `nextcloud-config`, and switches background jobs to cron.
+  and switches background jobs to cron. `20-retention.sh` applies the trash, version and activity retention
+  that admins set in AssoCORE (`nc_*_retention_days`), read from the backend at `ASSOCORE_API_URL`; the cron
+  sidecar runs it again every 5 minutes, so a change applies within 5 minutes.
   Edit the script, rebuild the ConfigMap, then restart Nextcloud: `kubectl -n assocore rollout restart statefulset/nextcloud`.
 - **Addresses.**
   - Nextcloud reads Collabora's discovery at `COLLABORA_URL`, inside the cluster.

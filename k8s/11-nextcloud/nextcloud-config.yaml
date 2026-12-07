@@ -28,10 +28,9 @@ data:
   NEXTCLOUD_WOPI_CALLBACK_URL: "http://nextcloud.assocore.svc.cluster.local"
   # The pod network (as TRUSTED_PROXIES): Collabora calls Nextcloud from it.
   COLLABORA_ALLOWLIST: "10.0.0.0/8"
-  # Days, in the GDPR register: deleted files, old file versions, activity entries.
-  NEXTCLOUD_TRASH_RETENTION_DAYS: "30"
-  NEXTCLOUD_VERSIONS_RETENTION_DAYS: "30"
-  NEXTCLOUD_ACTIVITY_RETENTION_DAYS: "30"
+  # Where docker/nextcloud/hooks/20-retention.sh reads the association's trash,
+  # version and activity retention settings (#380).
+  ASSOCORE_API_URL: "http://backend.assocore.svc.cluster.local:8000"
 ---
 # PHP settings mounted into /usr/local/etc/php/conf.d/. Same file as compose's
 # docker/nextcloud/no-jit.ini: see there for why (#163).

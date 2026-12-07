@@ -1,6 +1,7 @@
 #!/bin/sh
 # Nextcloud's own setup for AssoCORE (#247): Office (Collabora), Team folders,
-# bounded retention, and nothing contacting outside services on its own.
+# cron for background jobs, and nothing contacting outside services on its own.
+# Retention is 20-retention.sh's.
 #
 # Mounted in /docker-entrypoint-hooks.d/before-starting/, so the image runs it as
 # www-data at every start, right after a first install too: a fresh `up` is
@@ -50,19 +51,11 @@ if ! occ richdocuments:activate-config --wopi-url="$COLLABORA_URL" \
         "Nextcloud reads its discovery again on the first document opened."
 fi
 
-# --- Retention (GDPR register: Nextcloud storage) ---------------------------------
-# "auto, D": deleted files and old versions go after D days at most, earlier if
-# the account runs out of space. Activity entries go after their own period.
-occ config:system:set trashbin_retention_obligation \
-    --value="auto, ${NEXTCLOUD_TRASH_RETENTION_DAYS:-30}" >/dev/null
-occ config:system:set versions_retention_obligation \
-    --value="auto, ${NEXTCLOUD_VERSIONS_RETENTION_DAYS:-30}" >/dev/null
-occ config:system:set activity_expire_days \
-    --value="${NEXTCLOUD_ACTIVITY_RETENTION_DAYS:-30}" --type=integer >/dev/null
-
-# The expiry jobs above are background jobs. In the default "ajax" mode they run
-# only while someone browses Nextcloud's web UI, which AssoCORE's members never do:
-# the cron container (compose) or sidecar (k8s) runs them every 5 minutes instead.
+# --- Background jobs -------------------------------------------------------------
+# Trash, version and activity expiry (their periods: 20-retention.sh) are background
+# jobs. In the default "ajax" mode they run only while someone browses Nextcloud's
+# web UI, which AssoCORE's members never do: the cron container (compose) or
+# sidecar (k8s) runs them every 5 minutes instead.
 occ background:cron >/dev/null
 
-echo "AssoCORE hook: Office, Team folders and retention configured"
+echo "AssoCORE hook: Office, Team folders and background jobs configured"

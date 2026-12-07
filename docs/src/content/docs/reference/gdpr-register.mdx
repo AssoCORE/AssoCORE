@@ -263,7 +263,7 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Data** | The Nextcloud account (login, display name, email) and the files the member stores, with their trash and older versions. Nextcloud's activity entries: who created, changed, shared or deleted which file. A member who links their own Nextcloud account: an app password, encrypted at rest (`core/crypto.py`), and the link date |
 | **Recipients** | The member. Nextcloud's own sharing, when the member shares a file. Admins can list file names through `GET /nextcloud/files/{username}` until #174 removes it |
 | **Processors** | None: Nextcloud runs in AssoCORE's own deployment, on the same hosting |
-| **Retention** | Files: as long as the account. Deleted files stay in the trash and older versions are kept 30 days at most (sooner when the account runs out of space), and activity entries 30 days. Set at deployment by `NEXTCLOUD_TRASH_RETENTION_DAYS`, `NEXTCLOUD_VERSIONS_RETENTION_DAYS` and `NEXTCLOUD_ACTIVITY_RETENTION_DAYS`, which `docker/nextcloud/hooks/10-assocore.sh` writes into Nextcloud's `config.php` at each start. Nextcloud's background jobs expire them, run every 5 minutes by its cron container (k8s: sidecar) |
+| **Retention** | Files: as long as the account. Deleted files in the trash, older file versions and activity entries: 30 days by default, settings in the table below (trash and versions go sooner when the account runs out of space). Nextcloud applies them: `docker/nextcloud/hooks/20-retention.sh` reads them from AssoCORE at each start and every 5 minutes, and Nextcloud's background jobs, run every 5 minutes by its cron container (k8s: sidecar), expire the data |
 | **Export** | `nextcloud`: login, whether the account is linked, link date (never the app password). The files themselves: Nextcloud's own download |
 | **Erasure** | The Nextcloud account and its files are deleted through the `nextcloud_jobs` queue, retried until it succeeds |
 | **Rectification** | Name and email follow `PUT /user/me` through the same queue |
@@ -309,7 +309,8 @@ most**, so that an erasure reaches every copy. See [Log and backup retention](/g
 ## Retention periods
 
 Each period below is a setting that admins change through `PUT /settings/`, within its bounds. A change
-applies at the next daily purge. The values listed are the defaults.
+applies at the next daily purge; for the three Nextcloud periods, when Nextcloud next reads them (within
+5 minutes). The values listed are the defaults.
 
 | Data | Default | Bounds | Setting | Purge job |
 |---|---|---|---|---|
@@ -320,6 +321,9 @@ applies at the next daily purge. The values listed are the defaults.
 | Feed posts, with their comments, reactions and images | 24 months after publication | 1–120 months | `feed_post_retention_months` | `purge_feed_posts` |
 | Content of deleted comments (the placeholder stays) | 30 days after deletion | 1–365 days | `deleted_content_retention_days` | `purge_deleted_feed_comments` |
 | Role-change audit log, and who changed a setting | 24 months after the change | 1–120 months | `role_audit_retention_months` | `purge_role_history`, `purge_settings_authors` |
+| Deleted files in Nextcloud's trash | 30 days after deletion | 1–365 days | `nc_trash_retention_days` | Nextcloud's own expiry |
+| Older versions of Nextcloud files | 30 days after they were replaced | 1–365 days | `nc_versions_retention_days` | Nextcloud's own expiry |
+| Nextcloud activity entries (who changed which file) | 30 days after the change | 1–365 days | `nc_activity_retention_days` | Nextcloud's own expiry |
 
 A month is 30 days. `GET /settings/` returns the current values.
 

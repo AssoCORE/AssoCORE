@@ -111,10 +111,10 @@ These services are used by both development and production environments:
     Trusted Domains: localhost:8081, nextcloud
     ```
     
-    File storage and collaboration platform. `docker/nextcloud/hooks/10-assocore.sh` runs at every start: it
-    installs Office (`richdocuments`) and Team folders (`groupfolders`), sets the trash, version and activity
-    retention (`NEXTCLOUD_*_RETENTION_DAYS`, 30 days by default) and turns off apps that contact outside services.
-    `nextcloud-cron` runs Nextcloud's background jobs every 5 minutes.
+    File storage and collaboration platform. At every start, `docker/nextcloud/hooks/10-assocore.sh` installs
+    Office (`richdocuments`) and Team folders (`groupfolders`) and turns off apps that contact outside services,
+    and `20-retention.sh` applies the trash, version and activity retention set in AssoCORE's settings.
+    `nextcloud-cron` runs Nextcloud's background jobs and that retention sync every 5 minutes.
   </TabItem>
 
   <TabItem label="Office">

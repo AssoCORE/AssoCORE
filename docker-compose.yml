@@ -108,9 +108,9 @@ services:
       - NEXTCLOUD_WOPI_CALLBACK_URL=http://nextcloud
       # Docker's default address pools: the network's subnet is picked at creation.
       - COLLABORA_ALLOWLIST=172.16.0.0/12,192.168.0.0/16
-      - NEXTCLOUD_TRASH_RETENTION_DAYS=${NEXTCLOUD_TRASH_RETENTION_DAYS:-30}
-      - NEXTCLOUD_VERSIONS_RETENTION_DAYS=${NEXTCLOUD_VERSIONS_RETENTION_DAYS:-30}
-      - NEXTCLOUD_ACTIVITY_RETENTION_DAYS=${NEXTCLOUD_ACTIVITY_RETENTION_DAYS:-30}
+      # Where 20-retention.sh reads the association's retention settings (#380):
+      # the dev backend, or backend_prod under the same name.
+      - ASSOCORE_API_URL=http://backend:8000
     volumes:
       - ./data/nextcloud:/var/www/html
       - ./docker/nextcloud/no-jit.ini:/usr/local/etc/php/conf.d/zz-no-jit.ini:ro
@@ -133,13 +133,22 @@ services:
     logging: *logging
     image: nextcloud:35-apache
     restart: unless-stopped
-    entrypoint: /cron.sh
+    # busybox crond silently skips a crontab that root doesn't own, as a bind-mounted
+    # one is: copy it into place, as root, then start the image's crond.
+    entrypoint:
+      - sh
+      - -c
+      - cp /docker-entrypoint-hooks.d/before-starting/crontab /var/spool/cron/crontabs/www-data && exec /cron.sh
     depends_on:
       nextcloud:
         condition: service_healthy
+    # Also applies the association's retention settings every 5 minutes (#380).
+    environment:
+      - ASSOCORE_API_URL=http://backend:8000
     volumes:
       - ./data/nextcloud:/var/www/html
       - ./docker/nextcloud/no-jit.ini:/usr/local/etc/php/conf.d/zz-no-jit.ini:ro
+      - ./docker/nextcloud/hooks:/docker-entrypoint-hooks.d/before-starting:ro
     networks:
       - assocore
 
@@ -308,7 +317,10 @@ services:
       - MYSQL_ROOT_PASSWORD=
       - NEXTCLOUD_DB_PASSWORD=
     networks:
-      - assocore
+      assocore:
+        # Nextcloud reaches the backend as `backend` in either profile (#380).
+        aliases:
+          - backend
 
   # Frontend - Production
   frontend_prod:

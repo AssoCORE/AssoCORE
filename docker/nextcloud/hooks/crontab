@@ -1,0 +1,6 @@
+# www-data's crontab in the Nextcloud cron container (compose) and sidecar (k8s),
+# replacing the image's. Not a hook: the entrypoint only runs *.sh files here.
+# Nextcloud's background jobs, as in the image:
+*/5 * * * * php -f /var/www/html/cron.php
+# The association's retention settings (#380):
+*/5 * * * * /docker-entrypoint-hooks.d/before-starting/20-retention.sh
