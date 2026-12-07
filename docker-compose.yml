@@ -1,3 +1,11 @@
+# Container logs rotate at 10 MB x 5 files per service, so they can't grow forever (GDPR: logs carry
+# IPs and IDs). Docker's default json-file driver never rotates.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   # ============================================================================
   # SHARED SERVICES (used by both dev and prod)
@@ -5,9 +13,11 @@ services:
 
   # Database for Nextcloud
   db:
+    logging: *logging
     image: mariadb:10.11
     restart: unless-stopped
-    command: --transaction-isolation=READ-COMMITTED --binlog-format=ROW
+    # --skip-log-bin, --general-log=0: off on purpose (GDPR), see k8s/07-database/mariadb-config.yaml.
+    command: --transaction-isolation=READ-COMMITTED --binlog-format=ROW --skip-log-bin --general-log=0
     volumes:
       - ./data/db:/var/lib/mysql
     env_file:
@@ -33,6 +43,7 @@ services:
 
   # Redis cache
   redis:
+    logging: *logging
     image: redis:7-alpine
     restart: unless-stopped
     healthcheck:
@@ -46,6 +57,7 @@ services:
   # Mail catcher — receives all outbound email in dev so nothing leaves the machine.
   # SMTP on 1025, web UI on 8025 (http://localhost:8025).
   mailpit:
+    logging: *logging
     image: axllent/mailpit:v1.21
     restart: unless-stopped
     ports:
@@ -64,6 +76,7 @@ services:
   # Nextcloud refuses to start against a data volume written by a newer version.
   # NOTE: k8s pins 28-apache — see issue for reconciling the two.
   nextcloud:
+    logging: *logging
     image: nextcloud:34-apache
     restart: unless-stopped
     ports:
@@ -103,6 +116,7 @@ services:
 
   # Backend API - Development
   backend:
+    logging: *logging
     profiles: ["dev"]
     build:
       context: .
@@ -147,6 +161,7 @@ services:
 
   # Frontend - Development
   frontend:
+    logging: *logging
     profiles: ["dev"]
     build:
       context: .
@@ -179,6 +194,7 @@ services:
   # dev profile it ran a slow Flutter build on every `up` and, having no meaningful
   # ready state, defeated `--wait` by reporting healthy and then exiting.
   mobile:
+    logging: *logging
     profiles: ["mobile"]
     build:
       context: .
@@ -196,6 +212,7 @@ services:
 
   # Backend API - Production
   backend_prod:
+    logging: *logging
     profiles: ["prod"]
     build:
       context: .
@@ -229,6 +246,7 @@ services:
 
   # Frontend - Production
   frontend_prod:
+    logging: *logging
     profiles: ["prod"]
     build:
       context: .
@@ -250,6 +268,7 @@ services:
 
   # Mobile APK builder - Production (Release build)
   mobile_prod:
+    logging: *logging
     profiles: ["mobile-prod"]
     build:
       context: .

@@ -15,5 +15,9 @@ data:
     collation-server=utf8mb4_unicode_ci
     transaction-isolation=READ-COMMITTED
     binlog-format=ROW
+    # Off on purpose (GDPR): the binary and general logs would keep every write, including
+    # erased data and the rows anonymous polls keep unlinked.
+    skip-log-bin
+    general-log=0
     innodb_buffer_pool_size=256M
     max_connections=200

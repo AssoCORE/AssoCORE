@@ -84,6 +84,14 @@ data:
       filters:
         statusCodes:
           - "400-599"
+      fields:
+        names:
+          # The path carries the query string, which can hold personal data (a search term, a reset
+          # link's token). Traefik can't strip only the query, so the router and status identify the
+          # request instead. The client IP stays, for security (bounded by kubelet log rotation).
+          RequestPath: drop
+        headers:
+          defaultMode: drop
 
     # Metrics
     metrics:
