@@ -1,0 +1,28 @@
+meta {
+  name: Members can't create polls
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/poll/
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "question": "Mine?",
+    "options": ["a", "b"]
+  }
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}

@@ -1,0 +1,30 @@
+meta {
+  name: The member votes anonymously
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/poll/{{anonPollId}}/vote
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "option_ids": [{{anonYesId}}]
+  }
+}
+
+tests {
+  test("voted, with no trace of the choice", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.has_voted).to.equal(true);
+    expect(res.body.my_votes).to.eql([]);
+    expect(res.body.results_visible).to.equal(false);
+  });
+}

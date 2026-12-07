@@ -1,0 +1,23 @@
+meta {
+  name: The member is told
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/user/notification/
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("a notification linking to the poll", function () {
+    expect(res.status).to.equal(200);
+    const link = "/poll?poll=" + bru.getVar("pollId");
+    expect(res.body.items.some((n) => n.link === link)).to.equal(true);
+  });
+}
