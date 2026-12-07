@@ -17,6 +17,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import get_current_user, require_admin, require_roles
 from app.core import feed
+from app.core import messaging as chat
 from app.core.export import export_section
 from app.core.notifications import notify, notify_many
 from app.core.pagination import limit_param, offset_param, paginate
@@ -189,6 +190,9 @@ async def create_event(
     await session.flush()
     # The feed announces it (F9), in the same transaction.
     entry = feed.add_event_entry(session, event)
+    # Its chat (F6), with the admins until people register or join the staff.
+    conv = await chat.ensure_event_chat(session, event)
+    await chat.reconcile(session, conv)
     await session.commit()
     await feed.publish_to(
         feed.channels_of(entry), "post.created", {"post_id": entry.id}
@@ -229,6 +233,9 @@ async def update_event(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="end_date must be after start_date",
         )
+    conv = await chat.event_chat(session, event.id)
+    if conv is not None:
+        conv.title = event.title
 
     await session.commit()
     result = await session.execute(_event_q().where(Event.id == event.id))
@@ -266,6 +273,8 @@ async def delete_event(
     entries = await feed.entries_for(session, event_id=event.id)
     channels = {e.id: feed.channels_of(e) for e in entries}
     await feed.delete_posts(session, [e.id for e in entries])
+    # The chat stays, read-only, without its event (F6).
+    await chat.archive_event_chat(session, event.id)
 
     await session.delete(event)
     await session.commit()
@@ -313,6 +322,8 @@ async def register_for_event(
         )
 
     event.registered_users.append(current_user)
+    await session.flush()
+    await chat.sync_event_member(session, event.id, current_user.id)
     await session.commit()
 
     await notify(
@@ -349,6 +360,8 @@ async def unregister_from_event(
         )
 
     event.registered_users.remove(registered)
+    await session.flush()
+    await chat.sync_event_member(session, event.id, current_user.id)
     await session.commit()
 
 
@@ -441,6 +454,8 @@ async def add_event_staff(
             status.HTTP_409_CONFLICT, detail="Already staff of this event"
         )
     event.staff.append(target)
+    await session.flush()
+    await chat.sync_event_member(session, event.id, user_id)
     await session.commit()
     log.info(
         "User %d made user %d staff of event %d", current_user.id, user_id, event_id
@@ -471,6 +486,8 @@ async def remove_event_staff(
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not staff of this event")
     event.staff.remove(target)
+    await session.flush()
+    await chat.sync_event_member(session, event.id, user_id)
     await session.commit()
     log.info(
         "User %d removed user %d from the staff of event %d",

@@ -71,6 +71,18 @@ class AppSettings(BaseModel):
         le=3650,
         description="Who voted for what in a poll is deleted this many days after it closed; the results stay",
     )
+    message_retention_months: int = Field(
+        24,
+        ge=1,
+        le=120,
+        description="Chat messages are deleted this many months (30 days each) after they were sent",
+    )
+    archived_chat_retention_months: int = Field(
+        12,
+        ge=1,
+        le=120,
+        description="Archived event chats are deleted, with their messages, this many months (30 days each) after archiving",
+    )
     deleted_content_retention_days: int = Field(
         30,
         ge=1,

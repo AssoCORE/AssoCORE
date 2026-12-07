@@ -72,6 +72,8 @@ async def test_defaults_without_rows(client):
         "role_audit_retention_months": 24,
         "feed_post_retention_months": 24,
         "poll_vote_retention_days": 365,
+        "message_retention_months": 24,
+        "archived_chat_retention_months": 12,
         "deleted_content_retention_days": 30,
         "nc_trash_retention_days": 30,
         "nc_versions_retention_days": 30,

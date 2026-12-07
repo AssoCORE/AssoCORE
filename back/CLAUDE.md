@@ -13,6 +13,8 @@ FastAPI with async SQLAlchemy (MariaDB in the stack, SQLite in tests), redis, an
 - List endpoints return `Page[T]` (`{items, total, limit, offset}`) through `paginate()` with
   `limit_param()` / `offset_param()`. Filter in SQL: filtering a page afterwards returns short pages and a
   `total` that disagrees with them.
+  The one exception is chat history (`GET /conversation/{id}/messages?before_id=`, `{items, has_more}`):
+  offsets shift as messages arrive, so it pages with a cursor.
 - Pydantic schemas (`schemas/classes.py`) and ORM models (`db/models.py`) stay separate. Validation lives in
   the schemas, and `front/lib/auth/schemas.ts` mirrors the password, phone and email rules exactly: change both
   together, or users get 422s the form didn't warn about.
@@ -166,6 +168,18 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
   voter to an option, and keep MariaDB's binary and general logs off: startup logs an error if either is on.
 - Closing (`close_poll()`, a poller for `closes_at`) freezes `poll_option_counts` and `voters_count`, so purged
   votes and deleted accounts never change closed results. Requests close a due poll before answering.
+
+## Messaging
+
+- `core/messaging.py` holds the rules; `routes/conversations.py` and `routes/messages.py` the routes. Kinds:
+  `direct` (one per pair, `direct_key`), `group` (an owner), `event` and `role` (synced, announcement-style).
+- Event chat and role channel rows follow eligibility: the event routes call `sync_event_member()` in their
+  transaction, `on_roles_changed` calls `sync_user()`, `check_membership()` re-checks the caller on every
+  request, and `reconcile_conversations` repairs the rest hourly (new accounts get `member` outside
+  `set_roles()`). A non-member gets 404.
+- Deleted messages keep their content for `deleted_content_retention_days`: stripped from every response,
+  except for admins outside DMs with `?include_deleted=true`. Never show a DM's deleted content.
+- Real-time hints go to every member's `user:{id}` channel (`tell_members()`).
 
 ## Auth
 
