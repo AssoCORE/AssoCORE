@@ -16,7 +16,7 @@ Every change that adds or changes personal data updates this page in the same pu
 <Aside type="caution">
   Known gaps, each with its fix planned: events expose who registered to every member and keep registrations
   forever (E1, #208); admins can list any member's file names (#174); former members' accounts have no
-  retention yet, since memberships don't exist (#292); there is no privacy notice at sign-up yet (A2, #187).
+  retention yet, since memberships don't exist (#292); the invitation page doesn't show the privacy notice yet (#188).
 </Aside>
 
 ## Rights of the people concerned
@@ -38,12 +38,28 @@ Every change that adds or changes personal data updates this page in the same pu
 | **People concerned** | Members, staff and admins |
 | **Data** | Last name, first name, username, email, password (bcrypt hash only), roles. Optional: phone, birth date |
 | **Recipients** | The member. Admins (`GET /user/`, `GET /user/{id}`). Other members see none of it through the API |
+| **Collection** | By invitation only (see *Member onboarding*); admins can also create an account directly (`POST /user/`). There is no public sign-up |
 | **Processors** | The server's hosting provider (see *Processors*) |
 | **Retention** | Until the account is deleted, by the member or an admin. The purge of former members' accounts (3 years after their last membership, with a warning email 30 days before) comes with memberships (#292) |
 | **Export** | `profile` (everything above except the password hash) |
 | **Erasure** | `DELETE /user/me` or `DELETE /user/{id}` deletes the account and runs every erasure step listed on this page |
 | **Rectification** | `PUT /user/me`: names, email, phone, birth date. The username can't change: it is the Nextcloud login |
 | **Where** | `users` and `user_roles` tables, `back/app/routes/user.py` |
+
+### Member onboarding (invitations)
+
+| | |
+|---|---|
+| **Purpose** | Let the association invite the people it knows to create their account, instead of a public sign-up that would show its members to strangers |
+| **Lawful basis** | Legitimate interest of the association in inviting people it knows (art. 6(1)(f)) |
+| **People concerned** | People invited, and the staff or admin who invited them |
+| **Data** | The invited email, the roles it will grant, the inviter's ID, dates. The link's token only as its SHA-256 hash |
+| **Recipients** | The invited person (the email, and the acceptance page with the inviter's first name). Staff and admins (`GET /invitation/`) |
+| **Processors** | The SMTP relay that delivers the invitation (see *Processors*) |
+| **Retention** | Deleted as soon as it is accepted. Expired or revoked invitations: 30 days after they ended by default (`invitation_retention_days`), daily by the `purge_invitations` worker job. A link is valid 7 days (`INVITE_EXPIRE_DAYS`) |
+| **Export** | `invitations_sent`, for the inviter: the addresses they invited, roles, status, date. The invited person has no account yet: they can ask the association |
+| **Erasure** | Deleting the inviter's account removes their ID from the invitations, which stay valid. An invited person can ask for theirs to be revoked, and it is then deleted after the retention period |
+| **Where** | `invitations` table, `back/app/core/invitations.py`, `back/app/routes/invitation.py`, `back/app/routes/public.py` |
 
 ### Sessions and login protection
 
@@ -219,6 +235,7 @@ applies at the next daily purge. The values listed are the defaults.
 |---|---|---|---|---|
 | Notifications | 12 months after sending | 1–120 months | `notification_retention_months` | `purge_notifications` |
 | Reminders | 30 days after their date | 1–3650 days | `reminder_retention_days` | `purge_reminders` |
+| Expired or revoked invitations | 30 days after they ended | 1–365 days | `invitation_retention_days` | `purge_invitations` |
 | Role-change audit log, and who changed a setting | 24 months after the change | 1–120 months | `role_audit_retention_months` | `purge_role_history`, `purge_settings_authors` |
 
 A month is 30 days. `GET /settings/` returns the current values.
@@ -231,7 +248,7 @@ the fields each one needs.
 | Processor | Receives | For |
 |---|---|---|
 | Hosting provider of the server (filled in by the association deploying AssoCORE) | Everything AssoCORE stores, at rest and in transit | Running the service. Hosting inside the EU (or with art. 46 safeguards) is required |
-| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
+| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
 | Stripe (not in use yet: the Stripe payments feature, F11) | Payer's name and email, amount | Card payments of dues. Stripe receives no other member data |
 
 In development, mail goes to Mailpit, a local container that catches it and sends nothing out.
