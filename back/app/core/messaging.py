@@ -18,22 +18,29 @@ reconcile repairs the rest (new accounts get `member` without a role change).
 
 import logging
 import os
+import posixpath
+import unicodedata
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import app_files
 from app.core.erasure import erasure_step
 from app.core.export import export_section
-from app.core.realtime import publish, user_channel
+from app.core.notifications import mark_notification_read, upsert_notification
+from app.core.realtime import online, publish, user_channel
 from app.core.roles import ROLE_ADMIN, RoleChange, label_of, on_roles_changed
 from app.core.settings import load_settings
-from app.core.worker import poller, utcnow
+from app.core.worker import claim, fail, poller, utcnow
 from app.db.models import (
     Conversation,
     ConversationMember,
+    ConversationNotification,
     Event,
     Message,
+    MessageAttachment,
+    MessageFanout,
     MessageRevision,
     Role,
     User,
@@ -47,6 +54,21 @@ log = logging.getLogger(__name__)
 EVENT_CHAT_ARCHIVE_DAYS = int(os.getenv("EVENT_CHAT_ARCHIVE_DAYS", "7"))
 BODY_MAX_CHARS = 4000
 SYNCED = ("event", "role")
+
+ATTACHMENT_MAX_BYTES = int(
+    os.getenv("CHAT_ATTACHMENT_MAX_BYTES", str(20 * 1024 * 1024))
+)
+ATTACHMENTS_PER_MESSAGE = 10
+# Unsent uploads one person may hold at once.
+MAX_DRAFT_ATTACHMENTS = 20
+DRAFT_LIFETIME = timedelta(hours=24)
+FOLDER = f"{app_files.ROOT}/Conversations"
+# Above this many members, offline notifications go through `message_fanouts`.
+FANOUT_INLINE_MAX = 50
+# Shown inline; anything else, SVG and HTML included, downloads as a file.
+INLINE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+# Re-encoded to WebP on upload, which drops EXIF; GIFs stay as they are (animation).
+REENCODED_TYPES = ("image/png", "image/jpeg", "image/webp")
 
 
 def direct_key(a: int, b: int) -> str:
@@ -362,14 +384,35 @@ async def tell_members(
         await publish(user_channel(uid), event, payload)
 
 
-async def delete_conversation(session: AsyncSession, conv_ids: list[int]) -> None:
-    """Delete conversations with their messages, without committing. Explicit,
-    as SQLite ignores ON DELETE."""
+async def delete_conversation(session: AsyncSession, conv_ids: list[int]) -> list[str]:
+    """Delete conversations with their messages and attachments, without
+    committing. Explicit, as SQLite ignores ON DELETE. Returns the attachment
+    folders to remove once committed (`remove_files()`)."""
     if not conv_ids:
-        return
+        return []
+    with_files = set(
+        (
+            await session.execute(
+                select(MessageAttachment.conversation_id).where(
+                    MessageAttachment.conversation_id.in_(conv_ids)
+                )
+            )
+        ).scalars()
+    )
     messages = select(Message.id).where(Message.conversation_id.in_(conv_ids))
     await session.execute(
         delete(MessageRevision).where(MessageRevision.message_id.in_(messages))
+    )
+    await session.execute(
+        delete(MessageFanout).where(MessageFanout.message_id.in_(messages))
+    )
+    await session.execute(
+        delete(MessageAttachment).where(MessageAttachment.conversation_id.in_(conv_ids))
+    )
+    await session.execute(
+        delete(ConversationNotification).where(
+            ConversationNotification.conversation_id.in_(conv_ids)
+        )
     )
     await session.execute(delete(Message).where(Message.conversation_id.in_(conv_ids)))
     await session.execute(
@@ -378,6 +421,7 @@ async def delete_conversation(session: AsyncSession, conv_ids: list[int]) -> Non
         )
     )
     await session.execute(delete(Conversation).where(Conversation.id.in_(conv_ids)))
+    return [folder_of(c) for c in sorted(with_files)]
 
 
 async def promote_successor(
@@ -400,6 +444,170 @@ async def promote_successor(
         return None
     successor.role = "owner"
     return successor.user_id
+
+
+# ---------------------------------------------------------------------------
+# Attachments
+# ---------------------------------------------------------------------------
+
+
+def sniff(data: bytes) -> str:
+    """The content type, from the bytes alone. Only types we can recognise for
+    sure are named; everything else is a plain download."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith(b"%PDF-"):
+        return "application/pdf"
+    return "application/octet-stream"
+
+
+def clean_filename(name: str | None) -> str:
+    """A display name: no path, no control characters, at most 255 characters."""
+    base = posixpath.basename((name or "").replace("\\", "/"))
+    base = "".join(c for c in base if unicodedata.category(c)[0] != "C").strip()
+    return (base or "file")[:255]
+
+
+def folder_of(conv_id: int) -> str:
+    return f"{FOLDER}/{conv_id}"
+
+
+async def remove_files(paths: list[str]) -> None:
+    """Best-effort, after the commit: the daily reconcile removes what fails."""
+    for path in paths:
+        try:
+            await app_files.remove(path)
+        except Exception:
+            log.warning("Could not remove a chat attachment file", exc_info=True)
+
+
+async def drop_attachments(session: AsyncSession, *where) -> list[str]:
+    """Delete attachment rows, without committing. Returns their files, to
+    remove once committed."""
+    rows = (
+        await session.execute(
+            select(MessageAttachment.id, MessageAttachment.nc_path).where(*where)
+        )
+    ).all()
+    if rows:
+        await session.execute(
+            delete(MessageAttachment).where(
+                MessageAttachment.id.in_([r.id for r in rows])
+            )
+        )
+    return [r.nc_path for r in rows]
+
+
+async def _drop_messages(session: AsyncSession, ids: list[int]) -> list[str]:
+    await session.execute(
+        delete(MessageRevision).where(MessageRevision.message_id.in_(ids))
+    )
+    await session.execute(
+        delete(MessageFanout).where(MessageFanout.message_id.in_(ids))
+    )
+    paths = await drop_attachments(session, MessageAttachment.message_id.in_(ids))
+    await session.execute(delete(Message).where(Message.id.in_(ids)))
+    return paths
+
+
+# ---------------------------------------------------------------------------
+# Offline notifications
+# ---------------------------------------------------------------------------
+
+
+def _plural(n: int) -> str:
+    return f"{n} new message" if n == 1 else f"{n} new messages"
+
+
+async def notify_offline(session: AsyncSession, message_id: int) -> int:
+    """One notification per conversation for every member without an open
+    stream, rewritten as messages arrive ("3 new messages from Marie"). Runs
+    after the message's commit. Returns how many were written."""
+    message = await session.get(Message, message_id)
+    if message is None or message.deleted_at is not None:
+        return 0
+    conv = await session.get(Conversation, message.conversation_id)
+    members = {
+        m.user_id: m
+        for m in (
+            await session.execute(
+                select(ConversationMember).where(
+                    ConversationMember.conversation_id == conv.id,
+                    ConversationMember.user_id != message.sender_id,
+                )
+            )
+        ).scalars()
+    }
+    away = set(members) - await online(list(members))
+    sender = message.sender
+    sent = 0
+    for user_id in sorted(away):
+        unread = await session.scalar(
+            select(func.count()).where(
+                Message.conversation_id == conv.id,
+                Message.id > (members[user_id].last_read_message_id or 0),
+                or_(Message.sender_id.is_(None), Message.sender_id != user_id),
+                Message.deleted_at.is_(None),
+            )
+        )
+        if not unread:
+            continue
+        if conv.kind == "direct":
+            text = f"{_plural(unread)} from {sender.firstname if sender else 'a deleted user'}"
+        else:
+            text = f"{_plural(unread)} in {conv.title}"
+        record = await session.get(ConversationNotification, (conv.id, user_id))
+        replaces = record.notification_id if record else None
+
+        async def remember(
+            notification_id: int, user_id=user_id, record=record
+        ) -> None:
+            if record is not None:
+                record.notification_id = notification_id
+            else:
+                session.add(
+                    ConversationNotification(
+                        conversation_id=conv.id,
+                        user_id=user_id,
+                        notification_id=notification_id,
+                    )
+                )
+
+        if await upsert_notification(
+            session,
+            user_id,
+            text,
+            replaces=replaces,
+            link=f"/messages?conversation={conv.id}",
+            from_id=message.sender_id,
+            on_created=remember,
+        ):
+            sent += 1
+    return sent
+
+
+async def after_send(session: AsyncSession, message_id: int, members: int) -> None:
+    """Offline notifications for a new message, after its commit: in the
+    request for small conversations, through the worker above
+    `FANOUT_INLINE_MAX` members."""
+    if members > FANOUT_INLINE_MAX:
+        session.add(MessageFanout(message_id=message_id))
+        await session.commit()
+    else:
+        await notify_offline(session, message_id)
+
+
+async def read_up_to_end(session: AsyncSession, conv_id: int, user_id: int) -> None:
+    """The member has read everything: their notification for it is read too."""
+    record = await session.get(ConversationNotification, (conv_id, user_id))
+    if record is not None:
+        await mark_notification_read(session, user_id, record.notification_id)
 
 
 # ---------------------------------------------------------------------------
@@ -466,8 +674,9 @@ async def purge_archived_chats(
             )
         ).scalars()
     )
-    await delete_conversation(session, ids)
+    folders = await delete_conversation(session, ids)
     await session.commit()
+    await remove_files(folders)
     return len(ids)
 
 
@@ -482,12 +691,9 @@ async def purge_old_messages(
             )
         ).scalars()
     )
-    if ids:
-        await session.execute(
-            delete(MessageRevision).where(MessageRevision.message_id.in_(ids))
-        )
-        await session.execute(delete(Message).where(Message.id.in_(ids)))
+    paths = await _drop_messages(session, ids) if ids else []
     await session.commit()
+    await remove_files(paths)
     return len(ids)
 
 
@@ -501,25 +707,104 @@ async def purge_deleted_messages(
         (
             await session.execute(
                 select(Message.id).where(
-                    Message.deleted_at < cutoff, Message.body.is_not(None)
+                    Message.deleted_at < cutoff,
+                    or_(
+                        Message.body.is_not(None),
+                        select(MessageAttachment.id)
+                        .where(MessageAttachment.message_id == Message.id)
+                        .exists(),
+                    ),
                 )
             )
         ).scalars()
     )
+    paths = []
     if ids:
         await session.execute(
             delete(MessageRevision).where(MessageRevision.message_id.in_(ids))
         )
+        paths = await drop_attachments(session, MessageAttachment.message_id.in_(ids))
         await session.execute(
             update(Message).where(Message.id.in_(ids)).values(body=None)
         )
     await session.commit()
+    await remove_files(paths)
     return len(ids)
+
+
+async def sweep_draft_attachments(
+    session: AsyncSession, now: datetime | None = None
+) -> int:
+    """Uploads never sent, after `DRAFT_LIFETIME`."""
+    paths = await drop_attachments(
+        session,
+        MessageAttachment.message_id.is_(None),
+        MessageAttachment.created_at < (now or utcnow()) - DRAFT_LIFETIME,
+    )
+    await session.commit()
+    await remove_files(paths)
+    return len(paths)
+
+
+async def reconcile_files(session: AsyncSession) -> int:
+    """Remove files no row references: deletes that failed, the folders of
+    deleted conversations, and the attachments of erased accounts. Returns 0
+    (one pass a day is enough)."""
+    stray = []
+    for folder in await app_files.folders(FOLDER):
+        name = posixpath.basename(folder)
+        if not name.isdigit() or await session.get(Conversation, int(name)) is None:
+            stray.append(folder)
+            continue
+        known = set(
+            (
+                await session.execute(
+                    select(MessageAttachment.nc_path).where(
+                        MessageAttachment.conversation_id == int(name)
+                    )
+                )
+            ).scalars()
+        )
+        stray += await app_files.orphans(folder, known, DRAFT_LIFETIME)
+    await remove_files(stray)
+    return 0
+
+
+async def run_fanouts(session: AsyncSession) -> int:
+    rows = await claim(session, MessageFanout, batch=5)
+    for row_id, message_id in [(r.id, r.message_id) for r in rows]:
+        try:
+            await notify_offline(session, message_id)
+            await session.execute(
+                delete(MessageFanout).where(MessageFanout.id == row_id)
+            )
+            await session.commit()
+        except Exception as error:
+            await session.rollback()
+            row = await session.get(MessageFanout, row_id)
+            if row is not None:
+                await fail(session, row, error)
+    return len(rows)
 
 
 @poller("reconcile_conversations", every=timedelta(hours=1))
 async def _reconcile_hourly(session: AsyncSession) -> int:
     return await reconcile_all(session)
+
+
+@poller("message_fanouts")
+async def _fanouts(session: AsyncSession) -> int:
+    return await run_fanouts(session)
+
+
+@poller("sweep_chat_draft_attachments", every=timedelta(hours=1))
+async def _sweep_drafts(session: AsyncSession) -> int:
+    return await sweep_draft_attachments(session)
+
+
+@poller("reconcile_chat_files", every=timedelta(days=1))
+async def _reconcile_files_daily(session: AsyncSession) -> int:
+    return await reconcile_files(session)
 
 
 @poller("archive_event_chats", every=timedelta(hours=1))
@@ -611,6 +896,17 @@ async def _export_messaging(session: AsyncSession, user) -> dict:
                 "edited_at": iso(m.edited_at),
                 "deleted_at": iso(m.deleted_at),
                 "revisions": revisions.get(m.id, []),
+                # The files themselves: GET /attachment/{id}, while the message isn't deleted.
+                "attachments": [
+                    {
+                        "id": a.id,
+                        "filename": a.filename,
+                        "content_type": a.content_type,
+                        "size": a.size,
+                        "created_at": iso(a.created_at),
+                    }
+                    for a in m.attachments
+                ],
             }
             for m in messages
         ],
@@ -626,6 +922,19 @@ async def _erase_messaging(session: AsyncSession, user) -> None:
     mine = select(Message.id).where(Message.sender_id == user.id)
     await session.execute(
         delete(MessageRevision).where(MessageRevision.message_id.in_(mine))
+    )
+    # Rows now; the files go with the daily `reconcile_chat_files`.
+    await drop_attachments(
+        session,
+        or_(
+            MessageAttachment.message_id.in_(mine),
+            MessageAttachment.uploaded_by == user.id,
+        ),
+    )
+    await session.execute(
+        delete(ConversationNotification).where(
+            ConversationNotification.user_id == user.id
+        )
     )
     now = utcnow()
     await session.execute(

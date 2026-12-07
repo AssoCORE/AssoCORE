@@ -146,6 +146,38 @@ async def upsert_notification(
     return row.id
 
 
+async def mark_notification_read(
+    session: AsyncSession, user_id: int, notification_id: int | None
+) -> None:
+    """Mark one of `user_id`'s notifications read, when the thing it announced
+    has been seen (a conversation read up to its end). Same contract as
+    `notify()`: after the trigger's commit, never raises."""
+    if notification_id is None:
+        return
+    try:
+        result = await session.execute(
+            update(Notification)
+            .where(
+                Notification.id == notification_id,
+                Notification.user_id == user_id,
+                Notification.read.is_(False),
+            )
+            .values(read=True)
+        )
+        await session.commit()
+    except Exception:
+        try:
+            await session.rollback()
+        except Exception:
+            log.warning("Rollback after a failed notification also failed")
+        log.warning(
+            "Failed to mark notification %d read", notification_id, exc_info=True
+        )
+        return
+    if result.rowcount:
+        await publish(user_channel(user_id), "notification", {"id": notification_id})
+
+
 async def notify_role(
     session: AsyncSession,
     role_name: str | None,

@@ -851,6 +851,12 @@ class Message(Base):
     )
 
     sender = relationship("User", foreign_keys=[sender_id], lazy="selectin")
+    attachments = relationship(
+        "MessageAttachment",
+        lazy="selectin",
+        order_by="MessageAttachment.id",
+        viewonly=True,
+    )
 
 
 class MessageRevision(Base):
@@ -868,4 +874,71 @@ class MessageRevision(Base):
     body = Column(Text, nullable=False)
     created_at = Column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class MessageAttachment(Base):
+    """A file sent in a conversation, kept in the admin Nextcloud under
+    `AssoCORE/Conversations/<conversation_id>/` and served by the API after its
+    membership check. Uploaded before the message (`message_id` null): unsent
+    uploads go after 24 h."""
+
+    __tablename__ = "message_attachments"
+
+    id = Column(Integer, primary_key=True)
+    conversation_id = Column(
+        Integer,
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    message_id = Column(
+        Integer,
+        ForeignKey("messages.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    uploaded_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    filename = Column(String(255), nullable=False)
+    # Sniffed from the bytes, never taken from the client.
+    content_type = Column(String(100), nullable=False)
+    size = Column(Integer, nullable=False)
+    nc_path = Column(String(512), nullable=False, unique=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
+
+
+class ConversationNotification(Base):
+    """The notification a member was last sent for a conversation, so new
+    messages update it ("3 new messages…") instead of adding another."""
+
+    __tablename__ = "conversation_notifications"
+
+    conversation_id = Column(
+        Integer, ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+    notification_id = Column(Integer, nullable=False)
+
+
+class MessageFanout(QueueRowMixin, Base):
+    """Offline notifications for a message in a conversation of more than
+    `FANOUT_INLINE_MAX` members, sent by the worker rather than the request."""
+
+    __tablename__ = "message_fanouts"
+
+    id = Column(Integer, primary_key=True)
+    message_id = Column(
+        Integer,
+        ForeignKey("messages.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )

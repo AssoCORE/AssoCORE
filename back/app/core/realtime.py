@@ -48,6 +48,35 @@ _READ_SECONDS = 1.0
 log = logging.getLogger(__name__)
 
 
+# "Connected" (F6 offline notifications): an open stream keeps this key alive,
+# refreshed every ping, expiring about two pings after the last stream closes.
+PRESENCE_PREFIX = "presence:"
+PRESENCE_TTL_SECONDS = int(2 * PING_SECONDS + 5)
+
+
+async def mark_present(user_id: int) -> None:
+    try:
+        await redis_client.get_redis().set(
+            f"{PRESENCE_PREFIX}{user_id}", 1, ex=PRESENCE_TTL_SECONDS
+        )
+    except RedisError:
+        pass
+
+
+async def online(user_ids: list[int]) -> set[int]:
+    """Who among `user_ids` has a stream open. Nobody when redis is down: an
+    extra notification is the worst case."""
+    if not user_ids:
+        return set()
+    try:
+        values = await redis_client.get_redis().mget(
+            [f"{PRESENCE_PREFIX}{u}" for u in user_ids]
+        )
+    except RedisError:
+        return set()
+    return {u for u, v in zip(user_ids, values) if v is not None}
+
+
 def user_channel(user_id: int) -> str:
     return f"user:{user_id}"
 
@@ -134,7 +163,8 @@ async def stream(
     Ending at the token's expiry is what stops a revoked or logged-out token from
     listening forever: the client reconnects with a fresh token.
     """
-    last_write = time.monotonic()
+    last_write = last_presence = time.monotonic()
+    await mark_present(user_id)
     try:
         yield "retry: 3000\n\n"
         yield sse("ready", {"channels": channels})
@@ -155,6 +185,9 @@ async def stream(
                 except (ValueError, KeyError, TypeError):
                     log.warning("Dropped a malformed real-time message")
                 continue
+            if time.monotonic() - last_presence >= PING_SECONDS:
+                await mark_present(user_id)
+                last_presence = time.monotonic()
             if time.monotonic() - last_write >= PING_SECONDS:
                 yield ": ping\n\n"
                 last_write = time.monotonic()

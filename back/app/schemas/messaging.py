@@ -3,12 +3,21 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.schemas.classes import BaseSchema
 from app.schemas.members import MemberCard
 
 Kind = Literal["direct", "group", "event", "role"]
+
+
+class AttachmentOut(BaseSchema):
+    id: int
+    filename: str
+    content_type: str
+    size: int
+    # Shown in place (png, jpeg, gif, webp); anything else downloads.
+    inline: bool
 
 
 class MessageOut(BaseSchema):
@@ -23,6 +32,8 @@ class MessageOut(BaseSchema):
     created_at: datetime
     # Set when edited: "modifié", with the earlier versions at /message/{id}/revisions.
     edited_at: datetime | None
+    # Download at GET /attachment/{id}. Empty for a deleted message.
+    attachments: list[AttachmentOut] = []
 
 
 class MessagePage(BaseSchema):
@@ -83,6 +94,23 @@ class MessageIn(BaseSchema):
         if not v.strip():
             raise ValueError("body is empty")
         return v
+
+
+class MessageSend(BaseSchema):
+    """Text, attachments uploaded beforehand (`POST /conversation/{id}/attachments`), or both."""
+
+    body: str | None = Field(None, max_length=4000)
+    attachment_ids: list[int] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def _something(self):
+        if self.body is not None and not self.body.strip():
+            self.body = None
+        if self.body is None and not self.attachment_ids:
+            raise ValueError("a message needs a body or an attachment")
+        if len(set(self.attachment_ids)) != len(self.attachment_ids):
+            raise ValueError("attachment_ids repeats an ID")
+        return self
 
 
 class ReadIn(BaseSchema):

@@ -5,11 +5,15 @@ Membership is checked on every request (`core/messaging.py`
 exist. Message edits, deletions and revisions are in `routes/messages.py`.
 """
 
+import asyncio
 import logging
+import posixpath
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,7 +22,16 @@ from app.core import messaging as chat
 from app.core.dependencies import get_current_user
 from app.core.pagination import limit_param, offset_param, paginate
 from app.db.database import get_session
-from app.db.models import Conversation, ConversationMember, Message, User
+from app.core import app_files
+from app.core.images import InvalidImage, reencode
+from app.db.models import (
+    Conversation,
+    ConversationMember,
+    ConversationNotification,
+    Message,
+    MessageAttachment,
+    User,
+)
 from app.schemas.classes import Page
 from app.schemas.members import MemberCard
 from app.schemas.messaging import (
@@ -26,9 +39,10 @@ from app.schemas.messaging import (
     ConversationOut,
     DirectIn,
     GroupIn,
-    MessageIn,
+    AttachmentOut,
     MessageOut,
     MessagePage,
+    MessageSend,
     ReadIn,
     RenameIn,
 )
@@ -71,6 +85,17 @@ def message_out(m: Message, show_deleted: bool = False) -> MessageOut:
         deleted=deleted,
         created_at=m.created_at,
         edited_at=m.edited_at,
+        attachments=[attachment_out(a) for a in m.attachments] if show else [],
+    )
+
+
+def attachment_out(a: MessageAttachment) -> AttachmentOut:
+    return AttachmentOut(
+        id=a.id,
+        filename=a.filename,
+        content_type=a.content_type,
+        size=a.size,
+        inline=a.content_type in chat.INLINE_TYPES,
     )
 
 
@@ -173,6 +198,14 @@ async def _one(
     session: AsyncSession, conv: Conversation, user: User
 ) -> ConversationOut:
     return (await _outs(session, [conv], user))[0]
+
+
+async def _forget_notification(
+    session: AsyncSession, conv_id: int, user_id: int
+) -> None:
+    record = await session.get(ConversationNotification, (conv_id, user_id))
+    if record is not None:
+        await session.delete(record)
 
 
 def _owner_of_group(conv: Conversation, membership: ConversationMember) -> None:
@@ -438,6 +471,7 @@ async def remove_member(
             status_code=status.HTTP_404_NOT_FOUND, detail="Not a member"
         )
     await session.delete(row)
+    await _forget_notification(session, conv.id, user_id)
     await session.commit()
     await chat.tell_members(
         session,
@@ -468,9 +502,10 @@ async def leave(
             await chat.promote_successor(session, conv.id, current_user.id) is None
         )
     await session.delete(membership)
-    if emptied:
-        await chat.delete_conversation(session, [conv.id])
+    await _forget_notification(session, conv.id, current_user.id)
+    folders = await chat.delete_conversation(session, [conv.id]) if emptied else []
     await session.commit()
+    await chat.remove_files(folders)
     if not emptied:
         await chat.tell_members(
             session,
@@ -519,27 +554,121 @@ async def history(
     )
 
 
-@router.post(
-    "/{conv_id}/messages",
-    response_model=MessageOut,
-    status_code=status.HTTP_201_CREATED,
-    summary="Send a message",
-)
-async def send(
-    conv_id: int,
-    body: MessageIn,
-    session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(get_current_user),
-):
-    conv, membership = await conversation_for(session, conv_id, current_user)
+async def _posting(session: AsyncSession, conv_id: int, user: User):
+    conv, membership = await conversation_for(session, conv_id, user)
     if conv.archived_at is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="This conversation is archived"
         )
-    if not await chat.can_post(session, conv, current_user):
+    if not await chat.can_post(session, conv, user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Only announcements here"
         )
+    return conv, membership
+
+
+@router.post(
+    "/{conv_id}/attachments",
+    response_model=AttachmentOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload a file to send with the next message",
+)
+async def upload_attachment(
+    conv_id: int,
+    file: UploadFile = File(...),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    conv, _ = await _posting(session, conv_id, current_user)
+    drafts = await session.scalar(
+        select(func.count()).where(
+            MessageAttachment.uploaded_by == current_user.id,
+            MessageAttachment.message_id.is_(None),
+        )
+    )
+    if drafts >= chat.MAX_DRAFT_ATTACHMENTS:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Too many unsent files: send or wait for them to expire",
+        )
+    data = await file.read(chat.ATTACHMENT_MAX_BYTES + 1)
+    if len(data) > chat.ATTACHMENT_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="File too large"
+        )
+    if not data:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Empty file"
+        )
+    content_type = chat.sniff(data)
+    filename = chat.clean_filename(file.filename)
+    if content_type in chat.REENCODED_TYPES:
+        # Photos lose their metadata (GPS position, camera) before anyone sees them.
+        try:
+            # In a thread: up to a second of CPU that would hold every other request.
+            image = await asyncio.to_thread(reencode, data, chat.ATTACHMENT_MAX_BYTES)
+            data, content_type = image.data, image.content_type
+            stem = posixpath.splitext(filename)[0] or "image"
+            filename = f"{stem[:200]}.{image.extension}"
+        except InvalidImage:
+            content_type = "application/octet-stream"
+    path = f"{chat.folder_of(conv.id)}/{uuid4().hex}"
+    try:
+        await app_files.put(path, data)
+    except Exception:
+        log.warning(
+            "Could not store an attachment in conversation %d", conv.id, exc_info=True
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="File storage unavailable",
+        )
+    attachment = MessageAttachment(
+        conversation_id=conv.id,
+        uploaded_by=current_user.id,
+        filename=filename,
+        content_type=content_type,
+        size=len(data),
+        nc_path=path,
+        created_at=_now(),
+    )
+    session.add(attachment)
+    await session.commit()
+    return attachment_out(attachment)
+
+
+@router.post(
+    "/{conv_id}/messages",
+    response_model=MessageOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Send a message: text, uploaded attachments, or both",
+)
+async def send(
+    conv_id: int,
+    body: MessageSend,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    conv, membership = await _posting(session, conv_id, current_user)
+    attachments = []
+    if body.attachment_ids:
+        attachments = list(
+            (
+                await session.execute(
+                    select(MessageAttachment).where(
+                        MessageAttachment.id.in_(body.attachment_ids),
+                        MessageAttachment.conversation_id == conv.id,
+                        MessageAttachment.uploaded_by == current_user.id,
+                        MessageAttachment.message_id.is_(None),
+                    )
+                )
+            ).scalars()
+        )
+        if len(attachments) != len(body.attachment_ids):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Unknown or already sent attachment(s)",
+            )
     now = _now()
     message = Message(
         conversation_id=conv.id,
@@ -550,17 +679,22 @@ async def send(
     session.add(message)
     conv.last_message_at = now
     await session.flush()
+    for a in attachments:
+        a.message_id = message.id
     # Your own message is read.
     membership.last_read_message_id = message.id
     await session.commit()
-    await session.refresh(message, ["sender"])
-    await chat.tell_members(
-        session,
-        conv.id,
-        "message.created",
-        {"conversation_id": conv.id, "message_id": message.id},
-    )
-    return message_out(message)
+    await session.refresh(message, ["sender", "attachments"])
+    out = message_out(message)
+    members = await chat.member_ids(session, conv.id)
+    for uid in members:
+        await chat.publish(
+            chat.user_channel(uid),
+            "message.created",
+            {"conversation_id": conv.id, "message_id": message.id},
+        )
+    await chat.after_send(session, message.id, len(members))
+    return out
 
 
 @router.post(
@@ -583,6 +717,13 @@ async def mark_read(
     if (membership.last_read_message_id or 0) < message.id:  # never moves back
         membership.last_read_message_id = message.id
         await session.commit()
+        newer = await session.scalar(
+            select(func.count()).where(
+                Message.conversation_id == conv.id, Message.id > message.id
+            )
+        )
+        if not newer:
+            await chat.read_up_to_end(session, conv.id, current_user.id)
         await chat.publish(
             chat.user_channel(current_user.id),
             "conversation.updated",
