@@ -1,0 +1,31 @@
+meta {
+  name: The member reads it
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/conversation/{{dmId}}/read
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "message_id": {{messageId}}
+  }
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  The read cursor only moves forward.
+}

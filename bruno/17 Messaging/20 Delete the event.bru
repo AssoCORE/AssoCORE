@@ -1,0 +1,17 @@
+meta {
+  name: Delete the event
+  type: http
+  seq: 20
+}
+
+delete {
+  url: {{baseUrl}}/event/{{chatEventId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}

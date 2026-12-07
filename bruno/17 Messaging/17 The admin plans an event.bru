@@ -1,0 +1,34 @@
+meta {
+  name: The admin plans an event
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/event/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title": "Door duty briefing",
+    "start_date": "2099-06-01T18:00:00Z",
+    "end_date": "2099-06-01T20:00:00Z",
+    "registrations_limits": 10
+  }
+}
+
+script:post-response {
+  bru.setVar("chatEventId", res.body.id);
+}
+
+tests {
+  test("created", function () {
+    expect(res.status).to.equal(201);
+  });
+}
+
+docs {
+  Every event gets a chat for its registrants, its staff and admins.
+}

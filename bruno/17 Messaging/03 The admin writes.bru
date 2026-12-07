@@ -1,0 +1,32 @@
+meta {
+  name: The admin writes
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/conversation/{{dmId}}/messages
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "body": "Can you hold the door at 7?"
+  }
+}
+
+script:post-response {
+  bru.setVar("messageId", res.body.id);
+}
+
+tests {
+  test("sent", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.body).to.equal("Can you hold the door at 7?");
+  });
+}
+
+docs {
+  Every member's `user:{id}` stream gets `message.created` with the IDs; clients refetch.
+}

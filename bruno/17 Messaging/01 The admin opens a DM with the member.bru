@@ -1,0 +1,33 @@
+meta {
+  name: The admin opens a DM with the member
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/conversation/direct
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "user_id": {{memberId}}
+  }
+}
+
+script:post-response {
+  bru.setVar("dmId", res.body.id);
+}
+
+tests {
+  test("a DM, with the member on the other side", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.kind).to.equal("direct");
+    expect(res.body.other_member.id).to.equal(Number(bru.getVar("memberId")));
+  });
+}
+
+docs {
+  One DM per pair: opening it again, from either side, returns the same conversation.
+}
