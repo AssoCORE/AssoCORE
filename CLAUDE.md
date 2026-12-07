@@ -55,10 +55,12 @@ instead: one line with its reason, added after it caused a real surprise.
 0. When the user is thinking through a new feature and no issue exists yet, suggest `/grilling` once.
    The decisions it settles go into the issue body.
 1. Work starts from an issue. When there is none, create it with the `new-issue` skill.
-2. Branch `<kind>/issue-<N>/<slug>` (e.g. `task/issue-336/rework-claude-md`) off an up-to-date `origin/dev`.
+2. Branch `<kind>/issue-<N>/<slug>` (e.g. `task/issue-336/rework-claude-md`) off an up-to-date `origin/dev`,
+   or off the branch of an unmerged PR it needs.
 3. Commit at each green checkpoint.
-4. When asked to push, also open the PR if the branch has none: base `dev`, body from
-   `.github/PULL_REQUEST_TEMPLATE.md`, `Closes #<N>`.
+4. When asked to push, also open the PR if the branch has none: body from `.github/PULL_REQUEST_TEMPLATE.md`,
+   `Closes #<N>`. Base `dev`, or, when it must merge after another open PR, that PR's branch (a stacked PR): its
+   diff then shows only its own commits and the merge order is explicit. Say what it is stacked on in the body.
 
 Problems found along the way that are outside the task (tech debt, unrelated bugs): confirm them first, then
 file the issue, fix it on its own branch and open its PR, and name each in your reply. No need to ask.
@@ -76,6 +78,10 @@ file the issue, fix it on its own branch and open its PR, and name each in your 
 - PRs are rebase-merged into `dev`, so history stays linear. Bring a stale or stacked branch up to date by
   rebasing onto `origin/dev` (`git rebase --onto origin/dev <old-base>` drops commits that already landed
   under new SHAs).
+- A stack merges bottom first, with `gh pr merge` and no `--delete-branch`: the repository deletes a merged
+  branch itself and GitHub then retargets the next PR to `dev`. Deleting it any other way closes the next PR
+  instead (restore the branch to reopen it). Then rebase the next branch as above and push. CI runs only on
+  PRs based on `dev`, at each push and base change. `git rebase --update-refs` moves a whole stack in one go.
 - The `mirror` job reports a branch "was not mirrored" when the Epitech mirror's LFS budget is exhausted.
   That quota is shared with the whole school and not caused by the branch.
 
