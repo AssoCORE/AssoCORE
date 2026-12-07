@@ -53,26 +53,46 @@ spec:
                 secretKeyRef:
                   name: mariadb-secret
                   key: root-password
-            - name: MARIADB_DATABASE
+            # Read by docker/mariadb/initdb/10-databases.sh on the first start
+            # only: the application's database and Nextcloud's, one user each (#373).
+            - name: APP_DB_NAME
               valueFrom:
                 secretKeyRef:
                   name: mariadb-secret
-                  key: database
-            - name: MARIADB_USER
+                  key: app-database
+            - name: APP_DB_USER
               valueFrom:
                 secretKeyRef:
                   name: mariadb-secret
-                  key: user
-            - name: MARIADB_PASSWORD
+                  key: app-user
+            - name: APP_DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: mariadb-secret
-                  key: password
+                  key: app-password
+            - name: NEXTCLOUD_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: mariadb-secret
+                  key: nextcloud-database
+            - name: NEXTCLOUD_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: mariadb-secret
+                  key: nextcloud-user
+            - name: NEXTCLOUD_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mariadb-secret
+                  key: nextcloud-password
           volumeMounts:
             - name: data
               mountPath: /var/lib/mysql
             - name: config
               mountPath: /etc/mysql/conf.d
+              readOnly: true
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
               readOnly: true
           # -h localhost would use the unix socket (passwordless local auth) and
           # falsely report ready before TCP is actually accepting connections —
@@ -108,6 +128,12 @@ spec:
         - name: config
           configMap:
             name: mariadb-config
+        # Built from docker/mariadb/initdb/ by the deploy scripts, so k8s runs
+        # the same file compose mounts. Executable: MariaDB runs it, not sources it.
+        - name: initdb
+          configMap:
+            name: mariadb-initdb
+            defaultMode: 0555
   volumeClaimTemplates:
     - metadata:
         name: data

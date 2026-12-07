@@ -20,16 +20,21 @@ services:
     command: --transaction-isolation=READ-COMMITTED --binlog-format=ROW --skip-log-bin --general-log=0
     volumes:
       - ./data/db:/var/lib/mysql
-    env_file:
-      - .env
+      # Creates the application's database and Nextcloud's, one user each (#373).
+      # Runs only on an empty ./data/db.
+      - ./docker/mariadb/initdb:/docker-entrypoint-initdb.d:ro
+    # No env_file: MariaDB gets only these, not the whole .env.
     environment:
       # ${VAR:?msg} makes Compose refuse to start when the repo-root .env is missing.
       # Without it these silently resolve to empty strings and the containers come up
       # with blank credentials against a volume that already has a real password set.
       - MARIADB_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:?missing from repo-root .env — cp .env.example .env}
-      - MARIADB_DATABASE=${NEXTCLOUD_DB_NAME:?missing from repo-root .env — cp .env.example .env}
-      - MARIADB_USER=${NEXTCLOUD_DB_USER:?missing from repo-root .env — cp .env.example .env}
-      - MARIADB_PASSWORD=${NEXTCLOUD_DB_PASSWORD:?missing from repo-root .env — cp .env.example .env}
+      - APP_DB_NAME=${MYSQL_DATABASE:?missing from repo-root .env — cp .env.example .env}
+      - APP_DB_USER=${MYSQL_USER:?missing from repo-root .env — cp .env.example .env}
+      - APP_DB_PASSWORD=${MYSQL_PASSWORD:?missing from repo-root .env — cp .env.example .env}
+      - NEXTCLOUD_DB_NAME=${NEXTCLOUD_DB_NAME:?missing from repo-root .env — cp .env.example .env}
+      - NEXTCLOUD_DB_USER=${NEXTCLOUD_DB_USER:?missing from repo-root .env — cp .env.example .env}
+      - NEXTCLOUD_DB_PASSWORD=${NEXTCLOUD_DB_PASSWORD:?missing from repo-root .env — cp .env.example .env}
     healthcheck:
       # -h localhost would use the unix socket (passwordless local auth) and
       # falsely report healthy before TCP is actually accepting connections —
@@ -87,8 +92,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - .env
+    # No env_file: Nextcloud gets only these. The whole .env would hand it the
+    # MariaDB root password and the backend's secrets (#373).
     environment:
       - MYSQL_HOST=db
       - MYSQL_DATABASE=${NEXTCLOUD_DB_NAME:?missing from repo-root .env — cp .env.example .env}
@@ -145,6 +150,9 @@ services:
       # whenever the root-level .env was missing those keys.
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/1}
       - ENVIRONMENT=development
+      # Blanked from env_file: the backend reaches only its own database (#373).
+      - MYSQL_ROOT_PASSWORD=
+      - NEXTCLOUD_DB_PASSWORD=
     volumes:
       - ./back:/app
     # The image has no curl or wget, so probe with the interpreter that is there.
@@ -243,6 +251,9 @@ services:
       # whenever the root-level .env was missing those keys.
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/1}
       - ENVIRONMENT=production
+      # Blanked from env_file: the backend reaches only its own database (#373).
+      - MYSQL_ROOT_PASSWORD=
+      - NEXTCLOUD_DB_PASSWORD=
     networks:
       - assocore
 

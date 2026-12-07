@@ -162,12 +162,16 @@ If you prefer to deploy components individually:
 <Tabs>
   <TabItem label="Step 1: Database">
     ```bash
+    # The init script that creates both databases, one user each, on first start
+    kubectl create configmap mariadb-initdb --from-file=docker/mariadb/initdb/ \
+      -n assocore --dry-run=client -o yaml | kubectl apply -f -
     kubectl apply -f k8s/07-database/
     kubectl wait --for=condition=ready pod -l app.kubernetes.io/name=mariadb \
       -n assocore --timeout=300s
     ```
 
     **What this deploys:**
+    - ConfigMap `mariadb-initdb`: creates the application's and Nextcloud's databases, each with its own user
     - ConfigMap: MariaDB configuration
     - Secret: Database credentials
     - StatefulSet: MariaDB 10.11
@@ -299,6 +303,9 @@ MARIADB_ROOT_PASSWORD=<your-secure-password>
 MARIADB_DATABASE=assocore
 MARIADB_USER=assocore
 MARIADB_PASSWORD=<your-secure-password>
+NEXTCLOUD_DB_NAME=nextcloud
+NEXTCLOUD_DB_USER=nextcloud
+NEXTCLOUD_DB_PASSWORD=<your-secure-password>
 
 # NextCloud
 NEXTCLOUD_ADMIN_USER=nc-admin
@@ -529,22 +536,14 @@ Nextcloud upgrades one major at a time and refuses to start on data written by a
   member's `GET /ocs/v1.php/cloud/user` answers status 100 (the HTTP status is 200 either way), and drop the
   setting once it does with the JIT on.
 - **Several majors behind** with nothing worth keeping (the 28 → 35 move of #163): reset Nextcloud instead of
-  upgrading through every major. In k8s, Nextcloud shares the application database, with its tables prefixed
-  `oc_`; drop only those.
+  upgrading through every major: empty Nextcloud's own database (its user keeps its rights) and volume.
 
 ```bash
 kubectl scale statefulset nextcloud -n assocore --replicas=0
 kubectl delete pvc data-nextcloud-0 -n assocore
-# Drop Nextcloud's tables, keeping the application's.
-kubectl exec -i -n assocore mariadb-0 -- sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' <<'SQL'
-SET SESSION group_concat_max_len = 1000000;
-SELECT CONCAT('DROP TABLE ', GROUP_CONCAT(CONCAT('`', table_name, '`')))
-  INTO @drop FROM information_schema.tables
-  WHERE table_schema = DATABASE() AND table_name LIKE 'oc\_%';
-PREPARE stmt FROM @drop;
-EXECUTE stmt;
-DEALLOCATE PREPARE stmt;
-SQL
+# Empty Nextcloud's database; the application's is another database.
+kubectl exec -i -n assocore mariadb-0 -- sh -c \
+  'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -e "DROP DATABASE \`$NEXTCLOUD_DB_NAME\`; CREATE DATABASE \`$NEXTCLOUD_DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"'
 kubectl apply -f k8s/11-nextcloud/
 kubectl scale statefulset nextcloud -n assocore --replicas=1
 ```

@@ -343,14 +343,16 @@ docker compose --profile prod up --build
 Create `.env` at the repository root:
 
 ```bash
-# Database
-MARIADB_ROOT_PASSWORD=dev_root_password
-NEXTCLOUD_DB_NAME=nextcloud_dev
-NEXTCLOUD_DB_USER=nextcloud_user
-NEXTCLOUD_DB_PASSWORD=dev_password
+# Database: MariaDB creates both databases and users on its first start
+MYSQL_ROOT_PASSWORD=dev_root_password
+MYSQL_DATABASE=my_app_db
+MYSQL_USER=my_app_user
+MYSQL_PASSWORD=dev_app_password
+NEXTCLOUD_DB_NAME=nextcloud
+NEXTCLOUD_DB_USER=nextcloud
+NEXTCLOUD_DB_PASSWORD=dev_nextcloud_password
 
 # Backend
-DATABASE_URL=mysql+aiomysql://nextcloud_user:dev_password@db:3306/nextcloud_dev
 ENVIRONMENT=development
 
 # Optional: API Keys for development
@@ -372,11 +374,9 @@ openssl rand -base64 32  # For database passwords
 openssl rand -hex 32     # For JWT secrets
 
 # Production .env
-MARIADB_ROOT_PASSWORD=$(openssl rand -base64 32)
-NEXTCLOUD_DB_NAME=nextcloud_prod
-NEXTCLOUD_DB_USER=nextcloud_prod
+MYSQL_ROOT_PASSWORD=$(openssl rand -base64 32)
+MYSQL_PASSWORD=$(openssl rand -base64 32)
 NEXTCLOUD_DB_PASSWORD=$(openssl rand -base64 32)
-DATABASE_URL=mysql+aiomysql://nextcloud_prod:${NEXTCLOUD_DB_PASSWORD}@db:3306/nextcloud_prod
 ENVIRONMENT=production
 ```
 
@@ -536,11 +536,11 @@ docker compose exec backend python --version
 # Connect to MySQL
 docker compose exec db mysql -u root -p
 
-# Backup database
-docker compose exec db mysqldump -u root -p nextcloud_db > backup.sql
+# Back up the application's database (Nextcloud's: NEXTCLOUD_DB_NAME)
+docker compose exec db mariadb-dump -u root -p my_app_db > backup.sql
 
-# Restore database
-docker compose exec -T db mysql -u root -p nextcloud_db < backup.sql
+# Restore it
+docker compose exec -T db mariadb -u root -p my_app_db < backup.sql
 
 # Check database status
 docker compose exec db mariadb-admin ping -h localhost
