@@ -66,6 +66,41 @@ def admin_credentials() -> tuple[str, str]:
     return user, password
 
 
+# Every Nextcloud account the backend creates joins this group. The backend changes,
+# repairs or deletes only accounts in it (and never an admin's), so a member whose
+# username matches someone else's Nextcloud login can't take that account over (#374).
+ASSOCORE_GROUP = "assocore"
+NC_ADMIN_GROUP = "admin"
+
+
+def is_reserved_login(login: str) -> bool:
+    """Nextcloud's admin login: never an AssoCORE member's account."""
+    return login.casefold() == admin_credentials()[0].casefold()
+
+
+def warn_if_admin_login_reserved() -> None:
+    if is_reserved_login(os.getenv("ADMIN_USERNAME", "admin")):
+        log.error(
+            "ADMIN_USERNAME is Nextcloud's admin login (NEXTCLOUD_ADMIN_USER): the "
+            "AssoCORE admin gets no Nextcloud storage. Give them different names."
+        )
+
+
+async def owns_account(admin_nc: AsyncNextcloud, login: str) -> bool | None:
+    """Whether AssoCORE created this Nextcloud account (and may change it), or
+    None when there is no such account."""
+    if is_reserved_login(login):
+        return False
+    try:
+        info = await admin_nc.users.get_user(login)
+    except NextcloudException as e:
+        if e.status_code == 404:
+            return None
+        raise
+    groups = set(info.groups)
+    return ASSOCORE_GROUP in groups and NC_ADMIN_GROUP not in groups
+
+
 def get_admin_nc() -> Nextcloud:
     user, password = admin_credentials()
     return Nextcloud(nextcloud_url=nc_url(), nc_auth_user=user, nc_auth_pass=password)
@@ -96,14 +131,24 @@ def get_async_user_nc(username: str, app_password: str | None = None) -> AsyncNe
 
 
 def provision_nc_user(username: str, email: str = "", display_name: str = "") -> None:
-    """Create a Nextcloud account for an AssoCORE user. Safe to call multiple times (idempotent)."""
+    """Create a Nextcloud account for an AssoCORE user. Safe to call multiple times
+    (idempotent). An account that already exists is left alone: the login check
+    repairs it only if AssoCORE created it."""
+    if is_reserved_login(username):
+        return
     nc = get_admin_nc()
+    try:
+        nc.users_groups.create(ASSOCORE_GROUP)
+    except NextcloudException as e:
+        if e.status_code != 102:  # OCS: group already exists
+            raise
     try:
         nc.users.create(
             username,
             password=derive_nc_password(username),
             email=email,
             display_name=display_name or username,
+            groups=[ASSOCORE_GROUP],
         )
     except NextcloudException as e:
         if e.status_code == 102:  # OCS: user already exists
@@ -128,6 +173,9 @@ async def ensure_nc_account(
     Uses AsyncNextcloud rather than a thread so `asyncio.wait_for` can genuinely bound how
     long a login waits on Nextcloud — cancelling a thread would leave its socket running.
     """
+    if is_reserved_login(username):
+        log.warning("User %s has Nextcloud's admin login: no account for them", user_id)
+        return False
     user_nc = get_async_user_nc(username, app_password)
     if await asyncio.wait_for(user_nc.perform_login(), timeout=NC_PROBE_TIMEOUT):
         return True
@@ -147,23 +195,39 @@ async def ensure_nc_account(
         # perform_login() returns False both for bad credentials and for an unreachable
         # server, so an admin failure here means Nextcloud is down, not that the user is
         # missing. Provisioning would be wrong either way.
-        log.warning("Nextcloud unreachable: skipping the account check of user %s", user_id)
+        log.warning(
+            "Nextcloud unreachable: skipping the account check of user %s", user_id
+        )
         return False
 
     try:
+        try:
+            await admin_nc.users_groups.create(ASSOCORE_GROUP)
+        except NextcloudException as e:
+            if e.status_code != 102:  # OCS: group already exists
+                raise
         await admin_nc.users.create(
             username,
             password=derive_nc_password(username),
             email=email,
             display_name=display_name or username,
+            groups=[ASSOCORE_GROUP],
         )
         log.info("Provisioned the missing Nextcloud account of user %s", user_id)
         return True
     except NextcloudException as e:
         if e.status_code != 102:  # anything but "already exists"
             raise
-        # The account exists but rejected our password — the derived password drifted
-        # (usually a SECRET_KEY change). Reset it back to what we can reproduce.
+        # The account exists but rejected our password. If AssoCORE created it, the
+        # derived password drifted (usually a SECRET_KEY change): reset it back to what
+        # we can reproduce. Anyone else's account (the admin's, one made in Nextcloud)
+        # stays untouched: resetting it would hand it to this member (#374).
+        if not await owns_account(admin_nc, username):
+            log.warning(
+                "The Nextcloud account matching user %s isn't AssoCORE's: leaving it untouched",
+                user_id,
+            )
+            return False
         await admin_nc.users.edit(username, password=derive_nc_password(username))
         log.info("Repaired the derived Nextcloud password of user %s", user_id)
         return True

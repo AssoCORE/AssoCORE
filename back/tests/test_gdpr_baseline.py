@@ -2,6 +2,7 @@
 
 import itertools
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -10,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core import nextcloud_jobs
+from app.core.nextcloud import ASSOCORE_GROUP
 from app.core.nextcloud_jobs import (
     DELETE,
     PROVISION,
@@ -87,6 +89,8 @@ def admin_nc():
     nc = MagicMock()
     nc.users.delete = AsyncMock()
     nc.users.edit = AsyncMock()
+    # Accounts AssoCORE created are in its group (#374).
+    nc.users.get_user = AsyncMock(return_value=SimpleNamespace(groups=[ASSOCORE_GROUP]))
     with patch("app.core.nextcloud_jobs.get_async_admin_nc", return_value=nc):
         yield nc
 
@@ -117,7 +121,9 @@ async def test_failed_provisioning_is_queued_for_retry(client, db_session):
     with patch("app.core.accounts.provision_nc_user", side_effect=OSError("down")):
         user, _, payload = await _register(client, "ncdown")
     jobs = await _jobs(db_session, user_id=user["id"])
-    assert [(j.action, j.nc_username) for j in jobs] == [(PROVISION, payload["username"])]
+    assert [(j.action, j.nc_username) for j in jobs] == [
+        (PROVISION, payload["username"])
+    ]
 
 
 async def test_usernames_cant_be_changed(client):
@@ -172,9 +178,7 @@ async def test_erasure_keeps_the_events_a_user_created(client, db_session):
     assert [u.id for u in kept.registered_users] == [guest["id"]]
 
 
-async def test_erasure_removes_the_sender_from_others_notifications(
-    client, db_session
-):
+async def test_erasure_removes_the_sender_from_others_notifications(client, db_session):
     sender, sender_h, _ = await _register(client, "sender")
     await _grant(db_session, sender["id"], "staff")
     recipient, _, _ = await _register(client, "recipient")
@@ -211,13 +215,18 @@ async def test_an_admin_erasure_queues_it_too(client, db_session):
     await _grant(db_session, admin["id"], "admin")
     _, _, payload = await _register(client, "erasedbyadmin")
     victim = (
-        await db_session.execute(select(User).where(User.username == payload["username"]))
+        await db_session.execute(
+            select(User).where(User.username == payload["username"])
+        )
     ).scalar_one()
 
     assert (
         await client.delete(f"/user/{victim.id}", headers=admin_h)
     ).status_code == 204
-    assert len(await _jobs(db_session, action=DELETE, nc_username=payload["username"])) == 1
+    assert (
+        len(await _jobs(db_session, action=DELETE, nc_username=payload["username"]))
+        == 1
+    )
 
 
 # --- the job runner --------------------------------------------------------
@@ -230,9 +239,7 @@ async def _queue(db_session, **values) -> NextcloudJob:
     return job
 
 
-async def test_a_delete_job_deletes_and_leaves_no_trace(
-    db_session, admin_nc, no_jobs
-):
+async def test_a_delete_job_deletes_and_leaves_no_trace(db_session, admin_nc, no_jobs):
     await _queue(db_session, action=DELETE, nc_username="gone_user")
 
     assert await run_nextcloud_jobs(db_session) == 1
@@ -248,6 +255,18 @@ async def test_an_already_deleted_nextcloud_account_counts_as_done(
     await _queue(db_session, action=DELETE, nc_username="already_gone")
     await run_nextcloud_jobs(db_session)
     assert await _jobs(db_session) == []
+
+
+async def test_a_delete_job_never_deletes_an_account_assocore_didnt_create(
+    db_session, admin_nc, no_jobs
+):
+    # Made in Nextcloud, or an admin's: not AssoCORE's to delete (#374).
+    for groups in ([], [ASSOCORE_GROUP, "admin"]):
+        admin_nc.users.get_user.return_value = SimpleNamespace(groups=groups)
+        await _queue(db_session, action=DELETE, nc_username="someone_else")
+        await run_nextcloud_jobs(db_session)
+        admin_nc.users.delete.assert_not_awaited()
+        assert await _jobs(db_session) == []
 
 
 async def test_a_failing_job_is_retried_later(db_session, admin_nc, no_jobs):
@@ -269,7 +288,12 @@ async def test_a_job_failing_after_reading_the_database_is_retried(
     # A provision job reads the user before calling Nextcloud, so the rollback
     # after its failure expires loaded objects: the runner must not touch them.
     user, _, payload = await _register(client, "provfail")
-    await _queue(db_session, action=PROVISION, nc_username=payload["username"], user_id=user["id"])
+    await _queue(
+        db_session,
+        action=PROVISION,
+        nc_username=payload["username"],
+        user_id=user["id"],
+    )
 
     with patch(
         "app.core.nextcloud_jobs.ensure_nc_account",
@@ -320,6 +344,19 @@ async def test_an_update_job_leaves_a_linked_account_alone(
     assert await _jobs(db_session) == []
 
 
+async def test_an_update_job_leaves_an_account_assocore_didnt_create_alone(
+    client, db_session, admin_nc, no_jobs
+):
+    admin_nc.users.get_user.return_value = SimpleNamespace(groups=["staff"])
+    _, headers, _ = await _register(client, "foreign")
+    await client.put("/user/me", json={"firstname": "Other"}, headers=headers)
+
+    await run_nextcloud_jobs(db_session)
+
+    admin_nc.users.edit.assert_not_awaited()
+    assert await _jobs(db_session) == []
+
+
 async def test_reconcile_requeues_exhausted_jobs_and_fills_in_accounts(
     db_session, no_jobs
 ):
@@ -327,7 +364,10 @@ async def test_reconcile_requeues_exhausted_jobs_and_fills_in_accounts(
         db_session, action=DELETE, nc_username="stuck", status=FAILED, attempts=12
     )
     orphan = User(
-        name="O", firstname="O", username="no_nc_row", password="x",
+        name="O",
+        firstname="O",
+        username="no_nc_row",
+        password="x",
         mail="no_nc_row@example.com",
     )
     db_session.add(orphan)
@@ -369,12 +409,20 @@ async def test_the_export_covers_every_section(client, db_session):
         json={"title": "Call", "date": "2030-01-01T09:00:00"},
         headers=headers,
     )
-    event = (await client.post("/event/", json=_event_body("Picnic"), headers=headers)).json()
+    event = (
+        await client.post("/event/", json=_event_body("Picnic"), headers=headers)
+    ).json()
     await client.post(f"/event/{event['id']}/register", headers=headers)
 
     body = (await client.get("/user/me/export", headers=headers)).json()
 
-    assert {"profile", "notifications", "reminders", "events", "nextcloud"} <= body.keys()
+    assert {
+        "profile",
+        "notifications",
+        "reminders",
+        "events",
+        "nextcloud",
+    } <= body.keys()
     assert [r["title"] for r in body["reminders"]] == ["Call"]
     assert [e["title"] for e in body["events"]["created"]] == ["Picnic"]
     assert [e["title"] for e in body["events"]["registered"]] == ["Picnic"]
@@ -401,6 +449,4 @@ async def test_admins_can_export_a_member(client, db_session):
     assert (
         await client.get(f"/user/{admin['id']}/export", headers=member_h)
     ).status_code == 403
-    assert (
-        await client.get("/user/999999/export", headers=admin_h)
-    ).status_code == 404
+    assert (await client.get("/user/999999/export", headers=admin_h)).status_code == 404

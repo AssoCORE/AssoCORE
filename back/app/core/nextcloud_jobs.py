@@ -25,7 +25,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.erasure import erasure_step
-from app.core.nextcloud import ensure_nc_account, get_async_admin_nc
+from app.core.nextcloud import ensure_nc_account, get_async_admin_nc, owns_account
 from app.core.worker import FAILED, PENDING, claim, fail, poller, utcnow
 
 PROVISION, UPDATE, DELETE = "provision", "update", "delete"
@@ -58,10 +58,21 @@ async def _run(session: AsyncSession, job) -> None:
     from app.db.models import NextcloudAccount, User
 
     if job.action == DELETE:
+        nc = get_async_admin_nc()
+        owned = await owns_account(nc, job.nc_username)
+        if owned is None:
+            return  # already gone is what we wanted
+        if not owned:
+            # Not an account AssoCORE created (#374): never delete someone else's.
+            log.warning(
+                "Job %d: the Nextcloud account isn't AssoCORE's, not deleting it",
+                job.id,
+            )
+            return
         try:
-            await get_async_admin_nc().users.delete(job.nc_username)
+            await nc.users.delete(job.nc_username)
         except NextcloudException as e:
-            if e.status_code != 404:  # already gone is what we wanted
+            if e.status_code != 404:
                 raise
         return
 
@@ -79,6 +90,8 @@ async def _run(session: AsyncSession, job) -> None:
         if account is not None and account.app_password_enc:
             # A linked account is the member's own: they manage its details there.
             return
+        if not await owns_account(get_async_admin_nc(), job.nc_username):
+            return  # gone, or not AssoCORE's to change (#374)
         await get_async_admin_nc().users.edit(
             job.nc_username,
             email=user.mail,
@@ -145,26 +158,34 @@ async def reconcile_nextcloud(session: AsyncSession) -> int:
     # before adding the missing rows below: autoflush would otherwise return
     # those new rows here too, and queue them twice.
     unconfirmed = (
-        await session.execute(
-            select(NextcloudAccount).where(
-                NextcloudAccount.checked_at.is_(None),
-                NextcloudAccount.app_password_enc.is_(None),
-                ~NextcloudAccount.user_id.in_(
-                    select(NextcloudJob.user_id).where(
-                        NextcloudJob.action == PROVISION,
-                        NextcloudJob.user_id.is_not(None),
-                    )
-                ),
+        (
+            await session.execute(
+                select(NextcloudAccount).where(
+                    NextcloudAccount.checked_at.is_(None),
+                    NextcloudAccount.app_password_enc.is_(None),
+                    ~NextcloudAccount.user_id.in_(
+                        select(NextcloudJob.user_id).where(
+                            NextcloudJob.action == PROVISION,
+                            NextcloudJob.user_id.is_not(None),
+                        )
+                    ),
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     # Users registered before rows were created at registration, or whose row
     # creation failed.
     missing = (
-        await session.execute(
-            select(User).where(~User.id.in_(select(NextcloudAccount.user_id)))
+        (
+            await session.execute(
+                select(User).where(~User.id.in_(select(NextcloudAccount.user_id)))
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     for user in missing:
         session.add(NextcloudAccount(user_id=user.id, nc_username=user.username))
