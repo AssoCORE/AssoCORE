@@ -14,6 +14,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 
+from app.core.worker import QueueRowMixin
+
 from .database import Base
 
 
@@ -103,9 +105,10 @@ class User(Base):
         "Reminder", back_populates="owner", cascade="all, delete-orphan"
     )
 
-    created_events = relationship(
-        "Event", back_populates="creator", cascade="all, delete-orphan"
-    )
+    # No delete cascade: deleting an account must not delete the events it
+    # created, nor everyone's registrations to them. SQLAlchemy sets creator_id
+    # to NULL instead (the column is ON DELETE SET NULL too).
+    created_events = relationship("Event", back_populates="creator")
     registered_events = relationship(
         "Event", secondary=event_registrations, back_populates="registered_users"
     )
@@ -258,3 +261,25 @@ class Event(Base):
 
     def __repr__(self) -> str:
         return f"<Event id={self.id} title={self.title!r}>"
+
+
+class NextcloudJob(QueueRowMixin, Base):
+    """Nextcloud work the background worker retries until it succeeds.
+
+    `provision` and `update` act on a live account (`user_id` set; the row goes
+    with the account when it is deleted). `delete` outlives the account: it
+    keeps only the Nextcloud login to delete, and the row is removed as soon as
+    the deletion succeeds. See core/nextcloud_jobs.py.
+    """
+
+    __tablename__ = "nextcloud_jobs"
+
+    id = Column(Integer, primary_key=True)
+    action = Column(String(16), nullable=False)  # provision | update | delete
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    nc_username = Column(String(128), nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<NextcloudJob id={self.id} action={self.action} status={self.status}>"

@@ -29,11 +29,14 @@ def _nc(user: User) -> Nextcloud:
     to the derived password rather than failing the request.
     """
     account = user.nc_account
+    # The Nextcloud login lives on the account row (every account has one since
+    # #198); the username is only a fallback for rows not reconciled yet.
+    login = account.nc_username if account is not None else user.username
     if account is not None and account.app_password_enc:
         app_password = decrypt_secret(account.app_password_enc)
         if app_password:
-            return get_user_nc(account.nc_username or user.username, app_password)
-    return get_user_nc(user.username)
+            return get_user_nc(login, app_password)
+    return get_user_nc(login)
 
 
 def _node_to_schema(node: FsNode) -> FileNode:

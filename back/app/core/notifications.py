@@ -13,9 +13,11 @@ Same posture as the best-effort Nextcloud calls in `routes/user.py`.
 import logging
 from typing import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.erasure import erasure_step
+from app.core.export import export_section
 from app.core.realtime import publish, user_channel
 from app.db.models import Notification, Role, User
 
@@ -88,3 +90,28 @@ async def notify_role(
         log.warning("Failed to resolve broadcast audience", exc_info=True)
         return 0
     return await notify_many(session, result.scalars().all(), message, from_id)
+
+
+@erasure_step("notification_senders")
+async def _erase_as_sender(session: AsyncSession, user) -> None:
+    """The user's own notifications go with the account (delete cascade). The ones
+    they sent to others stay, with the sender removed: `from_id` has no foreign
+    key, so nothing else would clear it."""
+    await session.execute(
+        update(Notification).where(Notification.from_id == user.id).values(from_id=None)
+    )
+
+
+@export_section("notifications")
+async def _export_notifications(session: AsyncSession, user) -> list[dict]:
+    """The user's notifications, without the sender's ID (another person's)."""
+    rows = (
+        await session.execute(
+            select(Notification)
+            .where(Notification.user_id == user.id)
+            .order_by(Notification.date, Notification.id)
+        )
+    ).scalars()
+    return [
+        {"date": n.date.isoformat(), "message": n.message, "read": n.read} for n in rows
+    ]

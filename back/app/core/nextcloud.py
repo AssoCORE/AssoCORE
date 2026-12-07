@@ -116,8 +116,11 @@ async def ensure_nc_account(
     email: str = "",
     display_name: str = "",
     app_password: str | None = None,
+    user_id: int | None = None,
 ) -> bool:
     """Make sure `username` has a working Nextcloud account, provisioning it if not.
+
+    `user_id` is only for the logs, which never carry the login itself.
 
     Repairs accounts for users who registered while Nextcloud was down. Returns True when the
     account is usable.
@@ -134,8 +137,8 @@ async def ensure_nc_account(
         # own Nextcloud password. Resetting it through the admin API would hijack a real
         # account, so stop here and let them re-link.
         log.warning(
-            "Nextcloud rejected the linked app password for %s — leaving it untouched",
-            username,
+            "Nextcloud rejected the linked app password of user %s: leaving it untouched",
+            user_id,
         )
         return False
 
@@ -144,7 +147,7 @@ async def ensure_nc_account(
         # perform_login() returns False both for bad credentials and for an unreachable
         # server, so an admin failure here means Nextcloud is down, not that the user is
         # missing. Provisioning would be wrong either way.
-        log.warning("Nextcloud unreachable — skipping account check for %s", username)
+        log.warning("Nextcloud unreachable: skipping the account check of user %s", user_id)
         return False
 
     try:
@@ -154,7 +157,7 @@ async def ensure_nc_account(
             email=email,
             display_name=display_name or username,
         )
-        log.info("Provisioned missing Nextcloud account for %s", username)
+        log.info("Provisioned the missing Nextcloud account of user %s", user_id)
         return True
     except NextcloudException as e:
         if e.status_code != 102:  # anything but "already exists"
@@ -162,7 +165,7 @@ async def ensure_nc_account(
         # The account exists but rejected our password — the derived password drifted
         # (usually a SECRET_KEY change). Reset it back to what we can reproduce.
         await admin_nc.users.edit(username, password=derive_nc_password(username))
-        log.info("Repaired the derived Nextcloud password for %s", username)
+        log.info("Repaired the derived Nextcloud password of user %s", user_id)
         return True
 
 

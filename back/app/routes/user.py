@@ -36,7 +36,10 @@ from app.core.nextcloud import (
     ensure_nc_account,
     provision_nc_user,
 )
-from app.core.roles import ROLE_ADMIN, ROLE_MEMBER, ROLE_STAFF, erase_role_history
+from app.core.erasure import erase_user
+from app.core.export import export_section
+from app.core.nextcloud_jobs import PROVISION, UPDATE, enqueue, nc_login_of
+from app.core.roles import ROLE_ADMIN, ROLE_MEMBER, ROLE_STAFF
 from app.core.security import (
     REFRESH,
     REFRESH_TOKEN_EXPIRE_DAYS,
@@ -104,15 +107,6 @@ def _deletable_user_q():
     )
 
 
-async def _delete_nc_user(nc_username: str) -> None:
-    """Best-effort: remove the Nextcloud account after an AssoCORE user is deleted."""
-    nc = get_admin_nc()
-    try:
-        await asyncio.to_thread(nc.users.delete, nc_username)
-    except Exception:
-        log.warning("Failed to delete Nextcloud user %s", nc_username, exc_info=True)
-
-
 # ---------------------------------------------------------------------------
 # Auth
 # ---------------------------------------------------------------------------
@@ -176,10 +170,11 @@ async def _sync_nc_account(user: User, session: AsyncSession) -> None:
             email=user.mail,
             display_name=f"{user.firstname} {user.name}",
             app_password=app_password,
+            user_id=user.id,
         )
-    except Exception:
+    except Exception as e:
         log.warning(
-            "Nextcloud account check failed for %s", user.username, exc_info=True
+            "Nextcloud account check failed for user %d (%s)", user.id, type(e).__name__
         )
         return
 
@@ -474,11 +469,15 @@ async def create_user(body: UserCreate, session: AsyncSession = Depends(get_sess
         # Assigned before add() — on a transient object this initialises the collection
         # without a round-trip; appending after commit would lazy-load and blow up.
         roles=[member] if member else [],
+        # The row every account has from the start: storage, erasure and the
+        # reconcile job all read the Nextcloud login from it.
+        nc_account=NextcloudAccount(nc_username=body.username),
     )
     session.add(user)
     await session.commit()
 
-    # Provision a matching Nextcloud account (best-effort — does not block registration)
+    # Provision the matching Nextcloud account now, so the user can use their files
+    # at once. When Nextcloud is down, the worker retries until it succeeds.
     try:
         await asyncio.to_thread(
             provision_nc_user,
@@ -486,10 +485,15 @@ async def create_user(body: UserCreate, session: AsyncSession = Depends(get_sess
             str(body.mail),
             f"{body.firstname} {body.name}",
         )
-    except Exception:
+        user.nc_account.checked_at = datetime.now(timezone.utc)
+    except Exception as e:
         log.warning(
-            "Failed to provision Nextcloud user for %s", body.username, exc_info=True
+            "Nextcloud provisioning for user %d failed (%s): queued for retry",
+            user.id,
+            type(e).__name__,
         )
+        enqueue(session, PROVISION, body.username, user.id)
+    await session.commit()
 
     result = await session.execute(_user_q().where(User.id == user.id))
     return result.scalars().first()
@@ -511,13 +515,12 @@ async def update_me(
     session: AsyncSession = Depends(get_session),
 ):
     if body.username and body.username != current_user.username:
-        clash = await session.execute(
-            select(User).where(User.username == body.username)
+        # A username is also the Nextcloud login, which Nextcloud can't rename:
+        # changing one would cut the user off from their files.
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Usernames can't be changed",
         )
-        if clash.scalars().first():
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail="Username already taken"
-            )
 
     if body.mail and str(body.mail) != current_user.mail:
         clash = await session.execute(select(User).where(User.mail == str(body.mail)))
@@ -526,7 +529,8 @@ async def update_me(
                 status_code=status.HTTP_409_CONFLICT, detail="Email already taken"
             )
 
-    for field, value in body.model_dump(exclude_none=True).items():
+    before = (current_user.firstname, current_user.name, current_user.mail)
+    for field, value in body.model_dump(exclude_none=True, exclude={"username"}).items():
         if field == "password":
             setattr(current_user, "password", hash_password(value))
         elif field == "mail":
@@ -534,6 +538,9 @@ async def update_me(
         else:
             setattr(current_user, field, value)
 
+    if (current_user.firstname, current_user.name, current_user.mail) != before:
+        # Rectification (GDPR art. 16) reaches Nextcloud too, retried until it does.
+        enqueue(session, UPDATE, nc_login_of(current_user), current_user.id)
     await session.commit()
     result = await session.execute(_user_q().where(User.id == current_user.id))
     return result.scalars().first()
@@ -553,11 +560,7 @@ async def delete_me(
     )
     user = result.scalars().first()
     if user:
-        nc_username = user.nc_account.nc_username if user.nc_account else user.username
-        await erase_role_history(session, user.id)
-        await session.delete(user)
-        await session.commit()
-        await _delete_nc_user(nc_username)
+        await erase_user(session, user)
 
 
 @router.get(
@@ -627,11 +630,7 @@ async def delete_user(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
         )
-    nc_username = user.nc_account.nc_username if user.nc_account else user.username
-    await erase_role_history(session, user.id)
-    await session.delete(user)
-    await session.commit()
-    await _delete_nc_user(nc_username)
+    await erase_user(session, user)
 
 
 # ---------------------------------------------------------------------------
@@ -940,3 +939,18 @@ async def delete_reminder(
         )
     await session.delete(reminder)
     await session.commit()
+
+
+@export_section("reminders")
+async def _export_reminders(session: AsyncSession, user) -> list[dict]:
+    rows = (
+        await session.execute(
+            select(Reminder)
+            .where(Reminder.user_id == user.id)
+            .order_by(Reminder.date, Reminder.id)
+        )
+    ).scalars()
+    return [
+        {"date": r.date.isoformat(), "title": r.title, "description": r.description}
+        for r in rows
+    ]

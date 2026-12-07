@@ -16,6 +16,7 @@ from sqlalchemy.future import select
 
 from app.core.crypto import encrypt_secret
 from app.core.dependencies import get_current_user
+from app.core.export import export_section
 from app.core.nextcloud import nc_url, to_public_url
 from app.core.redis_client import get_redis
 from app.db.database import get_session
@@ -47,7 +48,7 @@ async def init_link(current_user: User = Depends(get_current_user)):
             user_agent=f"AssoCORE ({current_user.username})"
         )
     except Exception as e:
-        log.warning("Nextcloud login flow init failed: %s", e)
+        log.warning("Nextcloud login flow init failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Could not start the Nextcloud login flow",
@@ -136,9 +137,7 @@ async def poll_link(
     except RedisError:
         pass  # the handle expires on its own
 
-    log.info(
-        "Linked user %s to Nextcloud account %s", current_user.id, creds.login_name
-    )
+    log.info("Linked user %d to a Nextcloud account", current_user.id)
     return NcLinkPoll(status="linked", nc_username=creds.login_name)
 
 
@@ -182,3 +181,20 @@ async def unlink(
     if account is not None:
         await session.delete(account)
         await session.commit()
+
+
+@export_section("nextcloud")
+async def _export_nextcloud(session: AsyncSession, user) -> dict | None:
+    """The Nextcloud login and link state. Never the app password, not even encrypted."""
+    account = (
+        await session.execute(
+            select(NextcloudAccount).where(NextcloudAccount.user_id == user.id)
+        )
+    ).scalar_one_or_none()
+    if account is None:
+        return None
+    return {
+        "nc_username": account.nc_username,
+        "linked": bool(account.app_password_enc),
+        "linked_at": account.linked_at.isoformat() if account.linked_at else None,
+    }
