@@ -1,0 +1,28 @@
+meta {
+  name: The photo has lost its metadata
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/feed/image/{{feedImageId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("served as WebP, without the camera name", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-type"]).to.equal("image/webp");
+    expect(res.headers["x-content-type-options"]).to.equal("nosniff");
+    expect(String(res.body).indexOf("DemoCam")).to.equal(-1);
+  });
+}
+
+docs {
+  Images are served by the API after the post's audience check, never from a public Nextcloud link.
+}

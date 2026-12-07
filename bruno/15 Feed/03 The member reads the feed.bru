@@ -1,0 +1,28 @@
+meta {
+  name: The member reads the feed
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/feed/
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("the post is there", function () {
+    expect(res.status).to.equal(200);
+    const post = res.body.items.find((p) => p.id === Number(bru.getVar("postId")));
+    expect(post).to.not.be.undefined;
+    expect(post.comment_count).to.equal(0);
+  });
+}
+
+docs {
+  Pinned posts first, then newest. Each post carries its reaction counts, the reader's own reactions and its comment count.
+}

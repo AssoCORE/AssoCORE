@@ -1,0 +1,37 @@
+meta {
+  name: The admin publishes a post with the photo
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/feed/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title": "Spring cleanup",
+    "body_md": "Meet at the **garden** on Saturday.",
+    "image_ids": [{{feedImageId}}]
+  }
+}
+
+script:post-response {
+  bru.setVar("postId", res.body.id);
+}
+
+tests {
+  test("published, with its image", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.kind).to.equal("post");
+    expect(res.body.audience).to.equal("all");
+    expect(res.body.images.map((i) => i.id)).to.eql([Number(bru.getVar("feedImageId"))]);
+    expect(res.body.author).to.not.have.property("mail");
+  });
+}
+
+docs {
+  Staff, `communication` and admins write posts. The body is Markdown; the frontend renders it without raw HTML.
+}

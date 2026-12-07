@@ -1,0 +1,17 @@
+meta {
+  name: Delete the staff post
+  type: http
+  seq: 18
+}
+
+delete {
+  url: {{baseUrl}}/feed/{{staffPostId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}

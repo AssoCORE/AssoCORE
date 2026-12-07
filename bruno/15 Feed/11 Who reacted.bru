@@ -1,0 +1,23 @@
+meta {
+  name: Who reacted
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/feed/{{postId}}/reactions/%F0%9F%91%8D
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("the member, as a member card", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.items[0].id).to.equal(Number(bru.getVar("memberId")));
+    expect(res.body.items[0]).to.not.have.property("mail");
+  });
+}
+
+docs {
+  Shown on hover.
+}

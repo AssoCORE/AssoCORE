@@ -1,0 +1,31 @@
+meta {
+  name: Upload a photo for a new post
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/feed/images
+  body: multipartForm
+  auth: inherit
+}
+
+body:multipart-form {
+  file: @file(fixtures/photo-with-gps.jpg)
+}
+
+script:post-response {
+  bru.setVar("feedImageId", res.body.id);
+}
+
+tests {
+  test("re-encoded as WebP, under its own name", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.content_type).to.equal("image/webp");
+    expect(res.body.filename).to.equal("photo-with-gps.webp");
+  });
+}
+
+docs {
+  The composer uploads images before the post exists. The upload is re-encoded, which drops its EXIF (this fixture carries a GPS position and a camera name). Unpublished uploads are deleted after 24 hours.
+}

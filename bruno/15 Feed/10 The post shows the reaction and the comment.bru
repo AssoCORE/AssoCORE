@@ -1,0 +1,24 @@
+meta {
+  name: The post shows the reaction and the comment
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/feed/{{postId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("counts and the member's own reaction", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.reactions["👍"]).to.equal(1);
+    expect(res.body.my_reactions).to.eql(["👍"]);
+    expect(res.body.comment_count).to.equal(1);
+  });
+}

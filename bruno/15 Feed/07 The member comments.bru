@@ -1,0 +1,36 @@
+meta {
+  name: The member comments
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/feed/{{postId}}/comments
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "body": "I'll bring gloves"
+  }
+}
+
+script:post-response {
+  bru.setVar("commentId", res.body.id);
+}
+
+tests {
+  test("answers 201", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.deleted).to.equal(false);
+  });
+}
+
+docs {
+  Flat, plain text, at most 2,000 characters.
+}

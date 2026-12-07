@@ -1,0 +1,25 @@
+meta {
+  name: The member reacts
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{baseUrl}}/feed/{{postId}}/reactions/%F0%9F%91%8D
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  One of five emoji (👍 ❤️ 🎉 😂 😮), URL-encoded. Reacting twice changes nothing.
+}
