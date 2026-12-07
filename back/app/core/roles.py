@@ -15,6 +15,7 @@ from typing import Awaitable, Callable, Iterable
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.erasure import erasure_step
 from app.core.export import export_section
 from app.core.worker import poller, utcnow
 
@@ -290,3 +291,8 @@ async def _export_role_history(session: AsyncSession, user) -> list[dict]:
         {"role": r.role.name, "action": r.action, "at": r.created_at.isoformat()}
         for r in rows
     ]
+
+
+@erasure_step("role_history")
+async def _erase_role_history(session: AsyncSession, user) -> None:
+    await erase_role_history(session, user.id)

@@ -66,7 +66,7 @@ async def seed_admin_user(session) -> None:
         if admin_role not in user.roles:
             user.roles.append(admin_role)
             await session.commit()
-            log.info("Granted %r the %r role", username, ROLE_ADMIN)
+            log.info("Granted the bootstrap admin (user %d) the %r role", user.id, ROLE_ADMIN)
         return
 
     user = User(
@@ -80,7 +80,7 @@ async def seed_admin_user(session) -> None:
     session.add(user)
     try:
         await session.commit()
-        log.info("Bootstrapped admin user %r", username)
+        log.info("Bootstrapped the admin account (user %d)", user.id)
     except IntegrityError:
         await session.rollback()
 

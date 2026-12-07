@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import get_current_user, require_admin, require_roles
+from app.core.export import export_section
 from app.core.notifications import notify, notify_many
 from app.core.pagination import limit_param, offset_param, paginate
 from app.db.database import get_session
@@ -335,3 +336,33 @@ async def undo_checkin(
 
     event.attendees.remove(target)
     await session.commit()
+
+
+@export_section("events")
+async def _export_events(session: AsyncSession, user) -> dict:
+    """The events the user created, registered for, staffed and attended."""
+    me = (
+        await session.execute(
+            select(User)
+            .options(
+                selectinload(User.created_events),
+                selectinload(User.registered_events),
+                selectinload(User.staff_events),
+                selectinload(User.attended_events),
+            )
+            .where(User.id == user.id)
+        )
+    ).scalar_one()
+
+    def brief(events) -> list[dict]:
+        return [
+            {"id": e.id, "title": e.title, "start_date": e.start_date.isoformat()}
+            for e in sorted(events, key=lambda e: (e.start_date, e.id))
+        ]
+
+    return {
+        "created": brief(me.created_events),
+        "registered": brief(me.registered_events),
+        "staff": brief(me.staff_events),
+        "attended": brief(me.attended_events),
+    }

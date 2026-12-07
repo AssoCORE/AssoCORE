@@ -69,7 +69,6 @@ async def client(db_session):
 
     with (
         patch("app.routes.user.provision_nc_user", return_value=None),
-        patch("app.routes.user._delete_nc_user", new_callable=AsyncMock),
         patch("app.routes.user._sync_nc_account", new_callable=AsyncMock),
     ):
         async with AsyncClient(

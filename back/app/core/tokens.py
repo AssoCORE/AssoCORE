@@ -134,7 +134,7 @@ class TokenStore:
         except RedisError as e:
             if AUTH_REDIS_STRICT:
                 raise RedisUnavailable(str(e)) from e
-            log.warning("Redis down — skipping revocation check for jti %s", jti)
+            log.warning("Redis down: skipping the access-token revocation check")
             return False
 
     # -- refresh tokens ---------------------------------------------------
