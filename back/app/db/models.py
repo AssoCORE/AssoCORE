@@ -11,6 +11,7 @@ from sqlalchemy import (
     Text,
     Table,
     ForeignKey,
+    JSON,
 )
 from sqlalchemy.orm import relationship
 
@@ -202,8 +203,8 @@ class Reminder(Base):
 class RoleChangeLog(Base):
     """Audit log of role grants and revocations (GDPR art. 32: who gave whom admin).
 
-    Written only by `core/roles.py` `set_roles()`. Kept
-    `ROLE_AUDIT_RETENTION_MONTHS`; on erasure the user's own rows are deleted and
+    Written only by `core/roles.py` `set_roles()`. Kept for the
+    `role_audit_retention_months` setting; on erasure the user's own rows are deleted and
     `changed_by` is nulled on rows they authored (`erase_role_history()`).
     """
 
@@ -235,6 +236,28 @@ class RoleChangeLog(Base):
             f"<RoleChangeLog id={self.id} user_id={self.user_id} "
             f"role_id={self.role_id} action={self.action}>"
         )
+
+
+class Setting(Base):
+    """One association-wide setting (`core/settings.py` declares the keys, their
+    defaults and bounds). Key/value rather than one typed row: `create_all` never
+    adds a column, so a typed row could never gain the settings later features need.
+    A key without a row has its default."""
+
+    __tablename__ = "settings"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(JSON, nullable=False)
+    updated_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    # The admin who last changed it; null once their account is deleted.
+    updated_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+    def __repr__(self) -> str:
+        return f"<Setting key={self.key!r}>"
 
 
 class Event(Base):
