@@ -1,5 +1,6 @@
 import os
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import declarative_base
 
@@ -39,4 +40,19 @@ async def init_db():
     exist: MariaDB creates them on first start (docker/mariadb/initdb), and the
     backend never holds the root password (#373)."""
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        if conn.dialect.name not in ("mysql", "mariadb"):
+            await conn.run_sync(Base.metadata.create_all)
+            return
+        # Replicas start together (k8s runs 2). create_all checks which tables are
+        # missing, then creates them: without a lock, two replicas create the same
+        # table and one crashes (#377). A named lock belongs to the connection, not
+        # the transaction, so release it explicitly before the pool reuses it.
+        locked = await conn.scalar(text("SELECT GET_LOCK('assocore_init_db', 120)"))
+        if locked != 1:
+            raise RuntimeError(
+                "Timed out waiting for another replica to create the tables"
+            )
+        try:
+            await conn.run_sync(Base.metadata.create_all)
+        finally:
+            await conn.execute(text("SELECT RELEASE_LOCK('assocore_init_db')"))
