@@ -1,0 +1,20 @@
+meta {
+  name: The attendance sheet as CSV
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/event/{{eventId}}/registrants.csv
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("a CSV download with names and check-in only", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-type"]).to.contain("text/csv");
+    expect(res.body.split("\n")[0].trim()).to.equal("firstname,name,username,checked_in");
+    expect(res.body).to.not.contain("@");
+  });
+}

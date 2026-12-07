@@ -1,0 +1,29 @@
+meta {
+  name: Event staff see the registrants
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/event/{{eventId}}/registrants
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("a page of names with their check-in", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.total).to.equal(1);
+    expect(res.body.items[0].username).to.equal(bru.getVar("memberUsername"));
+    expect(res.body.items[0].checked_in).to.equal(true);
+    expect(res.body.items[0]).to.not.have.property("mail");
+  });
+}
+
+docs {
+  Filters: `?q=` (part of a name or username) and `?checked_in=true|false`. No email or phone (minimisation).
+}

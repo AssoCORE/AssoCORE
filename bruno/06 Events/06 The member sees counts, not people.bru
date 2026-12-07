@@ -1,0 +1,34 @@
+meta {
+  name: The member sees counts, not people
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/event/{{eventId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("shows counts and the member's own status", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.registered_count).to.equal(1);
+    expect(res.body.attended_count).to.equal(1);
+    expect(res.body.is_registered).to.equal(true);
+    expect(res.body.is_attending).to.equal(true);
+  });
+
+  test("never lists who registered or attended", function () {
+    expect(res.body).to.not.have.property("registered_user_ids");
+    expect(res.body).to.not.have.property("attendee_ids");
+  });
+}
+
+docs {
+  E1: who attended what is no one else's business. Organisers see names through the registrants list.
+}

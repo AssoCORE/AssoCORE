@@ -31,10 +31,10 @@ Folders run in order, and each uses what the previous ones created:
 |---|---|
 | 01 Health | Liveness and readiness (database, redis) |
 | 02 Auth | Admin login; the admin creates a demo member, who logs in; token refresh and rotation; bad credentials refused |
-| 03 Users | Profile, rectification, admin search (paginated), a member refused the user list, usernames locked |
+| 03 Users | Profile, rectification, admin search (paginated), a member refused the user list, usernames locked, the member directory |
 | 04 Notifications | Admin to member, read state, broadcast to a role, members can't send |
 | 05 Reminders | A member's own reminders |
-| 06 Events | Create, register, double registration refused, check-in, members can't create |
+| 06 Events | Create, register, double registration refused, check-in; members see counts, not people; event staff see the registrants by name and the CSV sheet; others can't; members can't create |
 | 07 Storage | Folder, upload, list, download, delete in the member's Nextcloud space (needs Nextcloud) |
 | 08 Roles | The role list, an admin making the member staff, refusals (member, unknown role, last admin), the audit history, the member's notification |
 | 09 My data | The member's GDPR export (profile, roles, notifications, reminders, events, Nextcloud link, role history), and an admin exporting it for them |

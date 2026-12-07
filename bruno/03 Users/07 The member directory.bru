@@ -1,0 +1,32 @@
+meta {
+  name: The member directory
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/directory/?q={{memberUsername}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+params:query {
+  q: {{memberUsername}}
+}
+
+tests {
+  test("members find each other by name, as cards", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.items[0].username).to.equal(bru.getVar("memberUsername"));
+    expect(Object.keys(res.body.items[0]).sort()).to.eql(["firstname", "id", "name", "username"]);
+  });
+}
+
+docs {
+  Open to every member (accounts are invitation-only), unlike the admin-only `GET /user/`: names and username,
+  never an email or phone.
+}
