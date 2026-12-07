@@ -10,8 +10,8 @@ Feature milestones from the Beta Test Plan. Each feature maps to a test ID (F1�
 |----|---------|---------|----------|--------|
 | F1 | **Auth & RBAC** | ✅ JWT login, bcrypt, full user/notification/reminder CRUD, `get_current_user` dep, role assignment with audit log (R1), invitation-only accounts (A2) | Login page, token storage, protected routes | In progress |
 | F2 | **Cloud Storage** | Nextcloud admin routes functional; per-user proxy stubs | File explorer UI | In progress |
-| F3 | **Event Management** | Models & schemas defined; route handlers stubbed | Calendar UI | Not started |
-| F4 | **Attendance** | — | — | Not started |
+| F3 | **Event Management** | ✅ CRUD, registration with capacity, event staff, organisers' registrant list (E1) | Calendar UI | In progress |
+| F4 | **Attendance** | ✅ Check-in by organisers, CSV sheet, counts kept after retention (E1) | Attendance sheet | In progress |
 
 ## Platform
 
