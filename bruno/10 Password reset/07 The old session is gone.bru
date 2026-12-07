@@ -4,22 +4,26 @@ meta {
   seq: 7
 }
 
-get {
-  url: {{baseUrl}}/user/me
-  body: none
-  auth: bearer
+post {
+  url: {{baseUrl}}/user/refresh
+  body: json
+  auth: none
 }
 
-auth:bearer {
-  token: {{memberToken}}
+body:json {
+  {
+    "refresh_token": "{{memberRefresh}}"
+  }
 }
 
 tests {
-  test("answers 401", function () {
+  test("the old refresh token is refused", function () {
     expect(res.status).to.equal(401);
   });
 }
 
 docs {
-  Resetting a password kills every existing session, in case the old password was stolen.
+  Resetting a password revokes every refresh token, in case the old password was stolen: the old session can't
+  be extended. An access token already issued still works until it expires (15 minutes at most), as after any
+  revocation except an explicit logout.
 }
