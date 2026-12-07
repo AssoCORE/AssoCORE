@@ -251,6 +251,25 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Rectification** | Authors edit their posts and comments; posts show "modifié", and a comment's earlier versions stay readable until it is deleted |
 | **Where** | `posts`, `post_audience_roles`, `post_images`, `post_comments`, `post_comment_revisions`, `post_reactions`, `post_notifications` tables, Nextcloud `AssoCORE/Feed/`, `back/app/core/feed.py`, `back/app/routes/feed.py` |
 
+## Polls
+
+### Polls
+
+| | |
+|---|---|
+| **Purpose** | Let the association take decisions and gather members' opinions, with the level of privacy each question needs |
+| **Lawful basis** | Legitimate interest of the association in consulting its members (art. 6(1)(f)) |
+| **Special categories** | Polls must not ask about political opinions, religion, health or other art. 9 data: the creation form warns about it |
+| **People concerned** | Members in a poll's audience who vote, and the poll's creator |
+| **Data** | The poll (question, options, audience, dates, creator ID). Per mode: `public` and `hidden` record who chose which options and when; `anonymous` records only who took part, with no time, and separately a count per option, with nothing linking the two. Final counts and the number of voters, frozen at closing |
+| **Recipients** | The poll's audience (every member, or the chosen roles), its creator, and admins. `public`: who chose what, to those who may see the results. `hidden`: counts only, to everyone including admins. `anonymous`: counts only after closing, withheld below 3 voters; while open, only the creator, staff and admins see the number of voters |
+| **Processors** | None |
+| **Retention** | Who voted for what, who took part, and who created the poll: 365 days after closing by default (`poll_vote_retention_days`), deleted daily by `purge_poll_votes`. The final counts stay as the association's record. A poll without a closing date closes after 12 months |
+| **Safeguard** | Anonymity holds only while MariaDB's binary log and general query log stay off (compose, k8s); the backend logs an error at startup if either is on. The vote is never logged |
+| **Export** | `polls`: polls created, choices in `public` and `hidden` polls, and for `anonymous` polls only that the member took part |
+| **Erasure** | The member's votes and participations are deleted. Open `public` and `hidden` polls recount; closed polls keep their final counts; an open `anonymous` poll keeps its tally, since nothing says which options were theirs. Polls they created stay, without the creator |
+| **Where** | `polls`, `poll_audience_roles`, `poll_options`, `poll_votes`, `poll_participations`, `poll_option_counts` tables, `back/app/core/polls.py`, `back/app/routes/polls.py` |
+
 ## Storage
 
 ### Nextcloud files
@@ -318,6 +337,7 @@ applies at the next daily purge. The values listed are the defaults.
 | Event registrations and attendance (the counts stay) | 24 months after the event | 1–120 months | `event_retention_months` | `purge_event_attendance` |
 | Expired or revoked invitations | 30 days after they ended | 1–365 days | `invitation_retention_days` | `purge_invitations` |
 | Feed posts, with their comments, reactions and images | 24 months after publication | 1–120 months | `feed_post_retention_months` | `purge_feed_posts` |
+| Who voted for what in a poll (the results stay) | 365 days after closing | 1–3650 days | `poll_vote_retention_days` | `purge_poll_votes` |
 | Content of deleted comments (the placeholder stays) | 30 days after deletion | 1–365 days | `deleted_content_retention_days` | `purge_deleted_feed_comments` |
 | Role-change audit log, and who changed a setting | 24 months after the change | 1–120 months | `role_audit_retention_months` | `purge_role_history`, `purge_settings_authors` |
 
