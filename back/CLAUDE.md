@@ -114,6 +114,16 @@ takes the keys to change, and `null` resets one.
 - Tests create users with `tests/helpers.py` `register(client, payload)`, which posts as a dedicated test admin.
 - `routes/public.py` holds the unauthenticated routes besides login and password reset; rate-limit each one.
 
+## Events
+
+- `EventOut` shows counts, the caller's own status and `staff: [MemberCard]`, never who registered or attended.
+  Organisers (`_is_organiser()`: the event's staff, its creator, the `staff` role, admins) read
+  `GET /event/{id}/registrants` (and `.csv`) and check people in.
+- Members see each other as `schemas/members.py` `MemberCard` (names, username): never an email or phone.
+  `GET /directory/` is the member-facing search; `GET /user/` stays admin-only.
+- Counts are rows plus `event_stats`: `purge_event_attendance` folds registrations and attendance into it after
+  `event_retention_months`.
+
 ## Newsletter consent
 
 - Consent is opt-in only. `newsletter_consents` is append-only: a person's status is their latest row

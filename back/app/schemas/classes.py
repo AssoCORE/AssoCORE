@@ -243,22 +243,6 @@ class EventUpdate(BaseSchema):
     registrations_limits: int | None = Field(default=None, gt=0)
 
 
-class EventOut(BaseSchema):
-    id: int
-    title: str
-    description: str | None
-    start_date: datetime
-    end_date: datetime
-    registrations_limits: int
-    creator_id: int | None
-    registered_count: int
-    spots_left: int
-    is_full: bool
-    registered_user_ids: list[int]
-    staff_ids: list[int]
-    attendee_ids: list[int]
-
-
 # --- Password reset ---
 
 

@@ -37,6 +37,10 @@ class AppSettings(BaseModel):
         30, ge=1, le=3650,
         description="Reminders are deleted this many days after their date",
     )
+    event_retention_months: int = Field(
+        24, ge=1, le=120,
+        description="Who registered for and attended an event is deleted this many months (30 days each) after it ends; the counts stay",
+    )
     invitation_retention_days: int = Field(
         30, ge=1, le=365,
         description="Expired and revoked invitations are deleted this many days after they ended",

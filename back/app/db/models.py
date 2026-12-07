@@ -373,9 +373,26 @@ class Event(Base):
     attendees = relationship(
         "User", secondary=event_attendances, back_populates="attended_events"
     )
+    # Counts kept after the retention purge; None until then.
+    stats = relationship(
+        "EventStats", uselist=False, lazy="selectin", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<Event id={self.id} title={self.title!r}>"
+
+
+class EventStats(Base):
+    """What remains of an event's registrations and attendance once they are
+    past `event_retention_months` (GDPR): the counts, without the people."""
+
+    __tablename__ = "event_stats"
+
+    event_id = Column(
+        Integer, ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
+    )
+    registered = Column(Integer, nullable=False, default=0)
+    attended = Column(Integer, nullable=False, default=0)
 
 
 class NextcloudJob(QueueRowMixin, Base):
