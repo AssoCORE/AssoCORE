@@ -36,6 +36,11 @@ NEWSLETTER_SENDERS = (ROLE_COMMUNICATION, ROLE_ADMIN)
 FEED_WRITERS = (ROLE_STAFF, ROLE_COMMUNICATION, ROLE_ADMIN)
 FEED_MODERATORS = (ROLE_COMMUNICATION, ROLE_ADMIN)
 
+# Poll permissions (F8): writers create, edit and delete polls; managers (and the
+# poll's creator) close them early and see live counts.
+POLL_WRITERS = (ROLE_STAFF, ROLE_COMMUNICATION, ROLE_ADMIN)
+POLL_MANAGERS = (ROLE_STAFF, ROLE_ADMIN)
+
 # Display names, for messages the backend writes itself (notifications). The
 # frontend keeps its own copy in front/lib/roles.ts.
 ROLE_LABELS = {

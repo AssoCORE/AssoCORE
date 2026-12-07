@@ -65,6 +65,12 @@ class AppSettings(BaseModel):
         le=120,
         description="Feed posts, with their comments, reactions and images, are deleted this many months (30 days each) after they were published",
     )
+    poll_vote_retention_days: int = Field(
+        365,
+        ge=1,
+        le=3650,
+        description="Who voted for what in a poll is deleted this many days after it closed; the results stay",
+    )
     deleted_content_retention_days: int = Field(
         30,
         ge=1,

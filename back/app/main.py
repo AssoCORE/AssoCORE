@@ -15,9 +15,10 @@ from .core import redis_client
 from .core import retention  # noqa: F401  (registers the retention purge pollers)
 from .core.nextcloud import warn_if_admin_login_reserved
 from .core.rate_limit import limiter, warn_if_unconfigured
+from .core.polls import warn_if_query_logs_on
 from .core.worker import worker
 from .db import init_db
-from .db.database import get_session
+from .db.database import async_session, get_session
 from .db.seed import seed_all
 from .routes import api_router
 
@@ -30,6 +31,8 @@ async def lifespan(_: FastAPI):
     warn_if_admin_login_reserved()
     await init_db()
     await seed_all()
+    async with async_session() as session:
+        await warn_if_query_logs_on(session)
     await redis_client.ping()
     # After seeding: pollers may read the seeded roles and accounts.
     worker.start()

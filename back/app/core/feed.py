@@ -143,6 +143,18 @@ def add_event_entry(session: AsyncSession, event) -> Post:
     return post
 
 
+def poll_entry(session: AsyncSession, poll, entry: Post | None = None) -> Post:
+    """The feed entry announcing a poll (F8 `announce_in_feed`), created or
+    brought in line with the poll's audience, in the caller's transaction. A
+    poll no longer announced has its entries removed with `delete_posts()`."""
+    if entry is None:
+        entry = Post(kind="poll", poll_id=poll.id, author_id=poll.creator_id)
+        session.add(entry)
+    entry.audience = poll.audience
+    entry.audience_roles = list(poll.audience_roles)
+    return entry
+
+
 async def entries_for(session: AsyncSession, **link) -> list[Post]:
     """The automatic entries linked to an object, e.g. `event_id=3`."""
     ((column, value),) = link.items()

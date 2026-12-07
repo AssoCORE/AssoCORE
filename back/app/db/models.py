@@ -618,3 +618,130 @@ class PostNotification(Base):
     notification_id = Column(
         Integer, ForeignKey("notifications.id", ondelete="CASCADE"), nullable=False
     )
+
+
+# --- Polls (F8) ---
+
+poll_audience_roles = Table(
+    "poll_audience_roles",
+    Base.metadata,
+    Column(
+        "poll_id", Integer, ForeignKey("polls.id", ondelete="CASCADE"), primary_key=True
+    ),
+    Column(
+        "role_id", Integer, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True
+    ),
+)
+
+
+class Poll(Base):
+    """A poll (F8), in one of three privacy modes (`core/polls.py`).
+
+    `voters_count` and `poll_option_counts` are frozen when it closes, so its
+    results outlive the purge of individual votes and deleted accounts.
+    """
+
+    __tablename__ = "polls"
+
+    id = Column(Integer, primary_key=True)
+    # Null once the creator's account is deleted, or once the votes are purged.
+    creator_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    question = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    mode = Column(
+        Enum("public", "hidden", "anonymous", name="poll_mode"), nullable=False
+    )
+    max_choices = Column(Integer, nullable=False, default=1)
+    results_visibility = Column(
+        Enum("always", "after_vote", "after_close", name="poll_results_visibility"),
+        nullable=False,
+    )
+    audience = Column(
+        Enum("all", "roles", name="poll_audience"), nullable=False, default="all"
+    )
+    announce_in_feed = Column(Boolean, nullable=False, default=False)
+    closes_at = Column(DateTime, nullable=True, index=True)
+    closed_at = Column(DateTime, nullable=True, index=True)
+    # How many people voted, frozen at closing.
+    voters_count = Column(Integer, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
+
+    creator = relationship("User", lazy="selectin")
+    audience_roles = relationship(
+        "Role", secondary=poll_audience_roles, lazy="selectin"
+    )
+    options = relationship(
+        "PollOption",
+        order_by="PollOption.position",
+        lazy="selectin",
+        cascade="all, delete-orphan",
+    )
+
+    def __repr__(self) -> str:
+        return f"<Poll id={self.id} mode={self.mode}>"
+
+
+class PollOption(Base):
+    __tablename__ = "poll_options"
+
+    id = Column(Integer, primary_key=True)
+    poll_id = Column(
+        Integer, ForeignKey("polls.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label = Column(String(255), nullable=False)
+    position = Column(Integer, nullable=False, default=0)
+
+
+class PollVote(Base):
+    """Who chose what, in `public` and `hidden` polls only. Purged
+    `poll_vote_retention_days` after closing."""
+
+    __tablename__ = "poll_votes"
+
+    poll_id = Column(
+        Integer, ForeignKey("polls.id", ondelete="CASCADE"), primary_key=True
+    )
+    option_id = Column(
+        Integer, ForeignKey("poll_options.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+    voted_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class PollParticipation(Base):
+    """Who voted in an `anonymous` poll, and nothing else: no option, no time,
+    no ID that reveals the order. Nothing links it to `poll_option_counts`."""
+
+    __tablename__ = "poll_participations"
+
+    poll_id = Column(
+        Integer, ForeignKey("polls.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+
+
+class PollOptionCount(Base):
+    """An option's tally: live for `anonymous` polls, frozen for every mode once closed."""
+
+    __tablename__ = "poll_option_counts"
+
+    option_id = Column(
+        Integer, ForeignKey("poll_options.id", ondelete="CASCADE"), primary_key=True
+    )
+    count = Column(Integer, nullable=False, default=0)
