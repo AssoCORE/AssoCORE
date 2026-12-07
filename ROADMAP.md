@@ -13,6 +13,16 @@ Feature milestones from the Beta Test Plan. Each feature maps to a test ID (F1�
 | F3 | **Event Management** | Models & schemas defined; route handlers stubbed | Calendar UI | Not started |
 | F4 | **Attendance** | — | — | Not started |
 
+## Platform
+
+Cross-cutting backend work that the features build on.
+
+| Piece | Backend | Status |
+|-------|---------|--------|
+| Background worker | Pollers and claimable queue rows, no broker (`core/worker.py`) | ✅ Done |
+| Real-time | Server-Sent Events, `GET /realtime/stream` | ✅ Done |
+| GDPR baseline (P4) | Full export and erasure (#198), settings and retention purges (#199) | In progress: register for pre-existing data (#200), log and backup retention (#201) |
+
 ## Step 2 — Communication
 
 | ID | Feature | Notes |
