@@ -60,8 +60,8 @@ instead: one line with its reason, added after it caused a real surprise.
 4. When asked to push, also open the PR if the branch has none: base `dev`, body from
    `.github/PULL_REQUEST_TEMPLATE.md`, `Closes #<N>`.
 
-Problems found along the way that are outside the task (tech debt, unrelated bugs) go in your reply with an
-offer to file them; file them once the user agrees.
+Problems found along the way that are outside the task (tech debt, unrelated bugs): confirm them first, then
+file the issue, fix it on its own branch and open its PR, and name each in your reply. No need to ask.
 
 ### Git
 
