@@ -1,0 +1,35 @@
+meta {
+  name: The member uploads a photo to the DM
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{baseUrl}}/conversation/{{dmId}}/attachments
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:multipart-form {
+  file: @file(fixtures/photo-with-gps.jpg)
+}
+
+script:post-response {
+  bru.setVar("photoId", res.body.id);
+}
+
+tests {
+  test("stored as an image, shown inline", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.content_type).to.equal("image/webp");
+    expect(res.body.inline).to.equal(true);
+  });
+}
+
+docs {
+  Uploaded before the message, then sent by ID. Photos are re-encoded to WebP, which drops their GPS position and camera; files never sent go after 24 hours.
+}

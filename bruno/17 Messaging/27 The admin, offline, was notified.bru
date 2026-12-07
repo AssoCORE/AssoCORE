@@ -1,0 +1,26 @@
+meta {
+  name: The admin, offline, was notified
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{baseUrl}}/user/notification/
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("one notification for the DM, counting the messages", function () {
+    expect(res.status).to.equal(200);
+    const link = "/messages?conversation=" + bru.getVar("dmId");
+    const mine = res.body.items.filter((n) => n.link === link);
+    expect(mine.length).to.equal(1);
+    expect(mine[0].message).to.match(/^1 new message from /);
+    expect(mine[0].read).to.equal(false);
+  });
+}
+
+docs {
+  Members without an open real-time stream get one notification per conversation, rewritten as messages arrive ("3 new messages from …" or "… in Gala 2026").
+}

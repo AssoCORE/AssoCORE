@@ -1,0 +1,19 @@
+meta {
+  name: The admin sees the photo
+  type: http
+  seq: 25
+}
+
+get {
+  url: {{baseUrl}}/attachment/{{photoId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("inline, not sniffable", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-disposition"]).to.match(/^inline/);
+    expect(res.headers["x-content-type-options"]).to.equal("nosniff");
+  });
+}

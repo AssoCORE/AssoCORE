@@ -1,0 +1,29 @@
+meta {
+  name: The member sends both
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{baseUrl}}/conversation/{{dmId}}/messages
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "attachment_ids": [{{photoId}}, {{pageId}}]
+  }
+}
+
+tests {
+  test("a message with two files and no text", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.body).to.equal(null);
+    expect(res.body.attachments.length).to.equal(2);
+  });
+}

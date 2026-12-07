@@ -1,0 +1,21 @@
+meta {
+  name: The admin reads the DM
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{baseUrl}}/conversation/{{dmId}}/messages?limit=1
+  body: none
+  auth: inherit
+}
+
+script:post-response {
+  bru.setVar("lastMessageId", res.body.items[0].id);
+}
+
+tests {
+  test("the newest message", function () {
+    expect(res.status).to.equal(200);
+  });
+}

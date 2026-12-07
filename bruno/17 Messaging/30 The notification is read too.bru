@@ -1,0 +1,19 @@
+meta {
+  name: The notification is read too
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{baseUrl}}/user/notification/
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("read with the conversation", function () {
+    expect(res.status).to.equal(200);
+    const link = "/messages?conversation=" + bru.getVar("dmId");
+    expect(res.body.items.find((n) => n.link === link).read).to.equal(true);
+  });
+}

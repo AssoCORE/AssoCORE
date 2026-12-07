@@ -1,0 +1,20 @@
+meta {
+  name: The page only downloads
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{baseUrl}}/attachment/{{pageId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("an attachment, sandboxed", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-type"]).to.equal("application/octet-stream");
+    expect(res.headers["content-disposition"]).to.match(/^attachment/);
+    expect(res.headers["content-security-policy"]).to.contain("sandbox");
+  });
+}
