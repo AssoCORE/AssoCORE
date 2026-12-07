@@ -32,6 +32,9 @@ REQUIRED_VARS=(
     "MARIADB_DATABASE"
     "MARIADB_USER"
     "MARIADB_PASSWORD"
+    "NEXTCLOUD_DB_NAME"
+    "NEXTCLOUD_DB_USER"
+    "NEXTCLOUD_DB_PASSWORD"
     "NEXTCLOUD_ADMIN_USER"
     "NEXTCLOUD_ADMIN_PASSWORD"
     "GRAFANA_ADMIN_USER"
@@ -39,6 +42,11 @@ REQUIRED_VARS=(
     "TRAEFIK_DASHBOARD_USER"
     "TRAEFIK_DASHBOARD_PASSWORD"
 )
+
+if [ "$MARIADB_DATABASE" = "$NEXTCLOUD_DB_NAME" ] || [ "$MARIADB_USER" = "$NEXTCLOUD_DB_USER" ]; then
+    echo -e "${RED}The application and Nextcloud need different databases and users (#373)${NC}"
+    exit 1
+fi
 
 MISSING_VARS=()
 for VAR in "${REQUIRED_VARS[@]}"; do
@@ -79,11 +87,16 @@ echo ""
 
 # Create MariaDB secret
 echo -e "${YELLOW}Creating MariaDB secret...${NC}"
+# MariaDB alone gets root; docker/mariadb/initdb creates the two databases and
+# their users from the rest (#373).
 kubectl create secret generic mariadb-secret \
     --from-literal=root-password="$MARIADB_ROOT_PASSWORD" \
-    --from-literal=database="$MARIADB_DATABASE" \
-    --from-literal=user="$MARIADB_USER" \
-    --from-literal=password="$MARIADB_PASSWORD" \
+    --from-literal=app-database="$MARIADB_DATABASE" \
+    --from-literal=app-user="$MARIADB_USER" \
+    --from-literal=app-password="$MARIADB_PASSWORD" \
+    --from-literal=nextcloud-database="$NEXTCLOUD_DB_NAME" \
+    --from-literal=nextcloud-user="$NEXTCLOUD_DB_USER" \
+    --from-literal=nextcloud-password="$NEXTCLOUD_DB_PASSWORD" \
     --namespace="$NAMESPACE" \
     --dry-run=client -o yaml | kubectl apply -f -
 
@@ -105,9 +118,9 @@ echo ""
 # Create NextCloud secret
 echo -e "${YELLOW}Creating NextCloud secret...${NC}"
 kubectl create secret generic nextcloud-secret \
-    --from-literal=mysql-database="$MARIADB_DATABASE" \
-    --from-literal=mysql-user="$MARIADB_USER" \
-    --from-literal=mysql-password="$MARIADB_PASSWORD" \
+    --from-literal=mysql-database="$NEXTCLOUD_DB_NAME" \
+    --from-literal=mysql-user="$NEXTCLOUD_DB_USER" \
+    --from-literal=mysql-password="$NEXTCLOUD_DB_PASSWORD" \
     --from-literal=nextcloud-admin-user="$NEXTCLOUD_ADMIN_USER" \
     --from-literal=nextcloud-admin-password="$NEXTCLOUD_ADMIN_PASSWORD" \
     --namespace="$NAMESPACE" \

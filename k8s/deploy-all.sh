@@ -748,6 +748,9 @@ if prompt_yes_no "Deploy applications now?" "y"; then
     # Just run the deployment parts
 
     echo -e "${YELLOW}Deploying MariaDB...${NC}"
+    # The same init script compose mounts: both databases, one user each (#373).
+    kubectl create configmap mariadb-initdb --from-file="$SCRIPT_DIR/../docker/mariadb/initdb/" \
+        --namespace="$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
     kubectl apply -f "$SCRIPT_DIR/07-database/mariadb-config.yaml"
     kubectl apply -f "$SCRIPT_DIR/07-database/mariadb-statefulset.yaml"
     echo "Waiting for MariaDB to be ready..."

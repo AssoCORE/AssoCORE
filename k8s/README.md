@@ -251,6 +251,8 @@ This will deploy:
 
 ```bash
 # Deploy in dependency order
+kubectl create configmap mariadb-initdb --from-file=docker/mariadb/initdb/ \
+  -n assocore --dry-run=client -o yaml | kubectl apply -f -   # MariaDB's init script
 kubectl apply -f k8s/07-database/    # MariaDB
 kubectl apply -f k8s/08-redis/       # Redis
 kubectl apply -f k8s/09-backend/     # Backend API

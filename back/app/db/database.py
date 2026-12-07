@@ -10,7 +10,6 @@ password = os.getenv("MYSQL_PASSWORD", "my_app_password")
 host = os.getenv("MYSQL_HOST", "db")
 port = os.getenv("MYSQL_PORT", "3306")
 db = os.getenv("MYSQL_DATABASE", "my_app_db")
-root_password = os.getenv("MYSQL_ROOT_PASSWORD", "root_password")
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL", f"mysql+aiomysql://{user}:{password}@{host}:{port}/{db}"
@@ -36,21 +35,8 @@ async def get_session():
 
 
 async def init_db():
-    from sqlalchemy import text
-
-    root_url = f"mysql+aiomysql://root:{root_password}@{host}:{port}"
-    root_engine = create_async_engine(
-        root_url, echo=SQL_ECHO, hide_parameters=True, isolation_level="AUTOCOMMIT"
-    )
-
-    async with root_engine.connect() as conn:
-        await conn.execute(text(f"CREATE DATABASE IF NOT EXISTS `{db}`"))
-        await conn.execute(
-            text(f"CREATE USER IF NOT EXISTS '{user}'@'%' IDENTIFIED BY '{password}'")
-        )
-        await conn.execute(text(f"GRANT ALL PRIVILEGES ON `{db}`.* TO '{user}'@'%'"))
-
-    await root_engine.dispose()
-
+    """Create the tables the database lacks. The database and its user already
+    exist: MariaDB creates them on first start (docker/mariadb/initdb), and the
+    backend never holds the root password (#373)."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

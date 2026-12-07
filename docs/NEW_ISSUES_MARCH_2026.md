@@ -220,6 +220,9 @@ The script deploys in correct order automatically.
 ./k8s/01-secrets/create-app-secrets.sh
 
 # 1. Database
+# MariaDB's init script, which creates the two databases and their users (#373)
+kubectl create configmap mariadb-initdb --from-file=docker/mariadb/initdb/ \
+  -n assocore --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f k8s/07-database/mariadb-config.yaml
 kubectl apply -f k8s/07-database/mariadb-statefulset.yaml
 kubectl wait --for=condition=ready pod/mariadb-0 -n assocore --timeout=300s

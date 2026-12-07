@@ -167,18 +167,23 @@ Each Dockerfile supports multi-stage builds:
 
 ## Environment Variables
 
-Create a `.env` file in the `back/` directory:
+Copy `.env.example` to `.env` at the repository root. The database part:
 
 ```bash
-# Database
-MARIADB_ROOT_PASSWORD=your_root_password
-NEXTCLOUD_DB_NAME=nextcloud_db
-NEXTCLOUD_DB_USER=nextcloud_user
-NEXTCLOUD_DB_PASSWORD=your_db_password
-
-# Backend
-DATABASE_URL=mysql+aiomysql://nextcloud_user:your_db_password@db:3306/nextcloud_db
+# MariaDB root: only the db service receives it
+MYSQL_ROOT_PASSWORD=your_root_password
+# The application's database and user
+MYSQL_DATABASE=my_app_db
+MYSQL_USER=my_app_user
+MYSQL_PASSWORD=your_app_db_password
+# Nextcloud's own database and user, different from the application's
+NEXTCLOUD_DB_NAME=nextcloud
+NEXTCLOUD_DB_USER=nextcloud
+NEXTCLOUD_DB_PASSWORD=your_nextcloud_db_password
 ```
+
+On its first start, MariaDB creates both databases, each with a user that reaches only its own
+(`docker/mariadb/initdb/`). Neither the backend nor Nextcloud receives the root password.
 
 ## Port Mapping
 

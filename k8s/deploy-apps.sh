@@ -67,6 +67,9 @@ echo -e "${GREEN}✓ Secrets created${NC}"
 echo ""
 
 echo -e "${YELLOW}Step 2: Deploying Database (MariaDB)...${NC}"
+# The same init script compose mounts: both databases, one user each (#373).
+kubectl create configmap mariadb-initdb --from-file=docker/mariadb/initdb/ \
+    --namespace="$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f k8s/07-database/mariadb-config.yaml
 kubectl apply -f k8s/07-database/mariadb-statefulset.yaml
 echo -e "${GREEN}✓ Database manifests applied${NC}"
