@@ -359,7 +359,11 @@ function RequestForm({ onSaved }: { onSaved: () => void }) {
           )}
         </fieldset>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <DialogFooter>
         <Button onClick={save} disabled={busy}>
           {busy ? "Création…" : "Créer la demande"}

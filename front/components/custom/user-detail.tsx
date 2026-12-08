@@ -163,6 +163,7 @@ export function UserDetail({
             </div>
             {message && (
               <p
+                role="alert"
                 className={
                   message.ok
                     ? "text-sm text-primary"

@@ -123,7 +123,11 @@ export function LoginForm() {
                 </FormItem>
               )}
             />
-            {error && <p className="text-destructive text-sm">{error}</p>}
+            {error && (
+              <p role="alert" className="text-destructive text-sm">
+                {error}
+              </p>
+            )}
           </CardContent>
           <CardFooter className="flex flex-col gap-2">
             <Button type="submit" className="w-full" disabled={submitting}>

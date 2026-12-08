@@ -519,7 +519,11 @@ export function ThreadView({
           <p className="text-[10px] text-muted-foreground">
             Entrée pour envoyer, Maj + Entrée pour aller à la ligne.
           </p>
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
         </div>
       ) : (
         <p className="flex items-center gap-2 border-t p-3 text-sm text-muted-foreground">
@@ -631,6 +635,7 @@ function MessageRow({
           <div className="flex flex-col gap-1.5">
             <Textarea
               value={editing}
+              aria-label="Modifier le message"
               maxLength={MESSAGE_MAX}
               onChange={(e) => onEditChange(e.target.value)}
               onKeyDown={(e) => {
@@ -654,12 +659,13 @@ function MessageRow({
         ) : (
           <>
             {m.deleted && (
-              <p className="text-xs font-medium text-destructive">
+              <p role="alert" className="text-xs font-medium text-destructive">
                 Message supprimé, visible par les admins :
               </p>
             )}
             {m.body && (
               <p
+                role="alert"
                 className={cn(
                   "text-sm whitespace-pre-line break-words",
                   m.deleted && "rounded bg-destructive/5 px-2 py-1"

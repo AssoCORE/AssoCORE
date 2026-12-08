@@ -113,7 +113,11 @@ export function LoansList({
           </Label>
         )}
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {loans === null ? (
         <Skeleton className="h-24" />
       ) : loans.length === 0 ? (

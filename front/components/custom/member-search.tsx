@@ -51,6 +51,7 @@ export function MemberSearch({
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder}
         className="pl-8"
         disabled={disabled}
         aria-controls={listId}

@@ -152,8 +152,15 @@ export function AcceptInvitationForm({
         <form onSubmit={form.handleSubmit(onSubmit)}>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5 sm:col-span-2">
-              <span className="text-sm font-medium">Email</span>
-              <Input value={invitation.email} readOnly disabled />
+              <span id="invitation-email" className="text-sm font-medium">
+                Email
+              </span>
+              <Input
+                value={invitation.email}
+                readOnly
+                disabled
+                aria-labelledby="invitation-email"
+              />
             </div>
             {textFields.map((f) => (
               <FormField
@@ -252,7 +259,12 @@ export function AcceptInvitationForm({
             </p>
 
             {error && (
-              <p className="text-sm text-destructive sm:col-span-2">{error}</p>
+              <p
+                role="alert"
+                className="text-sm text-destructive sm:col-span-2"
+              >
+                {error}
+              </p>
             )}
           </CardContent>
           <CardFooter className="mt-4">

@@ -358,7 +358,11 @@ function ExpenseForm({
           </p>
         </div>
 
-        {error && <p className={cn("text-sm text-destructive")}>{error}</p>}
+        {error && (
+          <p role="alert" className={cn("text-sm text-destructive")}>
+            {error}
+          </p>
+        )}
       </div>
 
       <SheetFooter className="border-t sm:flex-row sm:justify-end">

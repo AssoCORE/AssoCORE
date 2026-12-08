@@ -225,7 +225,11 @@ function ManualForm({ onSaved }: { onSaved: (p: PaymentOut) => void }) {
           />
         </div>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <DialogFooter>
         <Button onClick={save} disabled={busy}>
           {busy ? "Enregistrement…" : "Enregistrer le paiement"}
@@ -327,7 +331,11 @@ function RefundForm({
                 : ""
           : "Un remboursement partiel ne change rien d’autre."}
       </p>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <DialogFooter>
         {confirming ? (
           <Button variant="destructive" onClick={refund} disabled={busy}>

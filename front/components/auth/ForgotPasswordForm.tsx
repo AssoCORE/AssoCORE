@@ -93,7 +93,11 @@ export function ForgotPasswordForm() {
                   </FormItem>
                 )}
               />
-              {error && <p className="text-destructive text-sm">{error}</p>}
+              {error && (
+                <p role="alert" className="text-destructive text-sm">
+                  {error}
+                </p>
+              )}
             </CardContent>
             <CardFooter className="mt-4">
               <Button

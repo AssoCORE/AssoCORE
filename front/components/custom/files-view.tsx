@@ -454,7 +454,10 @@ export function FilesView({
               </section>
             )}
             {actionError && (
-              <p className="border-b border-border px-4 py-2 text-sm text-destructive">
+              <p
+                role="alert"
+                className="border-b border-border px-4 py-2 text-sm text-destructive"
+              >
                 {actionError}
               </p>
             )}

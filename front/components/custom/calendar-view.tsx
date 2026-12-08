@@ -154,7 +154,11 @@ export function CalendarView({
             </Button>
           </div>
         </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
 
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto pr-1">
           {reminders === null ? (
@@ -339,7 +343,11 @@ function ReminderForm({ day, onDone }: { day?: Date; onDone: () => void }) {
               </FormItem>
             )}
           />
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
           <Button type="submit" disabled={pending}>
             {pending ? "Enregistrement…" : "Créer le rappel"}
           </Button>

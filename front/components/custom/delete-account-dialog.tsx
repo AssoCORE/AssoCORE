@@ -115,7 +115,11 @@ export function DeleteAccountDialog({
               autoComplete="off"
             />
           </div>
-          {error && <p className="text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-destructive">
+              {error}
+            </p>
+          )}
         </div>
 
         <DialogFooter>

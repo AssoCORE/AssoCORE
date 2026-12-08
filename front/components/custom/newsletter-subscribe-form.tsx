@@ -81,7 +81,11 @@ export function NewsletterSubscribeForm() {
             onChange={(e) => setName(e.target.value)}
           />
         </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <Button type="submit" disabled={busy}>
           {busy ? "Envoi…" : "M’inscrire"}
         </Button>

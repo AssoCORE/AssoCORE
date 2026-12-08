@@ -21,12 +21,24 @@ export function AppShell({
   useNotificationToasts();
   return (
     <SidebarProvider>
+      {/* Keyboard users skip the sidebar and top bar; visible only on focus. */}
+      <a
+        href="#contenu"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:shadow-md focus:ring-2 focus:ring-ring"
+      >
+        Aller au contenu
+      </a>
       <AppSidebar />
+      {/* SidebarInset is already the <main> landmark: the page area is a div. */}
       <SidebarInset className="flex min-h-svh flex-col bg-background">
         <TopBar notifications={notifications} unreadCount={unreadCount} />
-        <main className="flex flex-1 flex-col p-3 sm:p-4 md:p-6">
+        <div
+          id="contenu"
+          tabIndex={-1}
+          className="flex flex-1 flex-col p-3 outline-none sm:p-4 md:p-6"
+        >
           {children}
-        </main>
+        </div>
       </SidebarInset>
       <Toaster position="bottom-right" closeButton />
     </SidebarProvider>

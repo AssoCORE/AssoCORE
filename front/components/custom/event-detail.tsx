@@ -149,7 +149,11 @@ export function EventDetail({ event }: { event: EventOut }) {
                 Cet évènement est terminé.
               </p>
             )}
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -175,7 +179,11 @@ function RegistrantsCard({ eventId }: { eventId: number }) {
             </a>
           </Button>
         </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         {registrants === null && !error && (
           <p className="text-sm text-muted-foreground">Chargement…</p>
         )}

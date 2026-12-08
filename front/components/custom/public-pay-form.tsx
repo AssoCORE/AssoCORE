@@ -87,7 +87,11 @@ export function PublicPayForm({ request: r }: { request: PaymentRequestOut }) {
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <Button type="submit">Payer par carte</Button>
       </form>
     </PublicCard>

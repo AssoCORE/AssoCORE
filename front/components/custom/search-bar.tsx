@@ -55,6 +55,7 @@ export function SearchBar({
         <Input
           type="search"
           placeholder={placeholder}
+          aria-label={placeholder}
           value={value}
           onChange={(e) => onChange?.(e.target.value)}
           className="h-10 border-transparent bg-transparent pl-9 shadow-none focus-visible:ring-0"

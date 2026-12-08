@@ -189,7 +189,11 @@ export function UsersTable({ users }: { users: UserOut[] }) {
 
   return (
     <>
-      {error && <p className="px-4 py-2 text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="px-4 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {notice && <p className="px-4 py-2 text-sm text-primary">{notice}</p>}
       <DataTable columns={columns} data={users} rowKey={(u) => String(u.id)} />
     </>

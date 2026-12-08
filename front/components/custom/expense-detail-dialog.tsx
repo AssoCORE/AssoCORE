@@ -304,7 +304,11 @@ function Detail({
         </div>
       )}
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {finance &&
         own &&
         (e.status === "pending" || e.status === "approved") && (

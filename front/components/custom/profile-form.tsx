@@ -161,6 +161,7 @@ export function ProfileForm({ user }: { user: UserOut }) {
           </Button>
           {message && (
             <p
+              role="alert"
               className={
                 message.ok ? "text-sm text-primary" : "text-sm text-destructive"
               }

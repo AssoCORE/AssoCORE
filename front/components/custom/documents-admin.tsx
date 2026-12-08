@@ -214,7 +214,10 @@ function DocumentsList({ invoicesOnly }: { invoicesOnly: boolean }) {
         </div>
 
         {error && (
-          <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          >
             {error}
             {missing.length > 0 && (
               <>
@@ -596,7 +599,11 @@ function InvoiceEditor({
           </span>
         </div>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <DialogFooter>
         <Button onClick={save}>Enregistrer le brouillon</Button>
       </DialogFooter>
@@ -634,7 +641,11 @@ function ContactsAdmin() {
             <Plus /> Nouveau contact
           </Button>
         </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <ul className="divide-y">
           {contacts.map((c) => (
             <li key={c.id} className="flex items-center gap-3 py-2">
@@ -786,7 +797,11 @@ function ContactForm({
           />
         </div>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <DialogFooter>
         <Button onClick={save}>Enregistrer</Button>
       </DialogFooter>

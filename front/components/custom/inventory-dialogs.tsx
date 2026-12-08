@@ -311,7 +311,9 @@ function ItemForm({
           </p>
         </div>
         {error && (
-          <p className="text-sm text-destructive sm:col-span-2">{error}</p>
+          <p role="alert" className="text-sm text-destructive sm:col-span-2">
+            {error}
+          </p>
         )}
       </div>
       <SheetFooter className="border-t sm:flex-row sm:justify-end">
@@ -452,7 +454,11 @@ function MovementForm({
           />
         </div>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <DialogFooter>
         <Button onClick={save} disabled={busy}>
           {busy ? "Enregistrement…" : "Enregistrer"}
@@ -596,7 +602,11 @@ function BorrowForm({
           </div>
         )}
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <DialogFooter>
         <Button onClick={save} disabled={busy}>
           {busy

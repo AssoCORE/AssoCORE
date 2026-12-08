@@ -116,6 +116,7 @@ export function UsersSearch() {
       </div>
       {message && (
         <p
+          role="alert"
           className={
             message.ok ? "text-sm text-primary" : "text-sm text-destructive"
           }

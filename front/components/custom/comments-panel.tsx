@@ -159,6 +159,7 @@ export function CommentsPanel({
                     <div className="flex flex-col gap-1.5">
                       <Textarea
                         value={editing.body}
+                        aria-label="Modifier le commentaire"
                         maxLength={COMMENT_MAX}
                         onChange={(e) =>
                           setEditing({ id: c.id, body: e.target.value })
@@ -240,6 +241,7 @@ export function CommentsPanel({
             maxLength={COMMENT_MAX}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Écrire un commentaire…"
+            aria-label="Commentaire"
             rows={2}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) post();

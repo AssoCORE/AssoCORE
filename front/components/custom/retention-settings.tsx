@@ -105,7 +105,11 @@ export function RetentionSettings({
                       {rule.legalBasis}
                     </p>
                   )}
-                  {error && <p className="text-xs text-destructive">{error}</p>}
+                  {error && (
+                    <p role="alert" className="text-xs text-destructive">
+                      {error}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <Input

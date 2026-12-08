@@ -184,6 +184,7 @@ function Editor({
       <div className="flex gap-2">
         <Input
           placeholder="Nouvelle catégorie"
+          aria-label="Nouvelle catégorie"
           value={newName}
           maxLength={60}
           onChange={(e) => setNewName(e.target.value)}
@@ -193,7 +194,11 @@ function Editor({
           <Plus /> Ajouter
         </Button>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

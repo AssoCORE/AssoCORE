@@ -92,6 +92,7 @@ export function SubscribersAdmin({
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Rechercher une adresse ou un nom…"
+              aria-label="Rechercher un abonné"
               className="pl-8"
             />
           </div>

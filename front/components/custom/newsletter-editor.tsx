@@ -555,7 +555,11 @@ export function NewsletterEditor({
                   <p className="text-xs text-muted-foreground">{blocker}</p>
                 )}
                 {notice && <p className="text-sm text-primary">{notice}</p>}
-                {error && <p className="text-sm text-destructive">{error}</p>}
+                {error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
               </CardContent>
             </Card>
           )}
@@ -600,7 +604,11 @@ export function NewsletterEditor({
               onChange={(e) => setWhen(e.target.value)}
             />
           </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setScheduling(false)}>
               Annuler

@@ -172,6 +172,7 @@ export function AccountSettings({ link }: { link: NcLinkStatus | null }) {
 
       {message && (
         <p
+          role="alert"
           className={
             message.ok ? "text-sm text-primary" : "text-sm text-destructive"
           }

@@ -92,7 +92,11 @@ export function EventCard({ event }: { event: EventOut }) {
               </Button>
             )}
           </div>
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
         </div>
       </CardContent>
     </Card>

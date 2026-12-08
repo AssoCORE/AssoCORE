@@ -156,7 +156,11 @@ export function InvitationsPanel({
           ))}
         </div>
 
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
 
         {shown.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
@@ -329,7 +333,7 @@ function InviteDialog({
               )}
             </p>
             {tooMany && (
-              <p className="text-xs text-destructive">
+              <p role="alert" className="text-xs text-destructive">
                 {BULK_INVITE_MAX} adresses maximum par envoi.
               </p>
             )}
