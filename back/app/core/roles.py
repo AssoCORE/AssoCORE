@@ -24,8 +24,21 @@ ROLE_STAFF = "staff"
 ROLE_MEMBER = "member"
 # Sends newsletters (F5), posts and moderates the feed (F9).
 ROLE_COMMUNICATION = "communication"
+# Keeps the books (B0): decides expenses, sets budgets, records payments, issues
+# invoices. Several members may hold it.
+ROLE_TREASURER = "treasurer"
 
-DEFAULT_ROLES = (ROLE_ADMIN, ROLE_STAFF, ROLE_COMMUNICATION, ROLE_MEMBER)
+DEFAULT_ROLES = (
+    ROLE_ADMIN,
+    ROLE_STAFF,
+    ROLE_COMMUNICATION,
+    ROLE_TREASURER,
+    ROLE_MEMBER,
+)
+
+# Finance permissions (B0): every finance route is gated on these, so admins keep
+# full access and nobody needs to be admin to keep the books. Staff get none.
+FINANCE_ROLES = (ROLE_TREASURER, ROLE_ADMIN)
 
 # Newsletter permissions (F5): writers draft, senders also send and manage subscribers.
 NEWSLETTER_WRITERS = (ROLE_STAFF, ROLE_COMMUNICATION, ROLE_ADMIN)
@@ -47,6 +60,7 @@ ROLE_LABELS = {
     ROLE_ADMIN: "Admin",
     ROLE_STAFF: "Staff",
     ROLE_COMMUNICATION: "Communication",
+    ROLE_TREASURER: "Trésorier",
     ROLE_MEMBER: "Membre",
 }
 

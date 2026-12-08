@@ -35,6 +35,8 @@ Cross-cutting backend work that the features build on.
 
 ## Step 3 — Finance
 
+Prerequisite (B0): backend done. `treasurer` role and `FINANCE_ROLES`, configurable fiscal year (September by default).
+
 | ID | Feature | Notes |
 |----|---------|-------|
 | F10 | **Invoicing** | Automated PDF generation |

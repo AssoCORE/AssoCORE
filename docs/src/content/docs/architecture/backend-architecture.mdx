@@ -22,7 +22,8 @@ back/
 │   │   ├── mail.py          # send_mail() via aiosmtplib — MAIL_ENABLED gate, never raises
 │   │   ├── pagination.py    # paginate() + limit_param() / offset_param() for list endpoints
 │   │   ├── rate_limit.py    # slowapi Limiter instance (key = remote IP)
-│   │   ├── roles.py         # Role name constants — admin, staff, member
+│   │   ├── roles.py         # Role names and permission groups, set_roles() — admin, staff, communication, treasurer, member
+│   │   ├── finance.py       # Fiscal year: fiscal_year_of(), bounds, the start-month lock
 │   │   ├── redis_client.py  # Process-wide async Redis client (auth state on DB 1)
 │   │   ├── crypto.py        # Fernet encrypt/decrypt for Nextcloud app passwords
 │   │   └── nextcloud.py     # NC client factory, password derivation, account provisioning
@@ -338,6 +339,17 @@ follow their roles through `sync` jobs in the `nextcloud_jobs` queue.
 | GET | `/nextcloud/link/status` | required | Check link status |
 | DELETE | `/nextcloud/link/` | required | Unlink |
 
+### Finance (`/finance`)
+
+Money is stored in integer cents. Finance routes are gated on `FINANCE_ROLES` (`treasurer`, `admin`); staff get no
+finance rights by default. A fiscal year starts on the first day of the `fiscal_year_start_month` setting
+(September by default) and is named after the year it starts in: `2026` runs from 2026-09-01 to 2027-08-31.
+Changing the start month answers 409 once a document has been issued in the current fiscal year.
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/finance/fiscal-year?date=` | required | `{year, start, end}` of the fiscal year containing `date` (today by default) |
+
 ### Health (`/health`, `/ready`)
 
 | Method | Path | Description |
@@ -357,7 +369,7 @@ follow their roles through `sync` jobs in the `nextcloud_jobs` queue.
   </Card>
 
   <Card title="RBAC" icon="puzzle">
-    Three roles: `admin`, `staff`, `member`. `require_roles` / `require_admin` FastAPI dependencies gate routes. Put the gate in `APIRouter(dependencies=[...])` so new routes cannot forget it.
+    Five roles: `admin`, `staff`, `communication`, `treasurer`, `member`. `require_roles` / `require_admin` FastAPI dependencies gate routes. Put the gate in `APIRouter(dependencies=[...])` so new routes cannot forget it.
   </Card>
 
   <Card title="Rate limiting" icon="approve-check">

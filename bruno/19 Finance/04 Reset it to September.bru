@@ -1,0 +1,28 @@
+meta {
+  name: Reset it to September
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/settings/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "fiscal_year_start_month": null
+  }
+}
+
+tests {
+  test("is back to September", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.values.fiscal_year_start_month).to.equal(9);
+  });
+}
+
+docs {
+  Leaves the stack as the run found it.
+}
