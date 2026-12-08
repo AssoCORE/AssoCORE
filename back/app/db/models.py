@@ -1535,7 +1535,9 @@ class StripeCustomerDeletion(Base):
 
 class FormerMemberWarning(Base):
     """A former member was told their account will be deleted. `last_valid_until`
-    is their membership's end when warned: a renewal since then voids the warning."""
+    is when their time without a membership started when warned: their last
+    period's end, or, if they never had one, their `membership_clocks` start. A
+    renewal since then voids the warning."""
 
     __tablename__ = "former_member_warnings"
 
@@ -1635,3 +1637,17 @@ class DonationMessage(Base):
     created_at = Column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
     )
+
+
+class MembershipClock(Base):
+    """For an account holding only `member` that never had a membership: the day
+    its time without one started counting (#400). Started by the daily dues purge
+    once the association uses dues, so nobody's clock predates them; dropped once
+    the account pays or gains another role. `users` has no creation date."""
+
+    __tablename__ = "membership_clocks"
+
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    since = Column(Date, nullable=False)

@@ -15,9 +15,10 @@ Subscriptions:
   one-off payment that saves the card, and once it is paid the webhook creates
   the subscription, anchored to the next fiscal-year start.
 
-Former members (only the `member` role, at least one period, none for
+Former members (only the `member` role, no period for
 `former_member_retention_months`) are warned by email 30 days before their account
-is deleted.
+is deleted. For an account that never had a period, the time counts from its
+`membership_clocks` start, which exists only once the association uses dues.
 """
 
 import calendar
@@ -40,6 +41,7 @@ from app.core.worker import poller, utcnow
 from app.db.models import (
     FormerMemberWarning,
     Membership,
+    MembershipClock,
     MembershipPlan,
     Payment,
     Role,
@@ -646,9 +648,14 @@ async def purge_subscriptions(
     return len(ids)
 
 
+def _member_only():
+    return ~User.roles.any(Role.name != ROLE_MEMBER)
+
+
 def _former_members(cutoff: date):
-    """(user ID, last day of membership) for accounts holding only `member`,
-    whose last period ended before `cutoff`."""
+    """(user ID, day their time without a membership started) for accounts holding
+    only `member` and no live subscription, where that day is before `cutoff`: the
+    end of their last period, or, for those who never had one, their clock's start."""
     last = (
         select(
             Membership.user_id.label("uid"),
@@ -657,12 +664,14 @@ def _former_members(cutoff: date):
         .group_by(Membership.user_id)
         .subquery()
     )
+    since = func.coalesce(last.c.last, MembershipClock.since)
     return (
-        select(last.c.uid, last.c.last)
-        .join(User, User.id == last.c.uid)
+        select(User.id, since)
+        .outerjoin(last, last.c.uid == User.id)
+        .outerjoin(MembershipClock, MembershipClock.user_id == User.id)
         .where(
-            last.c.last < cutoff,
-            ~User.roles.any(Role.name != ROLE_MEMBER),
+            since < cutoff,
+            _member_only(),
             ~select(Subscription.id)
             .where(Subscription.user_id == User.id, Subscription.status.in_(LIVE))
             .exists(),
@@ -670,15 +679,53 @@ def _former_members(cutoff: date):
     )
 
 
+async def start_clocks(session: AsyncSession, today: date) -> None:
+    """Start the clock of every `member`-only account that never had a membership,
+    once the association uses dues (a plan exists); drop the clocks of those who
+    paid or hold another role. Without any plan every clock goes: an association
+    without dues deletes no one for not paying them."""
+    has_membership = select(Membership.id).where(Membership.user_id == User.id).exists()
+    if await session.scalar(select(MembershipPlan.id).limit(1)) is None:
+        await session.execute(delete(MembershipClock))
+        await session.commit()
+        return
+    await session.execute(
+        delete(MembershipClock).where(
+            MembershipClock.user_id.in_(
+                select(User.id).where(has_membership | ~_member_only())
+            )
+        )
+    )
+    new = (
+        (
+            await session.execute(
+                select(User.id).where(
+                    _member_only(),
+                    ~has_membership,
+                    ~select(MembershipClock.user_id)
+                    .where(MembershipClock.user_id == User.id)
+                    .exists(),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    session.add_all(MembershipClock(user_id=uid, since=today) for uid in new)
+    await session.commit()
+
+
 async def purge_former_members(
     session: AsyncSession, months: int, now: datetime | None = None
 ) -> int:
-    """Warn former members 30 days before their account goes, then delete it."""
+    """Warn former members, and members who never paid since dues exist, 30 days
+    before their account goes, then delete it."""
     from app.core.erasure import erase_user
     from app.routes.user import _deletable_user_q
 
     now = now or utcnow()
     today = now.date()
+    await start_clocks(session, today)
     keep = timedelta(days=30 * months)
     # A renewal since the warning voids it.
     warned = {
@@ -706,9 +753,15 @@ async def purge_former_members(
             )
             await session.commit()
             deletion = max(last + keep, today + FORMER_MEMBER_WARNING)
+            paid_once = await last_until(session, uid) is not None
+            why = (
+                f"votre dernière adhésion ayant pris fin le {_fr(last)}"
+                if paid_once
+                else f"aucune cotisation n'ayant été payée depuis le {_fr(last)}"
+            )
             text = (
-                f"Votre compte sera supprimé le {_fr(deletion)}, votre dernière adhésion "
-                f"ayant pris fin le {_fr(last)}. Renouvelez votre cotisation pour le garder"
+                f"Votre compte sera supprimé le {_fr(deletion)}, {why}. "
+                "Payez votre cotisation pour le garder"
             )
             await notify_many(session, [uid], text, link=LINK)
             await send_mail(
@@ -778,6 +831,7 @@ async def _export(session: AsyncSession, user) -> dict:
     ).scalars()
     customer = await session.get(StripeCustomer, user.id)
     warning = await session.get(FormerMemberWarning, user.id)
+    clock = await session.get(MembershipClock, user.id)
     return {
         "periods": [
             {
@@ -803,6 +857,7 @@ async def _export(session: AsyncSession, user) -> dict:
         ],
         "stripe_customer": customer.customer_id if customer else None,
         "deletion_warned_at": _iso(warning.warned_at) if warning else None,
+        "no_membership_since": _iso(clock.since) if clock else None,
     }
 
 
@@ -815,5 +870,5 @@ async def _erase(session: AsyncSession, user: User) -> None:
     if customer is not None:
         session.add(StripeCustomerDeletion(customer_id=customer.customer_id))
         await session.delete(customer)
-    for model in (Membership, Subscription, FormerMemberWarning):
+    for model in (Membership, Subscription, FormerMemberWarning, MembershipClock):
         await session.execute(delete(model).where(model.user_id == user.id))
