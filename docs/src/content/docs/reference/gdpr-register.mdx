@@ -374,6 +374,22 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Rectification** | The treasurer edits a request, closes it, or adds members to it |
 | **Where** | `payment_requests`, `payment_request_targets` tables; `back/app/core/payment_requests.py`, `back/app/routes/payment_requests.py`, the public link's routes in `back/app/routes/public.py` |
 
+### Donations
+
+| | |
+|---|---|
+| **Purpose** | Receive gifts from anyone, thank the donor, and let the treasurers follow them |
+| **Lawful basis** | Performance of the gift, at the donor's request (art. 6(1)(b)); the donation itself is an accounting record under *Payments* (legal obligation) |
+| **People concerned** | Donors, with or without an account |
+| **Data** | The donor's name and email and the amount, on the payment (see *Payments*). Optionally, a message they write. A donation is never linked to an account by matching emails |
+| **Recipients** | Treasurers and admins (`GET /payment/`, the message in `GET /payment/{id}`). The donor gets a thank-you email; the treasurers a notification with the amount, not the name |
+| **Processors** | Stripe, for the card payment; the SMTP relay, for the thank-you email (see Processors) |
+| **Retention** | The donation: as an accounting record (see *Payments*). The message: 12 months after it was given by default (`donation_message_retention_months`, `purge_donation_messages`), and with its payment if that goes first |
+| **Export** | `donation_messages`, for a member whose donation was recorded on their account. A donor without an account asks the association, which reads it from `GET /payment/` |
+| **Erasure** | A member's messages go with their account. A donor without an account asks the association; the donation stays as an accounting record, and their message can be deleted |
+| **Rectification** | Payments aren't edited (see *Payments*) |
+| **Where** | `payments`, `donation_messages` tables; `back/app/core/donations.py`, `POST /public/donation/checkout` in `back/app/routes/public.py` |
+
 ## Storage
 
 ### Nextcloud files
@@ -472,6 +488,7 @@ applies at the next daily purge; for the three Nextcloud periods, when Nextcloud
 | Rejected and canceled expense requests, with their receipts | 12 months after the decision | 1–120 months | `expense_request_retention_months` | `purge_closed_expense_requests` |
 | A former member's account, with everything this register attaches to it | 36 months after their last membership ended, warned 30 days before | 12–120 months | `former_member_retention_months` | `purge_dues` |
 | Closed payment requests, with the members they asked (their payments stay) | 12 months after closing | 1–120 months | `payment_request_retention_months` | `purge_payment_requests` |
+| A donor's message (the donation stays) | 12 months after the donation | 1–120 months | `donation_message_retention_months` | `purge_donation_messages` |
 | Payments never completed (failed, canceled, abandoned checkouts) | 30 days after they were started | 1–365 days | `payment_attempt_retention_days` | `purge_payments` |
 | Payments, paid expenses and their receipts (accounting records, Code de commerce L123-22) | 10 years after the end of their fiscal year | 10–30 years | `accounting_retention_years` | `purge_payments`, `purge_expense_accounting_records` |
 
@@ -485,7 +502,7 @@ the fields each one needs.
 | Processor | Receives | For |
 |---|---|---|
 | Hosting provider of the server (filled in by the association deploying AssoCORE) | Everything AssoCORE stores, at rest and in transit | Running the service. Hosting inside the EU (or with art. 46 safeguards) is required |
-| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations, newsletter confirmations). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
+| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations, newsletter confirmations, dues reminders, donation thank-yous). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
 | Stripe (once the association's account exists, #282; until then nothing is sent) | The amount, the payment's label, the payer's email where Checkout prefills it or a subscriber's Customer needs one, and the card details the payer types into Stripe's own page | Card payments, subscriptions to dues, the Customer Portal and refunds. Stripe receives no other member data, and a deleted account's Customer is deleted at Stripe |
 
 In development, mail goes to Mailpit, a local container that catches it and sends nothing out.

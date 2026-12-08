@@ -192,6 +192,12 @@ class AppSettings(BaseModel):
         le=120,
         description="A closed payment request (deactivated or past its end), with the list of members it asked, is deleted this many months (30 days each) after it closed. Its payments stay",
     )
+    donation_message_retention_months: int = Field(
+        12,
+        ge=1,
+        le=120,
+        description="The message a donor leaves with a donation is deleted this many months (30 days each) after it was given. The donation itself is an accounting record",
+    )
     # The legal floor: Code de commerce L123-22.
     accounting_retention_years: int = Field(
         10,
