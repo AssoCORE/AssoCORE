@@ -1,0 +1,28 @@
+meta {
+  name: The accountant's export
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/expense/export.csv?fiscal_year={{fiscalYear}}
+  body: none
+  auth: inherit
+}
+
+params:query {
+  fiscal_year: {{fiscalYear}}
+}
+
+tests {
+  test("is a CSV with one line per movement", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-type"]).to.contain("text/csv");
+    expect(res.body.split("\n")[0]).to.contain("date,type,kind,category,label");
+  });
+}
+
+docs {
+  Paid expenses and income of the year, amounts in euros, for the accountant. Text a spreadsheet would run as a
+  formula is quoted. Members and staff get 403.
+}

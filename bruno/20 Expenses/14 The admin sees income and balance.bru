@@ -1,0 +1,28 @@
+meta {
+  name: The admin sees income and balance
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/budget/summary?fiscal_year={{fiscalYear}}
+  body: none
+  auth: inherit
+}
+
+params:query {
+  fiscal_year: {{fiscalYear}}
+}
+
+tests {
+  test("adds income and the balance", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.income).to.be.an("object");
+    expect(res.body.balance).to.equal(res.body.income_total - res.body.total.spent);
+  });
+}
+
+docs {
+  Finance roles also see the money received, per payment kind and net of refunds, and the balance. The member's
+  view (11) has `null` there. Income is counted by the fiscal year of each payment's date.
+}
