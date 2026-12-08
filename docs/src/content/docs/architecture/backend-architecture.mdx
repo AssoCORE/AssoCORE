@@ -25,6 +25,8 @@ back/
 │   │   ├── roles.py         # Role names and permission groups, set_roles() — admin, staff, communication, treasurer, member
 │   │   ├── finance.py       # Fiscal year: fiscal_year_of(), bounds, the start-month lock
 │   │   ├── expenses.py      # Expense requests and budgets (F12): summary, purges, export, erasure
+│   │   ├── payments.py      # Payments (F11): kinds, succeed/fulfil/refund, webhook handlers, purges
+│   │   ├── stripe_client.py # The Stripe calls behind one interface; a fake without STRIPE_SECRET_KEY
 │   │   ├── redis_client.py  # Process-wide async Redis client (auth state on DB 1)
 │   │   ├── crypto.py        # Fernet encrypt/decrypt for Nextcloud app passwords
 │   │   └── nextcloud.py     # NC client factory, password derivation, account provisioning
@@ -371,6 +373,23 @@ Finance roles decide, never on their own request; approving above the category's
 | GET / POST / PUT / DELETE | `/budget/category/` | submitters read, finance write | Categories; one with expenses is archived, not deleted |
 | PUT / DELETE | `/budget/{fiscal_year}/{category_id}` | finance | A category's budget for a year |
 | GET | `/budget/summary?fiscal_year=` | submitters | Allocated, committed, spent and remaining, per category and in total |
+
+### Payments (`/payment`)
+
+One `payments` table for every kind (dues, ticket, donation, request, invoice) and method (Stripe, cash, cheque,
+transfer). `core/payments.py` `succeed()` → `fulfil()` is the only path from money received to its effect; each kind
+registers its effect with `payment_kind()`. A card payment succeeds only through the signed webhook, found by its
+Checkout session; replays are ignored (`stripe_events`). A full refund undoes the effect. Stripe sits behind
+`core/stripe_client.py`, a local fake when `STRIPE_SECRET_KEY` is empty.
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| POST | `/payment/webhook` | Stripe signature | `checkout.session.completed` / `expired`, `charge.refunded` (dashboard refunds) |
+| GET | `/payment/me` | required | My payments |
+| GET | `/payment/?kind=&status=&method=&fiscal_year=&from=&to=` | finance | Every payment |
+| GET | `/payment/{id}` | payer, finance | One payment |
+| POST | `/payment/manual` | finance | Record cash, a cheque or a transfer; fulfilled like a card payment |
+| POST | `/payment/{id}/refund` | finance | Refund all or part; card payments through Stripe |
 
 ### Health (`/health`, `/ready`)
 

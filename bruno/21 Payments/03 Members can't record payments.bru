@@ -1,0 +1,35 @@
+meta {
+  name: Members can't record payments
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/payment/manual
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "kind": "donation",
+    "method": "cash",
+    "amount_cents": 2000,
+    "paid_at": "2026-01-15",
+    "payer_name": "Jeanne"
+  }
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  Cash, cheques and transfers are recorded by the treasurer or an admin, and fulfilled exactly like a card payment.
+}

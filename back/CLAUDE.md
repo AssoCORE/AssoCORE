@@ -126,6 +126,17 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
   `/budget/category/...` route must stay above `/budget/{fiscal_year}/{category_id}`: FastAPI tries routes in order
   and answers 422 on the first whose pattern matches, without trying the next.
 
+## Payments
+
+- `core/payments.py` `succeed()` is the only way a payment becomes `succeeded`, and its `fulfil()` the only code
+  applying the effect. A feature selling something registers `payment_kind("ticket", apply=, undo=, after=,
+  manual=)`: `apply`/`undo` run in the transaction and must be safe to repeat, `after` (mail, notifications) runs
+  after the commit. Stripe events go to `@on_stripe_event("invoice.paid")` handlers, which commit their own work.
+- A card payment is found by its Checkout session or invoice ID from the signed webhook, never by metadata or a
+  redirect. `start_checkout()` opens one for a pending payment and sets the 30-minute hold.
+- Stripe calls go through `core/stripe_client.py` `get_stripe()`; tests install a `FakeStripe` with `set_stripe()`.
+  The real client runs the sync SDK in a thread: the SDK's async calls need httpx, which production doesn't ship.
+
 ## Accounts and invitations
 
 - Accounts are created by invitation (A2): staff and admins `POST /invitation/`, the invitee accepts at

@@ -1,0 +1,31 @@
+meta {
+  name: A donation needs a donor
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/payment/manual
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "kind": "donation",
+    "method": "cash",
+    "amount_cents": 2000,
+    "paid_at": "2026-01-15"
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}
+
+docs {
+  A member (`user_id`) or the donor's name. This walk-through records no payment: a completed one is an accounting
+  record, kept 10 years after its fiscal year even if refunded, so each run would leave one behind.
+}
