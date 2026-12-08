@@ -1,9 +1,12 @@
 import { CircleX } from "lucide-react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { PublicCard } from "@/components/custom/public-card";
 import { PublicPayForm } from "@/components/custom/public-pay-form";
 import { mockPublicRequest } from "@/lib/mock/requests";
+
+export const metadata: Metadata = { title: "Paiement" };
 
 // Public payment link (#313). Mock until #310 adds GET /public/pay/{token};
 // try /pay/repas-2026 (open) and /pay/tombola (inactive).

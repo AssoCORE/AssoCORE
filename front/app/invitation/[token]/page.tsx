@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AcceptInvitationForm } from "@/components/auth/AcceptInvitationForm";
@@ -12,6 +13,8 @@ import {
 import { readDetail } from "@/lib/api";
 import { BackendError, backendFetch } from "@/lib/backend";
 import type { PublicInvitationOut } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Invitation" };
 
 // Public: proxy.ts lets /invitation through. The backend answers 404 alike for an
 // unknown, expired, revoked or already used token, so the page can't tell them apart.

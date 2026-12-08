@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import {
@@ -6,6 +7,8 @@ import {
 } from "@/components/custom/newsletter-editor";
 import { apiJson, query } from "@/lib/api";
 import type { EventOut, Page } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Rédiger la newsletter" };
 
 // Writers only, through the (manage) layout (#263, #264). The audience lists
 // upcoming events from the real API; the newsletter itself is mock data.

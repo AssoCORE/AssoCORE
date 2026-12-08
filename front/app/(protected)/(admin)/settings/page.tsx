@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import {
   AssociationIdentitySettings,
   TaxReceiptSettingsCard,
@@ -8,6 +9,8 @@ import { RetentionSettings } from "@/components/custom/retention-settings";
 import { DEFAULT_FISCAL_YEAR_START_MONTH } from "@/lib/finance";
 import { retentionRules } from "@/lib/mock/retention";
 import { mockRoleQuotas } from "@/lib/mock/storage";
+
+export const metadata: Metadata = { title: "Paramètres" };
 
 const isStorage = (key: string) => key.startsWith("nextcloud_");
 

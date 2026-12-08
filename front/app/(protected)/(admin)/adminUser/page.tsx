@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { InvitationsPanel } from "@/components/custom/invitations-panel";
 import { StatCard } from "@/components/custom/stat-card";
 import { UsersSearch } from "@/components/custom/users-search";
@@ -8,6 +9,8 @@ import { listUsers } from "@/lib/auth/admin";
 import { mockDuesOf } from "@/lib/mock/payments";
 import { ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
 import type { InvitationOut, Page } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Gestion des adhérents" };
 
 export default async function AdminUserPage({
   searchParams,

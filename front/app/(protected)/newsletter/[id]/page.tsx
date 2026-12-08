@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { ChevronLeft } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -8,6 +9,8 @@ import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { mockNewsletterWeb } from "@/lib/mock/newsletter";
+
+export const metadata: Metadata = { title: "Newsletter" };
 
 // Read-only view of a sent newsletter, opened from its feed card (#229).
 // Mock until #261 adds GET /newsletter/{id}/web (try /newsletter/1).

@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { EventDetail } from "@/components/custom/event-detail";
 import { apiJson } from "@/lib/api";
 import { BackendError } from "@/lib/backend";
 import type { EventOut } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Évènement" };
 
 export default async function EventDetailPage({
   params,

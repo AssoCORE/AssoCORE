@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { CalendarView } from "@/components/custom/calendar-view";
 import { apiJson } from "@/lib/api";
 import type { EventOut, Page, ReminderOut } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Calendrier" };
 
 // The user's agenda: every event plus their own reminders. 200 is the backend's
 // MAX_PAGE_SIZE, the calendar needs the whole set rather than a page.

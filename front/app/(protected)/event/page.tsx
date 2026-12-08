@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { type EventFilter, EventsView } from "@/components/custom/events-view";
 import { apiJson, query } from "@/lib/api";
 import type { EventOut, Page } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Évènements" };
 
 const filters: Record<EventFilter, Record<string, boolean>> = {
   all: {},

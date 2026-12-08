@@ -1,7 +1,10 @@
 import { CircleX } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PublicCard } from "@/components/custom/public-card";
+
+export const metadata: Metadata = { title: "Paiement annulé" };
 
 // Where Stripe Checkout sends the payer back after "Retour". Public, so the
 // same page serves members and public payers (donations, payment links).

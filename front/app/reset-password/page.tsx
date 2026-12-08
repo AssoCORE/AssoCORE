@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { ResetPasswordForm } from "@/components/auth/ResetPasswordForm";
+
+export const metadata: Metadata = { title: "Nouveau mot de passe" };
 
 // Reachable signed in too: someone may open the emailed link in a browser that
 // still holds another session.

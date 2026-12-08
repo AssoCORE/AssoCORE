@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { NcAccountMenu } from "@/components/custom/nc-account-menu";
 import { NotWired } from "@/components/custom/not-wired";
 import { SharedFoldersAdmin } from "@/components/custom/shared-folders-admin";
@@ -15,6 +16,8 @@ import { apiJson } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { mockSharedFoldersAdmin, mockUsageOf } from "@/lib/mock/storage";
 import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = { title: "Stockage" };
 
 // Admins manage space and accounts, not members' files (least privilege,
 // art. 32): aggregates only, no file names (#174). The account list and the

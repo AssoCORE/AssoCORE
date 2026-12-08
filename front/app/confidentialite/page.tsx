@@ -7,7 +7,7 @@ import { formatDuration } from "@/lib/format";
 import { retentionRules } from "@/lib/mock/retention";
 
 export const metadata: Metadata = {
-  title: "Politique de confidentialité — AssoCORE",
+  title: "Politique de confidentialité",
 };
 
 // Public (proxy.ts lets it through): a member must be able to read it before

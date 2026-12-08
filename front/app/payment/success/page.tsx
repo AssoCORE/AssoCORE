@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { PaymentSuccess } from "@/components/custom/payment-success";
+
+export const metadata: Metadata = { title: "Paiement" };
 
 // Stripe's success URL. It decides nothing: the page waits until the webhook
 // has marked the payment succeeded (#291). Public, for public payers too.

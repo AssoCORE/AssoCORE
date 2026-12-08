@@ -1,4 +1,5 @@
 import { Bell, Calendar } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ActivityFeed } from "@/components/custom/activity-feed";
@@ -13,6 +14,8 @@ import { apiJson } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
 import { fullName } from "@/lib/roles";
 import type { EventOut, NotificationOut, Page } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Accueil" };
 
 export default async function Home() {
   const [user, events, notifications] = await Promise.all([

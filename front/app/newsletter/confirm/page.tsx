@@ -1,9 +1,12 @@
 import { CircleCheck, CircleX } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import { NotWired } from "@/components/custom/not-wired";
 import { PublicCard } from "@/components/custom/public-card";
 import { mockTokenAction } from "@/lib/mock/newsletter";
+
+export const metadata: Metadata = { title: "Inscription à la newsletter" };
 
 // Double opt-in, step 2: the link from the confirmation email lands here.
 // Mock until #260 adds GET /public/newsletter/confirm?token= (try "invalid").

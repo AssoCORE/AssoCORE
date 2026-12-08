@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { UserDetail } from "@/components/custom/user-detail";
@@ -5,6 +6,8 @@ import { apiJson } from "@/lib/api";
 import { BackendError } from "@/lib/backend";
 import { mockRoleHistory } from "@/lib/mock/roles";
 import type { UserOut } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Adhérent" };
 
 // Admin-only: the (admin) layout redirects others, and GET /user/{id} is
 // require_admin on the backend regardless.

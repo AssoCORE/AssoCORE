@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { ApiDocsView } from "@/components/custom/api-docs-view";
 import { NotWired } from "@/components/custom/not-wired";
 import { mockOpenApi } from "@/lib/mock/openapi";
+
+export const metadata: Metadata = { title: "Documentation API" };
 
 // Admin-only through the (admin) layout. The schema is a mock until #213.
 export default function ApiDocsPage() {

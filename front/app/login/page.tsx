@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { getCurrentUser } from "@/lib/auth/session";
+
+export const metadata: Metadata = { title: "Connexion" };
 
 export default async function LoginPage({
   searchParams,

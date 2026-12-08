@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import type { FileView } from "@/components/custom/file-category-list";
 import { FilesView } from "@/components/custom/files-view";
 import { apiJson, query } from "@/lib/api";
 import { BackendError } from "@/lib/backend";
 import type { StorageNode } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Dossiers" };
 
 export default async function FilePage({
   searchParams,

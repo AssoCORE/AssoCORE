@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -14,6 +15,8 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { mockSubscription } from "@/lib/mock/newsletter";
 import { fullName, initialsOf, labelOf } from "@/lib/roles";
 import type { EventOut, NcLinkStatus, Page, ReminderOut } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Profil" };
 
 export default async function ProfilePage() {
   const user = await getCurrentUser();
