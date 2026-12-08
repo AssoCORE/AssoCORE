@@ -1,14 +1,21 @@
+import { ShieldX } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
+
+import { PublicCard } from "@/components/custom/public-card";
+
+export const metadata: Metadata = { title: "Accès refusé" };
 
 export default function UnauthorizedPage() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6">
-      <h1 className="text-2xl font-semibold">
-        403 — You don&apos;t have access to this page
-      </h1>
-      <Link href="/" className="underline underline-offset-4">
-        Back to home
+    <PublicCard
+      icon={<ShieldX className="mx-auto size-10 text-muted-foreground" />}
+      title="Accès refusé"
+      description="Votre compte n’a pas le rôle nécessaire pour ouvrir cette page."
+    >
+      <Link href="/" className="text-sm underline underline-offset-4">
+        Retour à l’accueil
       </Link>
-    </div>
+    </PublicCard>
   );
 }
