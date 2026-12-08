@@ -71,6 +71,14 @@ Deploy the full AssoCORE application stack to Kubernetes. Covers MariaDB, Redis,
 
 ---
 
+### [Stripe Setup](./stripe-setup/)
+
+The Stripe keys AssoCORE needs, the dashboard settings, and how webhooks reach the backend in development and production.
+
+**Perfect for:** Setting up payments on a dev machine or a new deployment.
+
+---
+
 ## Coming Soon
 
 More guides are being added regularly. Topics will include:
