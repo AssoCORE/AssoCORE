@@ -1,0 +1,34 @@
+meta {
+  name: The fiscal year starts in September
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/finance/fiscal-year?date=2027-03-15
+  body: none
+  auth: bearer
+}
+
+params:query {
+  date: 2027-03-15
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("is named after the year it starts in", function () {
+    expect(res.body).to.deep.equal({ year: 2026, start: "2026-09-01", end: "2027-08-31" });
+  });
+}
+
+docs {
+  Any member can read it: budgets are shown per fiscal year. By default it follows the school year, September to
+  August, and is named after the year it starts in. Without `date`, the fiscal year of today.
+}

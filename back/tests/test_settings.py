@@ -81,7 +81,9 @@ async def test_defaults_without_rows(client):
         "nc_quota_member_mb": 0,
         "nc_quota_staff_mb": 2048,
         "nc_quota_communication_mb": 2048,
+        "nc_quota_treasurer_mb": 2048,
         "nc_quota_admin_mb": 2048,
+        "fiscal_year_start_month": 9,
     }
     info = body["info"]["reminder_retention_days"]
     assert (info["default"], info["min"], info["max"]) == (30, 1, 3650)

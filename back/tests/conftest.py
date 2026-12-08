@@ -39,7 +39,12 @@ async def _setup_db():
     async with _engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     async with _session_factory() as s:
-        s.add_all([Role(name=n) for n in ("member", "admin", "staff", "communication")])
+        s.add_all(
+            [
+                Role(name=n)
+                for n in ("member", "admin", "staff", "communication", "treasurer")
+            ]
+        )
         await s.commit()
     yield
     await _engine.dispose()

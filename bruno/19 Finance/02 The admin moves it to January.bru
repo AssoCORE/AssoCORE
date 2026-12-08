@@ -1,0 +1,32 @@
+meta {
+  name: The admin moves it to January
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{baseUrl}}/settings/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "fiscal_year_start_month": 1
+  }
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+
+  test("stores the new start month", function () {
+    expect(res.body.values.fiscal_year_start_month).to.equal(1);
+  });
+}
+
+docs {
+  An ordinary setting. Once F10 has issued a document in the current fiscal year, this answers 409 instead: a
+  mid-year change would make two invoice number sequences overlap, and French law requires gap-free numbering.
+}
