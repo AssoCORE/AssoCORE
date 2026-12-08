@@ -118,15 +118,7 @@ def kind_of(name: str) -> PaymentKind | None:
     return _kinds.get(name)
 
 
-async def _manual_donation(session: AsyncSession, t: ManualTarget) -> Prepared:
-    if t.user_id is None and not t.payer_name:
-        raise PaymentError("A donation needs a member or the donor's name")
-    return Prepared(description="Don")
-
-
-# Donations have no effect to apply: #307 adds the thank-you mail and the
-# treasurers' notification for public ones.
-payment_kind("donation", manual=_manual_donation)
+# Donations register their kind in `core/donations.py`.
 
 
 async def _manual_invoice(session: AsyncSession, t: ManualTarget) -> Prepared:

@@ -405,6 +405,7 @@ Checkout session; replays are ignored (`stripe_events`). A full refund undoes th
 | POST | `/payment/request/{id}/checkout` | members asked | Pay it: the Checkout URL, replacing (and expiring at Stripe) the member's open one. With `max_payments`, open checkouts hold a place. A payment that can't count (the member had paid already, an expired checkout paid once the request was full) is refunded through `payment_refunds` |
 | GET | `/public/pay/{token}` | none, rate-limited | What a public link asks for |
 | POST | `/public/pay/{token}/checkout` | none, rate-limited | `{amount_cents?, name, email}` → Checkout URL |
+| POST | `/public/donation/checkout` | none, rate-limited | `{amount_cents, name, email, message?}` → Checkout URL. Once paid: a thank-you email, the treasurers notified. Never linked to an account |
 
 ### Memberships and dues (`/membership`)
 

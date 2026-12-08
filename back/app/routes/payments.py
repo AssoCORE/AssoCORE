@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import donations
 from app.core import payments as rules
 from app.core.dependencies import get_current_user, require_roles
 from app.core.pagination import limit_param, offset_param, paginate
@@ -67,6 +68,9 @@ async def _out(session: AsyncSession, p: Payment) -> PaymentOut:
         paid_at=p.paid_at,
         fiscal_year=p.fiscal_year,
         recorded_by=await _card(session, p.recorded_by),
+        message=(
+            await donations.message_of(session, p.id) if p.kind == "donation" else None
+        ),
     )
 
 

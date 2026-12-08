@@ -91,6 +91,7 @@ async def test_defaults_without_rows(client):
         "dues_reminder_days": 14,
         "former_member_retention_months": 36,
         "payment_request_retention_months": 12,
+        "donation_message_retention_months": 12,
         "accounting_retention_years": 10,
     }
     info = body["info"]["reminder_retention_days"]

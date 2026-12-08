@@ -1,0 +1,31 @@
+meta {
+  name: Anyone opens a donation checkout
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/public/donation/checkout
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "amount_cents": 2500,
+    "name": "Dora Bruno",
+    "email": "dora.bruno@example.org",
+    "message": "Bravo !"
+  }
+}
+
+tests {
+  test("a Checkout URL, no account needed", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.url).to.be.a("string");
+  });
+}
+
+docs {
+  Unauthenticated and rate-limited. Once Stripe's webhook says it is paid, the donor gets a thank-you email and the treasurers a notification. A donation is never linked to an account by matching emails. The unpaid attempt is deleted after 30 days, its message with it.
+}
