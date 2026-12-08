@@ -284,9 +284,12 @@ All foreign keys use `ondelete="CASCADE"` so deleting a user removes their notif
 | GET | `/event/{id}` | required | Get one |
 | POST | `/event/` | admin/staff | Create event |
 | PUT | `/event/{id}` | admin/staff/creator | Update event |
-| DELETE | `/event/{id}` | admin | Delete event |
+| DELETE | `/event/{id}` | admin | Cancel (delete) the event; card tickets are refunded through the worker (`payment_refunds`), the treasurers are told about tickets paid by hand |
 | POST | `/event/{id}/register` | required | Self-register (capacity enforced) |
 | DELETE | `/event/{id}/register` | required | Unregister |
+| PUT / DELETE | `/event/{id}/price` | organisers, finance | Make the event paid, change its price, or make it free while no ticket is sold. A paid event's `register` answers 402 |
+| POST | `/event/{id}/checkout` | required | Buy a ticket: a pending `ticket` payment holds a seat for 30 minutes (capacity = registrations + open checkouts, under a row lock); paying registers. A payment that can't be used (a second one for the same buyer, an expired checkout paid once the event filled) is refunded through `payment_refunds` |
+| GET | `/event/{id}/tickets` | organisers, finance | Who paid, how, refunds |
 | POST | `/event/{id}/checkin/{user_id}` | admin/staff | Mark attendance |
 | DELETE | `/event/{id}/checkin/{user_id}` | admin/staff | Undo attendance |
 

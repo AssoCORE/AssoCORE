@@ -246,10 +246,11 @@ async def record_refund(
 
 
 async def refund(
-    session: AsyncSession, payment_id: int, amount_cents: int | None, by: int
+    session: AsyncSession, payment_id: int, amount_cents: int | None, by: int | None
 ) -> Payment:
     """Refund a payment, all of what is left by default. Card payments go back
-    through Stripe; manual ones only record that the money was returned off-platform."""
+    through Stripe; manual ones only record that the money was returned off-platform.
+    `by` is who asked, None for the worker."""
     payment = await locked(session, payment_id)
     if payment is None:
         raise LookupError(payment_id)
@@ -275,7 +276,10 @@ async def refund(
         )
     await record_refund(session, payment, payment.refunded_cents + amount)
     await session.commit()
-    log.info("User %d refunded %d cents of payment %d", by, amount, payment.id)
+    if by is None:
+        log.info("Refunded %d cents of payment %d", amount, payment.id)
+    else:
+        log.info("User %d refunded %d cents of payment %d", by, amount, payment.id)
     return payment
 
 

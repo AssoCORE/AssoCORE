@@ -1,0 +1,26 @@
+meta {
+  name: The member buys a ticket
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/event/{{galaId}}/checkout
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("a Checkout URL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.url).to.be.a("string");
+  });
+}
+
+docs {
+  The pending ticket holds the seat for 30 minutes, Stripe's minimum. Only the signed webhook registers the member, once Stripe says it is paid.
+}

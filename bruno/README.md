@@ -52,6 +52,7 @@ Folders run in order, and each uses what the previous ones created:
 | 21 Payments | The webhook refuses an unsigned event; the member's empty payment list; members can't record payments, and a donation needs a donor. No payment is recorded: completed ones are kept 10 years |
 | 22 Inventory | The admin adds a projector; the member asks to borrow it; approving reserves it; members see availability, never the borrower; the member cancels; the item is archived |
 | 23 Dues | The admin adds a plan; the member sees it, isn't up to date, opens a card checkout (a subscription is refused for a one-off plan); the admin sees who never paid; the used plan is archived, not deleted |
+| 24 Tickets | The admin creates a one-seat event and prices it; free registration answers 402; the member's checkout holds the seat, so the event shows full; cancelling it cancels the checkout |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure), and the demo expense category with them |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of

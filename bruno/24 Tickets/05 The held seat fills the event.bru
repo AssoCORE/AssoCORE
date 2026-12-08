@@ -1,0 +1,22 @@
+meta {
+  name: The held seat fills the event
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/event/{{galaId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("no seat left", function () {
+    expect(res.body.spots_left).to.equal(0);
+    expect(res.body.is_full).to.equal(true);
+  });
+}
+
+docs {
+  Capacity counts registrations and open checkouts, checked under a row lock on the event, so two buyers can't take the last seat.
+}
