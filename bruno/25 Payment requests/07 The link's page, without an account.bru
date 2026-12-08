@@ -1,0 +1,23 @@
+meta {
+  name: The link's page, without an account
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/public/pay/{{payToken}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("open, free amount", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.open).to.equal(true);
+    expect(res.body.amount_cents).to.equal(null);
+  });
+}
+
+docs {
+  What the public page shows: the title, description and amount, nothing about who paid.
+}

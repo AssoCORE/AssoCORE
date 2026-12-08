@@ -186,6 +186,12 @@ class AppSettings(BaseModel):
         le=120,
         description="A former member's account is deleted this many months (30 days each) after their last membership ended, with a warning email 30 days before. Accounts with another role than member are kept",
     )
+    payment_request_retention_months: int = Field(
+        12,
+        ge=1,
+        le=120,
+        description="A closed payment request (deactivated or past its end), with the list of members it asked, is deleted this many months (30 days each) after it closed. Its payments stay",
+    )
     # The legal floor: Code de commerce L123-22.
     accounting_retention_years: int = Field(
         10,
