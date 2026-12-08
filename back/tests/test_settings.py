@@ -85,6 +85,7 @@ async def test_defaults_without_rows(client):
         "nc_quota_admin_mb": 2048,
         "fiscal_year_start_month": 9,
         "expense_request_retention_months": 12,
+        "payment_attempt_retention_days": 30,
         "accounting_retention_years": 10,
     }
     info = body["info"]["reminder_retention_days"]

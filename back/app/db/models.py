@@ -1133,3 +1133,97 @@ class ExpenseReceipt(Base):
     created_at = Column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
     )
+
+
+# --- Payments (F11) ---
+
+
+class Payment(Base):
+    """Money received: dues, a ticket, a donation, a payment request or an
+    invoice, by card through Stripe or recorded by hand (cash, cheque, transfer).
+
+    `core/payments.py` is the only writer of `status` and the only code that
+    turns a succeeded payment into its effect (`fulfil()`). Succeeded payments
+    are accounting records, kept `accounting_retention_years` after their fiscal
+    year: once the payer's account is gone, `payer_name` says who paid.
+
+    `plan_id` and `request_id` have no foreign key: their tables arrive with dues
+    (#292) and payment requests (#310), and `create_all` can't add a key to an
+    existing table. Those features detach their payments themselves.
+    """
+
+    __tablename__ = "payments"
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(
+        Enum("dues", "ticket", "donation", "request", "invoice", name="payment_kind"),
+        nullable=False,
+        index=True,
+    )
+    method = Column(
+        Enum("stripe", "cash", "cheque", "transfer", name="payment_method"),
+        nullable=False,
+    )
+    status = Column(
+        Enum(
+            "pending",
+            "succeeded",
+            "failed",
+            "canceled",
+            "refunded",
+            "partially_refunded",
+            name="payment_status",
+        ),
+        nullable=False,
+        default="pending",
+        index=True,
+    )
+    amount_cents = Column(Integer, nullable=False)
+    refunded_cents = Column(Integer, nullable=False, default=0)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Public payers (donations, public links) leave these instead of an account.
+    payer_name = Column(String(255), nullable=True)
+    payer_email = Column(String(255), nullable=True)
+    # A snapshot ("Billet — Gala 2026"): the event may be deleted, the record stays readable.
+    description = Column(String(255), nullable=False)
+    plan_id = Column(Integer, nullable=True, index=True)
+    event_id = Column(
+        Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    request_id = Column(Integer, nullable=True, index=True)
+    stripe_checkout_session_id = Column(String(255), nullable=True, unique=True)
+    stripe_payment_intent_id = Column(String(255), nullable=True, index=True)
+    stripe_invoice_id = Column(String(255), nullable=True, unique=True)
+    recorded_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    note = Column(Text, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
+    paid_at = Column(DateTime, nullable=True, index=True)
+    # A pending checkout that hasn't been paid by then is canceled.
+    expires_at = Column(DateTime, nullable=True, index=True)
+    # Set once fulfil() has applied its effect, so it never applies twice.
+    fulfilled_at = Column(DateTime, nullable=True)
+    # The fiscal year of `paid_at`, set when it succeeds (B0).
+    fiscal_year = Column(Integer, nullable=True, index=True)
+
+    user = relationship("User", foreign_keys=[user_id], lazy="selectin")
+
+    def __repr__(self) -> str:
+        return f"<Payment id={self.id} kind={self.kind} status={self.status}>"
+
+
+class StripeEvent(Base):
+    """Webhook events already processed: Stripe delivers at least once."""
+
+    __tablename__ = "stripe_events"
+
+    id = Column(String(255), primary_key=True)
+    type = Column(String(100), nullable=False)
+    processed_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
