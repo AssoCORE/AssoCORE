@@ -23,17 +23,6 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
-export const registerSchema = z.object({
-  name: z.string().min(1, "Required"),
-  firstname: z.string().min(1, "Required"),
-  username: z.string().min(1, "Required"),
-  password: passwordSchema,
-  mail: z.email("Invalid email"),
-  phone: phoneSchema,
-  birth_date: z.string().optional().or(z.literal("")),
-});
-export type RegisterInput = z.infer<typeof registerSchema>;
-
 // Password reset (PR #173): `ForgotPasswordRequest {mail}`, `ResetPasswordRequest {token, password}`.
 export const forgotPasswordSchema = z.object({
   mail: z.email("Adresse email invalide"),

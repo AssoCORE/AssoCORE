@@ -33,11 +33,10 @@ export default async function LoginPage({
         >
           Politique de confidentialité
         </Link>
-        <p className="text-muted-foreground text-sm">
-          No account?{" "}
-          <Link href="/register" className="underline underline-offset-4">
-            Register
-          </Link>
+        {/* Accounts only come from invitations (#189): there is no sign-up page. */}
+        <p className="max-w-xs text-center text-muted-foreground text-sm">
+          Pas encore de compte ? L’adhésion se fait sur invitation : demandez-la
+          au bureau de l’association.
         </p>
       </div>
     </div>
