@@ -408,6 +408,10 @@ async def _store_image(
         nc_path=path,
     )
     session.add(row)
+    if post is not None:
+        # Through the relationship too, so a `post.images` already loaded in this
+        # session includes it.
+        post.images.append(row)
     await session.commit()
     return row
 
