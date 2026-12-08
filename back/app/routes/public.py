@@ -21,7 +21,7 @@ from fastapi import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import payment_requests, payments
+from app.core import donations, payment_requests, payments
 from app.core.accounts import EmailTaken, UsernameTaken, add_account, finish_account
 from app.core.invitations import find_usable
 from app.core.newsletter import (
@@ -44,6 +44,7 @@ from app.routes.user import AUTH_BACKEND_DOWN, _issue_pair, _user_q
 from app.schemas.classes import Token
 from app.schemas.dues import RedirectOut
 from app.schemas.payment_requests import PublicCheckoutIn, PublicRequestOut
+from app.schemas.payments import DonationIn
 from app.schemas.invitations import InvitationAccept, PublicInvitationOut
 from app.schemas.newsletter import ConsentWording, SubscribeRequest, UnsubscribeResult
 from app.schemas.settings import NextcloudRetention
@@ -307,6 +308,32 @@ async def public_request_checkout(
             else status.HTTP_422_UNPROCESSABLE_CONTENT
         )
         raise HTTPException(code, detail=str(e))
+    except StripeUnavailable:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Stripe is unavailable, try again later",
+        )
+    return RedirectOut(url=url)
+
+
+@router.post(
+    "/donation/checkout",
+    response_model=RedirectOut,
+    summary="Give to the association: the Checkout URL. No account needed",
+)
+@limiter.limit("5/minute")
+async def donation_checkout(
+    request: Request,
+    body: DonationIn,
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        url = await donations.start_checkout(
+            session, body.amount_cents, body.name, str(body.email), body.message
+        )
+    except payments.PaymentError as e:
+        await session.rollback()
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
     except StripeUnavailable:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,

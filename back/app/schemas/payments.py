@@ -40,6 +40,8 @@ class PaymentOut(BaseSchema):
     paid_at: datetime | None
     fiscal_year: int | None
     recorded_by: MemberCard | None
+    # What a donor wrote with a card donation, until its retention ends.
+    message: str | None = None
 
 
 class ManualPaymentIn(BaseSchema):
@@ -73,3 +75,14 @@ class ManualPaymentIn(BaseSchema):
 class RefundIn(BaseSchema):
     # All of what is left when omitted.
     amount_cents: int | None = Field(None, gt=0)
+
+
+class DonationIn(BaseSchema):
+    """A public donation: no account, and never linked to one by the email."""
+
+    amount_cents: int = Field(..., gt=0)
+    name: str = Field(..., min_length=1, max_length=255)
+    email: EmailStr
+    message: str | None = Field(None, max_length=1000)
+
+    _strip = field_validator("name", "message", mode="before")(_strip)

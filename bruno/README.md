@@ -54,6 +54,7 @@ Folders run in order, and each uses what the previous ones created:
 | 23 Dues | The admin adds a plan; the member sees it, isn't up to date, opens a card checkout (a subscription is refused for a one-off plan); the admin sees who never paid; the used plan is archived, not deleted |
 | 24 Tickets | The admin creates a one-seat event and prices it; free registration answers 402; the member's checkout holds the seat, so the event shows full; cancelling it cancels the checkout |
 | 25 Payment requests | The admin asks the member for a fixed amount; the member sees it, can't change the amount, opens the checkout; the request is closed; a public free-amount link is shown without an account, then deleted |
+| 26 Donations | A donation below the minimum is refused; anyone opens a donation checkout without an account |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure), and the demo expense category with them |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of

@@ -1,0 +1,29 @@
+meta {
+  name: A donation below the minimum is refused
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/public/donation/checkout
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "amount_cents": 50,
+    "name": "Dora Bruno",
+    "email": "dora.bruno@example.org"
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}
+
+docs {
+  Amounts are bounded by `PAYMENT_MIN_CENTS` (100 by default) and `PAYMENT_MAX_CENTS`.
+}

@@ -280,13 +280,14 @@ async def test_card_refund_goes_through_stripe(client, db_session, stripe):
 
 async def test_checkout_failure_leaves_nothing(db_session, stripe):
     stripe.fail = True
+    label = f"Don {next(_n)}-{time.time_ns()}"
     p = Payment(
         kind="donation",
         method="stripe",
         status="pending",
         amount_cents=1000,
         refunded_cents=0,
-        description="Don",
+        description=label,
     )
     db_session.add(p)
 
@@ -295,7 +296,7 @@ async def test_checkout_failure_leaves_nothing(db_session, stripe):
 
     count = await db_session.scalar(
         select(Payment.id).where(
-            Payment.description == "Don", Payment.method == "stripe"
+            Payment.description == label, Payment.method == "stripe"
         )
     )
     assert count is None

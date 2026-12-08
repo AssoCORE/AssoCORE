@@ -1619,3 +1619,19 @@ class PaymentRequestTarget(Base):
         primary_key=True,
         index=True,
     )
+
+
+class DonationMessage(Base):
+    """The message a donor left with a donation (#307). Apart from the payment:
+    it isn't an accounting record, and goes after `donation_message_retention_months`.
+    """
+
+    __tablename__ = "donation_messages"
+
+    payment_id = Column(
+        Integer, ForeignKey("payments.id", ondelete="CASCADE"), primary_key=True
+    )
+    message = Column(Text, nullable=False)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
