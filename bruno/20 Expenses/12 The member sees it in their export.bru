@@ -1,0 +1,27 @@
+meta {
+  name: The member sees it in their export
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/user/me/export
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("lists the request and its receipt", function () {
+    const mine = res.body.expenses.find((e) => e.title === "Matériel de l'atelier");
+    expect(mine.status).to.equal("rejected");
+    expect(mine.receipts).to.have.length(1);
+  });
+}
+
+docs {
+  GDPR access: the member's requests, decisions and receipt names. Who decided is left out.
+}

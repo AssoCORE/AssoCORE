@@ -1,0 +1,30 @@
+meta {
+  name: The member attaches the receipt
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/expense/{{expenseId}}/receipts
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:multipart-form {
+  file: @file(fixtures/photo-with-gps.jpg)
+}
+
+tests {
+  test("re-encoded, without its metadata", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.content_type).to.equal("image/webp");
+  });
+}
+
+docs {
+  A PDF is kept as uploaded; a photo of the ticket is re-encoded, which drops its GPS position. Stored in the admin Nextcloud under `AssoCORE/Expenses/<fiscal year>/<request>/`, so it outlives the member's account.
+}
