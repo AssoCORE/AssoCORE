@@ -31,12 +31,19 @@ export type EventOut = {
   registrations_limits: number;
   creator_id: number | null;
   registered_count: number;
+  attended_count: number;
   spots_left: number;
   is_full: boolean;
-  registered_user_ids: number[];
-  staff_ids: number[];
-  attendee_ids: number[];
+  /** The caller's own status: nobody sees who else registered or attended. */
+  is_registered: boolean;
+  is_attending: boolean;
+  is_event_staff: boolean;
+  /** The event's contacts, visible to every member. */
+  staff: MemberCard[];
 };
+
+/** `GET /event/{id}/registrants` (a `Page`): the event's organisers only. */
+export type RegistrantOut = MemberCard & { checked_in: boolean };
 
 /** `FileNode` from the storage routes (Nextcloud, acting as the current user). */
 export type StorageNode = {
@@ -67,14 +74,6 @@ export type NcLinkStatus = {
   nc_username: string | null;
   linked_at: string | null;
 };
-
-// --- Not backed by the API yet (mock data only) ---
-
-/** Display names by user id, for lists of participants. Only admins can build it. */
-export type PeopleById = Record<
-  number,
-  { firstname: string; name: string; username: string }
->;
 
 // --- R1 role assignment (#178, not merged yet) ---
 // Shapes follow the story's Technical Notes (#177); check them against the backend
@@ -144,7 +143,7 @@ export type InvitationAccept = {
   newsletter_opt_in: boolean;
 };
 
-// --- E1 member directory (#208, not merged yet) ---
+// --- E1 member directory (`GET /directory/`) ---
 
 /** What members may see of each other (art. 25): no email, no phone. */
 export type MemberCard = {

@@ -4,6 +4,7 @@ import {
   Calendar,
   ChevronLeft,
   ClipboardCheck,
+  Download,
   MessagesSquare,
   Ticket,
   Users,
@@ -20,25 +21,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { eventStatus, useEventActions } from "@/hooks/use-event-actions";
+import { useRegistrants } from "@/hooks/use-registrants";
 import { formatCents } from "@/lib/finance";
 import { formatEventRange } from "@/lib/format";
 import { mockPriceOf } from "@/lib/mock/tickets";
-import { FINANCE_ROLES, hasRole, initialsOf } from "@/lib/roles";
-import type { EventOut, PeopleById } from "@/lib/types";
+import { FINANCE_ROLES, fullName, hasRole, initialsOf } from "@/lib/roles";
+import type { EventOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function EventDetail({
-  event,
-  people,
-}: {
-  event: EventOut;
-  people?: PeopleById;
-}) {
+export function EventDetail({ event }: { event: EventOut }) {
   const router = useRouter();
   const actions = useEventActions(event, {
     onDeleted: () => router.push("/event"),
   });
-  const { registered, past, pending, error, privileged } = actions;
+  const { registered, past, pending, error, organiser } = actions;
   const status = eventStatus(event, registered);
   const me = useAuth();
   // Mock until #302 adds the price to EventOut.
@@ -74,11 +70,7 @@ export function EventDetail({
                 <Badge className={cn("whitespace-nowrap", status.className)}>
                   {status.label}
                 </Badge>
-                <EventManageMenu
-                  event={event}
-                  people={people}
-                  actions={actions}
-                />
+                <EventManageMenu event={event} actions={actions} />
               </div>
             </header>
 
@@ -95,9 +87,9 @@ export function EventDetail({
               <Info icon={Ticket} label="Prix">
                 {price ? formatCents(price) : "Gratuit"}
               </Info>
-              {privileged && (
+              {organiser && (
                 <Info icon={ClipboardCheck} label="Présents">
-                  {event.attendee_ids.length}/{event.registered_count}
+                  {event.attended_count}/{event.registered_count}
                 </Info>
               )}
             </div>
@@ -109,7 +101,7 @@ export function EventDetail({
               </p>
             </section>
 
-            {actions.canEdit && <EventStaffPicker staffIds={event.staff_ids} />}
+            <EventStaffPicker event={event} editable={actions.canEdit} />
             {/* Ticket list: finance roles and the event's organisers. */}
             {price !== null &&
               (actions.canEdit || hasRole(me, ...FINANCE_ROLES)) && (
@@ -117,7 +109,7 @@ export function EventDetail({
               )}
 
             {/* The event chat holds registrants, event staff and admins (#237). */}
-            {(registered || privileged || actions.canEdit) && (
+            {(registered || organiser) && (
               <Button
                 asChild
                 variant="outline"
@@ -161,43 +153,52 @@ export function EventDetail({
           </CardContent>
         </Card>
 
-        {privileged && (
-          <Card className="h-full">
-            <CardContent className="flex h-full flex-col gap-3 overflow-y-auto p-6">
-              <h2 className="text-lg font-semibold">Inscrits :</h2>
-              {event.registered_user_ids.length === 0 && (
-                <p className="text-sm text-muted-foreground">Aucun inscrit.</p>
-              )}
-              {event.registered_user_ids.map((id) => {
-                const person = people?.[id];
-                const present = event.attendee_ids.includes(id);
-                return (
-                  <div key={id} className="flex items-center gap-3 text-sm">
-                    <Avatar className="size-8">
-                      <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
-                        {person
-                          ? initialsOf(person.firstname, person.name)
-                          : "#"}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span className="flex-1 truncate">
-                      {person
-                        ? `${person.firstname} ${person.name}`
-                        : `Adhérent n°${id}`}
-                    </span>
-                    {present && (
-                      <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
-                        Présent
-                      </Badge>
-                    )}
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-        )}
+        {organiser && <RegistrantsCard eventId={event.id} />}
       </div>
     </div>
+  );
+}
+
+/** Organisers only: names come from GET /event/{id}/registrants, never from EventOut. */
+function RegistrantsCard({ eventId }: { eventId: number }) {
+  const { registrants, error } = useRegistrants(eventId, true);
+
+  return (
+    <Card className="h-full">
+      <CardContent className="flex h-full flex-col gap-3 overflow-y-auto p-6">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Inscrits</h2>
+          <Button asChild variant="ghost" size="sm">
+            <a href={`/api/event/${eventId}/registrants.csv`} download>
+              <Download />
+              CSV
+            </a>
+          </Button>
+        </div>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {registrants === null && !error && (
+          <p className="text-sm text-muted-foreground">Chargement…</p>
+        )}
+        {registrants?.length === 0 && (
+          <p className="text-sm text-muted-foreground">Aucun inscrit.</p>
+        )}
+        {registrants?.map((r) => (
+          <div key={r.id} className="flex items-center gap-3 text-sm">
+            <Avatar className="size-8">
+              <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
+                {initialsOf(r.firstname, r.name)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="flex-1 truncate">{fullName(r)}</span>
+            {r.checked_in && (
+              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+                Présent
+              </Badge>
+            )}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }
 

@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useUrlParam, useUrlSearch } from "@/hooks/use-url-search";
 import { hasRole, ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
-import type { EventOut, PeopleById } from "@/lib/types";
+import type { EventOut } from "@/lib/types";
 
 /** Maps to GET /event/'s upcoming / past / my_events flags. */
 export type EventFilter = "all" | "upcoming" | "past" | "mine";
@@ -35,12 +35,10 @@ export function EventsView({
   events,
   total,
   filter,
-  people,
 }: {
   events: EventOut[] | null;
   total: number;
   filter: EventFilter;
-  people?: PeopleById;
 }) {
   const user = useAuth();
   const search = useUrlSearch();
@@ -54,11 +52,9 @@ export function EventsView({
     () =>
       (events ?? []).map((e) => ({
         date: new Date(e.start_date),
-        tone: e.registered_user_ids.includes(user.id)
-          ? ("green" as const)
-          : ("blue" as const),
+        tone: e.is_registered ? ("green" as const) : ("blue" as const),
       })),
-    [events, user.id]
+    [events]
   );
 
   const visible = useMemo(() => {
@@ -137,7 +133,7 @@ export function EventsView({
           ) : (
             <>
               {visible.map((event) => (
-                <EventCard key={event.id} event={event} people={people} />
+                <EventCard key={event.id} event={event} />
               ))}
               {visible.length === 0 && (
                 <p className="text-sm text-muted-foreground">

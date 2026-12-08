@@ -2,10 +2,7 @@ import { notFound } from "next/navigation";
 
 import { EventDetail } from "@/components/custom/event-detail";
 import { apiJson } from "@/lib/api";
-import { peopleById } from "@/lib/auth/admin";
-import { getCurrentUser } from "@/lib/auth/session";
 import { BackendError } from "@/lib/backend";
-import { isAdmin } from "@/lib/roles";
 import type { EventOut } from "@/lib/types";
 
 export default async function EventDetailPage({
@@ -24,8 +21,5 @@ export default async function EventDetailPage({
     throw err;
   }
 
-  const user = await getCurrentUser();
-  const people = user && isAdmin(user) ? await peopleById() : undefined;
-
-  return <EventDetail event={event} people={people} />;
+  return <EventDetail event={event} />;
 }

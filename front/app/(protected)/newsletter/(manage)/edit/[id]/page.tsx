@@ -20,11 +20,11 @@ export default async function NewsletterEditPage({
     `/event/${query({ upcoming: true, limit: 200 })}`
   ).catch(() => null);
   const audienceEvents: AudienceEvent[] | null =
-    events?.items.map(({ id, title, start_date, registered_user_ids }) => ({
+    events?.items.map(({ id, title, start_date, registered_count }) => ({
       id,
       title,
       start_date,
-      registered_user_ids,
+      registered_count,
     })) ?? null;
   return <NewsletterEditor id={Number(id)} events={audienceEvents} />;
 }

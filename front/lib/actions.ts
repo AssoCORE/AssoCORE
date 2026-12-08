@@ -7,8 +7,11 @@ import { type ActionResult, apiJson, query, toActionError } from "@/lib/api";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/auth/cookies";
 import type {
   EventOut,
+  MemberCard,
   NcLinkInit,
   NcLinkPoll,
+  Page,
+  RegistrantOut,
   StorageNode,
 } from "@/lib/types";
 
@@ -101,6 +104,45 @@ export async function undoCheckIn(eventId: number, userId: number) {
   return run(
     () => apiJson(`/event/${eventId}/checkin/${userId}`, { method: "DELETE" }),
     "/"
+  );
+}
+
+/** Who registered, with their check-in: the event's organisers only (403 otherwise). */
+export async function listRegistrants(eventId: number, q?: string) {
+  return runWith(() =>
+    apiJson<Page<RegistrantOut>>(
+      `/event/${eventId}/registrants${query({ q, limit: 200 })}`
+    )
+  );
+}
+
+/** Event staff: the creator, the `staff` role and admins. Returns the updated event. */
+export async function addEventStaff(eventId: number, userId: number) {
+  return runWith(
+    () =>
+      apiJson<EventOut>(`/event/${eventId}/staff/${userId}`, {
+        method: "POST",
+      }),
+    "/"
+  );
+}
+
+export async function removeEventStaff(eventId: number, userId: number) {
+  return runWith(
+    () =>
+      apiJson<EventOut>(`/event/${eventId}/staff/${userId}`, {
+        method: "DELETE",
+      }),
+    "/"
+  );
+}
+
+// --- Member directory ---
+
+/** `GET /directory/`: names and usernames only, open to every member. */
+export async function searchDirectory(q: string) {
+  return runWith(() =>
+    apiJson<Page<MemberCard>>(`/directory/${query({ q, limit: 8 })}`)
   );
 }
 

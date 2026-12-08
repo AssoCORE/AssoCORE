@@ -1,7 +1,7 @@
 import type { MemberCard } from "@/lib/types";
 
-// Stand-in for #208's `GET /directory/?q=` (a `Page[MemberCard]`), which F6's
-// new-conversation picker and the event staff picker both search.
+// Names for the mock data of features not wired yet (messaging, finance…). The
+// real directory is `searchDirectory()` in lib/actions (`GET /directory/`).
 export const mockDirectory: MemberCard[] = [
   { id: 1, firstname: "Admin", name: "AssoCORE", username: "admin" },
   { id: 2, firstname: "Camille", name: "Martin", username: "cmartin" },
@@ -12,23 +12,6 @@ export const mockDirectory: MemberCard[] = [
   { id: 7, firstname: "Chloé", name: "Laurent", username: "claurent" },
   { id: 8, firstname: "Nathan", name: "Garcia", username: "ngarcia" },
 ];
-
-const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
-
-export async function mockSearchDirectory(q: string): Promise<MemberCard[]> {
-  await new Promise((r) => setTimeout(r, 150));
-  const needle = fold(q.trim());
-  if (!needle) return [];
-  return mockDirectory
-    .filter((m) =>
-      fold(`${m.firstname} ${m.name} ${m.username}`).includes(needle)
-    )
-    .slice(0, 8);
-}
 
 export function mockMember(id: number): MemberCard {
   return (

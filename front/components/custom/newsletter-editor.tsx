@@ -66,7 +66,7 @@ import { cn } from "@/lib/utils";
 
 export type AudienceEvent = Pick<
   EventOut,
-  "id" | "title" | "start_date" | "registered_user_ids"
+  "id" | "title" | "start_date" | "registered_count"
 >;
 
 const ASSET_REF = /\]\(asset:(\d+)/g;

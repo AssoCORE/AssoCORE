@@ -25,7 +25,8 @@ export function useEventActions(
   const [error, setError] = useState<string | null>(null);
 
   const privileged = hasRole(user, ROLE_ADMIN, ROLE_STAFF);
-  const registered = event.registered_user_ids.includes(user.id);
+  const registered = event.is_registered;
+  const canEdit = privileged || event.creator_id === user.id;
 
   function toggleRegistration() {
     setError(null);
@@ -62,7 +63,10 @@ export function useEventActions(
     registered,
     past: new Date(event.end_date) < new Date(),
     privileged,
-    canEdit: privileged || event.creator_id === user.id,
+    canEdit,
+    // Organisers see the registrants and check them in; event staff are organisers
+    // but only the creator, `staff` and admins pick the staff.
+    organiser: canEdit || event.is_event_staff,
     canDelete: isAdmin(user),
     toggleRegistration,
     remove,

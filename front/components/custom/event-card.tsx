@@ -12,16 +12,10 @@ import { eventStatus, useEventActions } from "@/hooks/use-event-actions";
 import { formatCents } from "@/lib/finance";
 import { formatEventRange } from "@/lib/format";
 import { mockPriceOf } from "@/lib/mock/tickets";
-import type { EventOut, PeopleById } from "@/lib/types";
+import type { EventOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function EventCard({
-  event,
-  people,
-}: {
-  event: EventOut;
-  people?: PeopleById;
-}) {
+export function EventCard({ event }: { event: EventOut }) {
   const actions = useEventActions(event);
   const { registered, past, pending, error } = actions;
   // Mock until #302 adds the price to EventOut.
@@ -49,11 +43,7 @@ export function EventCard({
               >
                 {status.label}
               </Badge>
-              <EventManageMenu
-                event={event}
-                people={people}
-                actions={actions}
-              />
+              <EventManageMenu event={event} actions={actions} />
             </div>
           </div>
           {event.description && (

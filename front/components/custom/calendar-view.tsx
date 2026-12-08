@@ -68,12 +68,10 @@ export function CalendarView({
       })),
       ...(events ?? []).map((e) => ({
         date: new Date(e.start_date),
-        tone: e.registered_user_ids.includes(user.id)
-          ? ("green" as const)
-          : ("blue" as const),
+        tone: e.is_registered ? ("green" as const) : ("blue" as const),
       })),
     ],
-    [events, reminders, user.id]
+    [events, reminders]
   );
 
   // A selected day shows that day; otherwise everything from today on.

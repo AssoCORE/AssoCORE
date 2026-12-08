@@ -374,24 +374,22 @@ export type AudienceEstimate = {
 /** An estimate for the picker; recipients are resolved again when sending starts. */
 export async function mockEstimateAudience(
   audience: NewsletterAudience,
-  events: Pick<EventOut, "id" | "registered_user_ids">[]
+  events: Pick<EventOut, "id" | "registered_count">[]
 ): Promise<AudienceEstimate> {
   await wait(150);
-  const ids = new Set<number>();
-  if (audience.members) for (const id of MEMBER_IDS) ids.add(id);
-  const fromEvents = new Set<number>();
-  for (const e of events)
-    if (audience.event_ids.includes(e.id))
-      for (const id of e.registered_user_ids)
-        if (optedIn(id)) fromEvents.add(id);
-  for (const id of fromEvents) ids.add(id);
+  // EventOut only carries counts, so registrants are estimated from them; when
+  // members are picked too, every registrant (a member) is already in.
+  const fromEvents = events
+    .filter((e) => audience.event_ids.includes(e.id))
+    .reduce((n, e) => n + Math.round((e.registered_count * 2) / 3), 0);
+  const members = audience.members ? MEMBER_IDS.length : 0;
   const external = audience.external
     ? mockSubscribers.filter((s) => s.status === "active").length
     : 0;
   return {
-    members: audience.members ? MEMBER_IDS.length : 0,
-    events: fromEvents.size,
+    members,
+    events: fromEvents,
     external,
-    total: ids.size + external,
+    total: (audience.members ? members : fromEvents) + external,
   };
 }

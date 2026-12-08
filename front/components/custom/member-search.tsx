@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
-import { mockSearchDirectory } from "@/lib/mock/directory";
+import { searchDirectory } from "@/lib/actions";
 import { fullName, initialsOf } from "@/lib/roles";
 import type { MemberCard } from "@/lib/types";
 
@@ -30,9 +30,11 @@ export function MemberSearch({
 
   useEffect(() => {
     let live = true;
+    const term = q.trim();
     const t = setTimeout(async () => {
-      const found = await mockSearchDirectory(q);
-      if (live) setResults(found);
+      // An empty query would list the whole directory: offer nothing instead.
+      const res = term ? await searchDirectory(term) : null;
+      if (live) setResults(res?.ok ? res.data.items : []);
     }, 200);
     return () => {
       live = false;

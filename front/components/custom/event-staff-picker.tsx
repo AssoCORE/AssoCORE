@@ -4,41 +4,47 @@ import { X } from "lucide-react";
 import { useState, useTransition } from "react";
 
 import { MemberSearch } from "@/components/custom/member-search";
-import { NotWired } from "@/components/custom/not-wired";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { mockMember } from "@/lib/mock/directory";
+import { addEventStaff, removeEventStaff } from "@/lib/actions";
 import { fullName, initialsOf } from "@/lib/roles";
-import type { MemberCard } from "@/lib/types";
+import type { EventOut, MemberCard } from "@/lib/types";
 
 /**
- * Event staff, for organisers. #208 adds `POST|DELETE /event/{id}/staff/{user_id}`
- * and `EventOut.staff: MemberCard[]`; until then names come from the mock
- * directory and changes stay in this view.
+ * An event's staff: its contacts for every member, editable by the creator, the
+ * `staff` role and admins (POST|DELETE /event/{id}/staff/{user_id}).
  */
-export function EventStaffPicker({ staffIds }: { staffIds: number[] }) {
-  const [staff, setStaff] = useState<MemberCard[]>(() =>
-    staffIds.map(mockMember)
-  );
+export function EventStaffPicker({
+  event,
+  editable,
+}: {
+  event: EventOut;
+  editable: boolean;
+}) {
+  const [staff, setStaff] = useState<MemberCard[]>(event.staff);
   const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
-  function change(next: MemberCard[]) {
+  function change(call: () => ReturnType<typeof addEventStaff>) {
+    setError(null);
     startTransition(async () => {
-      await new Promise((r) => setTimeout(r, 250));
-      setStaff(next);
+      const res = await call();
+      if (res.ok) setStaff(res.data.staff);
+      else setError(res.error);
     });
   }
 
+  if (!editable && staff.length === 0) return null;
+
   return (
     <section className="flex flex-col gap-2 border-t border-border pt-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold">Équipe</h2>
-        <NotWired issue={208} />
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Les membres de l’équipe font l’appel et sont les contacts de
-        l’évènement. Chacun est prévenu par une notification.
-      </p>
+      <h2 className="text-sm font-semibold">Équipe</h2>
+      {editable && (
+        <p className="text-xs text-muted-foreground">
+          Les membres de l’équipe font l’appel et sont les contacts de
+          l’évènement. Chacun est prévenu par une notification.
+        </p>
+      )}
 
       {staff.length === 0 ? (
         <p className="text-sm text-muted-foreground">Aucun membre d’équipe.</p>
@@ -54,28 +60,35 @@ export function EventStaffPicker({ staffIds }: { staffIds: number[] }) {
                   {initialsOf(m.firstname, m.name)}
                 </AvatarFallback>
               </Avatar>
-              {fullName(m)}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-6 rounded-full"
-                aria-label={`Retirer ${fullName(m)} de l’équipe`}
-                disabled={pending}
-                onClick={() => change(staff.filter((s) => s.id !== m.id))}
-              >
-                <X className="size-3.5" />
-              </Button>
+              <span className={editable ? undefined : "pr-2"}>
+                {fullName(m)}
+              </span>
+              {editable && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-6 rounded-full"
+                  aria-label={`Retirer ${fullName(m)} de l’équipe`}
+                  disabled={pending}
+                  onClick={() => change(() => removeEventStaff(event.id, m.id))}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              )}
             </li>
           ))}
         </ul>
       )}
 
-      <MemberSearch
-        placeholder="Ajouter à l’équipe…"
-        exclude={staff.map((s) => s.id)}
-        disabled={pending}
-        onPick={(m) => change([...staff, m])}
-      />
+      {editable && (
+        <MemberSearch
+          placeholder="Ajouter à l’équipe…"
+          exclude={staff.map((s) => s.id)}
+          disabled={pending}
+          onPick={(m) => change(() => addEventStaff(event.id, m.id))}
+        />
+      )}
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </section>
   );
 }
