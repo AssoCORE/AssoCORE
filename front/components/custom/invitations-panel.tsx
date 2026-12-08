@@ -6,7 +6,6 @@ import { Ban, MailPlus, RefreshCw } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { z } from "zod";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,12 +21,11 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  BULK_INVITE_MAX,
-  INVITE_EXPIRE_DAYS,
-  mockInvite,
-  mockResend,
-  mockRevoke,
-} from "@/lib/mock/invitations";
+  inviteMembers,
+  resendInvitation,
+  revokeInvitation,
+} from "@/lib/actions";
+import { parseServerDate } from "@/lib/format";
 import {
   labelOf,
   ROLE_ADMIN,
@@ -36,22 +34,36 @@ import {
   ROLE_TREASURER,
   roleToneClass,
 } from "@/lib/roles";
-import type { InvitationOut, InvitationStatus } from "@/lib/types";
+import type {
+  BulkInviteResult,
+  InvitationOut,
+  InvitationStatus,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const extraRoles = [ROLE_STAFF, ROLE_TREASURER, ROLE_COMMUNICATION, ROLE_ADMIN];
 
+/** The backend's `BULK_MAX` (back/app/core/invitations.py). */
+const BULK_INVITE_MAX = 200;
+
+const skipReason: Record<
+  BulkInviteResult["skipped"][number]["reason"],
+  string
+> = {
+  account_exists: "a déjà un compte",
+  already_invited: "déjà invitée",
+  duplicate: "en double",
+};
+
 const statusLabel: Record<InvitationStatus, string> = {
   pending: "En attente",
   expired: "Expirée",
-  accepted: "Acceptée",
   revoked: "Révoquée",
 };
 
 const statusClass: Record<InvitationStatus, string> = {
   pending: "bg-primary/10 text-primary",
   expired: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  accepted: "bg-muted text-muted-foreground",
   revoked: "bg-destructive/10 text-destructive",
 };
 
@@ -84,6 +96,7 @@ export function InvitationsPanel({
   const [invitations, setInvitations] = useState(initial);
   const [filter, setFilter] = useState<InvitationStatus | "all">("pending");
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   const shown =
@@ -97,10 +110,13 @@ export function InvitationsPanel({
     );
   }
 
-  function act(inv: InvitationOut, fn: typeof mockResend) {
+  function act(inv: InvitationOut, fn: typeof resendInvitation) {
     setBusyId(inv.id);
+    setError(null);
     startTransition(async () => {
-      replace(await fn(inv));
+      const res = await fn(inv.id);
+      if (res.ok) replace(res.data);
+      else setError(res.error);
       setBusyId(null);
     });
   }
@@ -110,7 +126,6 @@ export function InvitationsPanel({
       <CardContent className="flex flex-col gap-4 p-4 md:p-6">
         <header className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold">Invitations</h2>
-          <NotWired issue={187} />
           <div className="ml-auto">
             <InviteDialog
               canGrantRoles={canGrantRoles}
@@ -122,26 +137,26 @@ export function InvitationsPanel({
         </header>
 
         <div className="flex flex-wrap gap-1" role="tablist">
-          {(["pending", "expired", "accepted", "revoked", "all"] as const).map(
-            (s) => (
-              <Button
-                key={s}
-                role="tab"
-                aria-selected={filter === s}
-                size="sm"
-                variant={filter === s ? "secondary" : "ghost"}
-                onClick={() => setFilter(s)}
-              >
-                {s === "all" ? "Toutes" : statusLabel[s]}
-                <span className="text-xs text-muted-foreground">
-                  {s === "all"
-                    ? invitations.length
-                    : invitations.filter((i) => i.status === s).length}
-                </span>
-              </Button>
-            )
-          )}
+          {(["pending", "expired", "revoked", "all"] as const).map((s) => (
+            <Button
+              key={s}
+              role="tab"
+              aria-selected={filter === s}
+              size="sm"
+              variant={filter === s ? "secondary" : "ghost"}
+              onClick={() => setFilter(s)}
+            >
+              {s === "all" ? "Toutes" : statusLabel[s]}
+              <span className="text-xs text-muted-foreground">
+                {s === "all"
+                  ? invitations.length
+                  : invitations.filter((i) => i.status === s).length}
+              </span>
+            </Button>
+          ))}
         </div>
+
+        {error && <p className="text-sm text-destructive">{error}</p>}
 
         {shown.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
@@ -165,14 +180,16 @@ export function InvitationsPanel({
                       </span>
                     ))}
                     <span>
-                      {inv.invited_by
-                        ? `par ${inv.invited_by.firstname}`
-                        : "inviteur supprimé"}
+                      envoyée{" "}
+                      {formatDistanceToNow(parseServerDate(inv.created_at), {
+                        addSuffix: true,
+                        locale: fr,
+                      })}
                     </span>
                     {inv.status === "pending" && (
                       <span>
                         expire{" "}
-                        {formatDistanceToNow(new Date(inv.expires_at), {
+                        {formatDistanceToNow(parseServerDate(inv.expires_at), {
                           addSuffix: true,
                           locale: fr,
                         })}
@@ -194,7 +211,7 @@ export function InvitationsPanel({
                       size="sm"
                       variant="outline"
                       disabled={busyId === inv.id}
-                      onClick={() => act(inv, mockResend)}
+                      onClick={() => act(inv, resendInvitation)}
                     >
                       <RefreshCw />
                       Renvoyer
@@ -205,7 +222,7 @@ export function InvitationsPanel({
                         variant="ghost"
                         className="text-destructive hover:text-destructive"
                         disabled={busyId === inv.id}
-                        onClick={() => act(inv, mockRevoke)}
+                        onClick={() => act(inv, revokeInvitation)}
                       >
                         <Ban />
                         Révoquer
@@ -245,16 +262,24 @@ function InviteDialog({
 
   function onSubmit() {
     startTransition(async () => {
-      const { created, conflicts } = await mockInvite(valid, roles);
-      onInvited(created);
-      if (conflicts.length === 0) {
+      // `/bulk` takes no roles: they only apply to a single invitation.
+      const res = await inviteMembers(valid, valid.length === 1 ? roles : []);
+      if (!res.ok) {
+        setResult(res.error);
+        return;
+      }
+      const { invited, skipped } = res.data;
+      onInvited(invited);
+      if (skipped.length === 0) {
         setOpen(false);
         reset();
         return;
       }
-      setRaw(conflicts.join("\n"));
+      setRaw(skipped.map((s) => s.email).join("\n"));
       setResult(
-        `${created.length} invitation(s) envoyée(s). Ces adresses ont déjà un compte : ${conflicts.join(", ")}`
+        `${invited.length} invitation(s) envoyée(s). Non envoyées : ${skipped
+          .map((s) => `${s.email} (${skipReason[s.reason]})`)
+          .join(", ")}`
       );
     });
   }
@@ -278,7 +303,8 @@ function InviteDialog({
           <DialogTitle>Inviter des membres</DialogTitle>
           <DialogDescription>
             Une adresse, ou une liste collée (jusqu’à {BULK_INVITE_MAX}). Chaque
-            personne reçoit un lien valable {INVITE_EXPIRE_DAYS} jours.
+            personne reçoit par email un lien à durée limitée pour créer son
+            compte.
           </DialogDescription>
         </DialogHeader>
 
@@ -309,7 +335,8 @@ function InviteDialog({
             )}
           </div>
 
-          {canGrantRoles && (
+          {/* `/bulk` invites members only: roles go with a single address. */}
+          {canGrantRoles && valid.length <= 1 && (
             <fieldset className="grid gap-2">
               <legend className="mb-1 text-sm font-medium">
                 Rôles en plus de Membre

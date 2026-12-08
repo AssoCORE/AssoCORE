@@ -9,44 +9,47 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { mockPublicInvitation } from "@/lib/mock/invitations";
+import { readDetail } from "@/lib/api";
+import { BackendError, backendFetch } from "@/lib/backend";
+import type { PublicInvitationOut } from "@/lib/types";
 
-// Public: proxy.ts lets /invitation through. Mock until #187 adds
-// GET /public/invitation/{token}; try the tokens "expired" and "used".
+// Public: proxy.ts lets /invitation through. The backend answers 404 alike for an
+// unknown, expired, revoked or already used token, so the page can't tell them apart.
 export default async function InvitationPage({
   params,
 }: {
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const invitation = await mockPublicInvitation(token);
+  const res = await backendFetch(
+    `/public/invitation/${encodeURIComponent(token)}`
+  );
+  if (!res.ok && res.status !== 404)
+    throw new BackendError(res.status, await readDetail(res));
+  const invitation: PublicInvitationOut | null = res.ok
+    ? await res.json()
+    : null;
 
   return (
     <div className="flex min-h-screen items-center justify-center p-6">
-      {invitation === "expired" || invitation === "used" ? (
+      {invitation ? (
+        <AcceptInvitationForm token={token} invitation={invitation} />
+      ) : (
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle>
-              {invitation === "used"
-                ? "Invitation déjà utilisée"
-                : "Invitation expirée"}
-            </CardTitle>
+            <CardTitle>Invitation plus valable</CardTitle>
             <CardDescription>
-              {invitation === "used"
-                ? "Le compte a déjà été créé avec ce lien : connectez-vous."
-                : "Ce lien n’est plus valable. Demandez à la personne qui vous a invité de vous renvoyer une invitation."}
+              Ce lien a expiré, a été révoqué ou a déjà servi à créer un compte.
+              Si c’est le vôtre, connectez-vous ; sinon, demandez à la personne
+              qui vous a invité de vous renvoyer une invitation.
             </CardDescription>
           </CardHeader>
-          {invitation === "used" && (
-            <CardFooter>
-              <Button asChild className="w-full">
-                <Link href="/login">Se connecter</Link>
-              </Button>
-            </CardFooter>
-          )}
+          <CardFooter>
+            <Button asChild className="w-full">
+              <Link href="/login">Se connecter</Link>
+            </Button>
+          </CardFooter>
         </Card>
-      ) : (
-        <AcceptInvitationForm token={token} invitation={invitation} />
       )}
     </div>
   );

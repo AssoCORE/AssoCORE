@@ -6,7 +6,9 @@ import { cookies } from "next/headers";
 import { type ActionResult, apiJson, query, toActionError } from "@/lib/api";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/auth/cookies";
 import type {
+  BulkInviteResult,
   EventOut,
+  InvitationOut,
   MemberCard,
   NcLinkInit,
   NcLinkPoll,
@@ -134,6 +136,44 @@ export async function removeEventStaff(eventId: number, userId: number) {
         method: "DELETE",
       }),
     "/"
+  );
+}
+
+// --- Invitations (staff and admins) ---
+
+/**
+ * One address goes through `POST /invitation/` (which takes roles, admins only);
+ * a list through `/bulk` (members only, skipping who can't be invited).
+ */
+export async function inviteMembers(
+  emails: string[],
+  roles: string[]
+): Promise<ActionResult<BulkInviteResult>> {
+  if (emails.length === 1) {
+    const res = await runWith(() =>
+      apiJson<InvitationOut>(
+        "/invitation/",
+        json("POST", { email: emails[0], roles })
+      )
+    );
+    return res.ok
+      ? { ok: true, data: { invited: [res.data], skipped: [] } }
+      : res;
+  }
+  return runWith(() =>
+    apiJson<BulkInviteResult>("/invitation/bulk", json("POST", { emails }))
+  );
+}
+
+export async function resendInvitation(id: number) {
+  return runWith(() =>
+    apiJson<InvitationOut>(`/invitation/${id}/resend`, { method: "POST" })
+  );
+}
+
+export async function revokeInvitation(id: number) {
+  return runWith(() =>
+    apiJson<InvitationOut>(`/invitation/${id}/revoke`, { method: "POST" })
   );
 }
 

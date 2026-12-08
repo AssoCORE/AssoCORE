@@ -110,26 +110,39 @@ export type RetentionRule = {
   legalBasis?: string;
 };
 
-// --- A2 invitations (#187, not merged yet) ---
+// --- A2 invitations (back/app/schemas/invitations.py) ---
 
-export type InvitationStatus = "pending" | "expired" | "accepted" | "revoked";
+/** An accepted invitation is deleted at once, so it has no status. */
+export type InvitationStatus = "pending" | "expired" | "revoked";
 
-/** One row of `GET /invitation/` (a `Page`). */
+/** One row of `GET /invitation/` (a `Page`): staff and admins. */
 export type InvitationOut = {
   id: number;
   email: string;
   /** Extra roles on top of `member`. */
   roles: string[];
-  invited_by: { id: number; firstname: string; name: string } | null;
   status: InvitationStatus;
+  /** Null once the inviter's account is deleted. */
+  invited_by: number | null;
   expires_at: string;
+  revoked_at: string | null;
   created_at: string;
+};
+
+/** `POST /invitation/bulk`: who was invited, and who was skipped and why. */
+export type BulkInviteResult = {
+  invited: InvitationOut[];
+  skipped: {
+    email: string;
+    reason: "account_exists" | "already_invited" | "duplicate";
+  }[];
 };
 
 /** `GET /public/invitation/{token}`: just enough to greet the invitee. */
 export type PublicInvitationOut = {
   email: string;
   inviter_firstname: string | null;
+  expires_at: string;
 };
 
 /** `POST /public/invitation/{token}/accept`. */

@@ -88,6 +88,17 @@ const knownDetails: Record<string, string> = {
   "Unknown or expired handle": "La demande de liaison a expiré, recommencez.",
   "Could not start the Nextcloud login flow":
     "Impossible de joindre Nextcloud.",
+  "An account already exists for this email":
+    "Un compte existe déjà avec cette adresse.",
+  "This email already has a pending invitation: resend it instead":
+    "Cette adresse a déjà une invitation en attente : renvoyez-la plutôt.",
+  "The invitation was revoked: invite again":
+    "Cette invitation a été révoquée : invitez à nouveau.",
+  "Already revoked": "Invitation déjà révoquée.",
+  "Invitation not found": "Invitation introuvable.",
+  "This invitation is invalid or has expired":
+    "Cette invitation n’est plus valable.",
+  "Username already taken": "Ce nom d’utilisateur est déjà pris.",
 };
 
 /** Turns a thrown error into a result a Client Component can display. */

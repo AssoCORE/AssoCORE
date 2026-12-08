@@ -1,12 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { PartyPopper } from "lucide-react";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -30,12 +30,11 @@ import {
   type InvitationAcceptInput,
   invitationAcceptSchema,
 } from "@/lib/auth/schemas";
-import { mockAccept } from "@/lib/mock/invitations";
 import {
   NEWSLETTER_CONSENT_VERSION,
   NEWSLETTER_CONSENT_WORDING,
 } from "@/lib/newsletter";
-import type { PublicInvitationOut } from "@/lib/types";
+import type { InvitationAccept, PublicInvitationOut } from "@/lib/types";
 
 const textFields: {
   name: "username" | "firstname" | "name" | "phone" | "birth_date";
@@ -67,6 +66,18 @@ const textFields: {
   },
 ];
 
+/** The backend's errors on accept, in French (lib/api's table is server-only). */
+function acceptError(status: number, body: { detail?: unknown } | null) {
+  if (status === 404) return "Cette invitation n’est plus valable.";
+  if (status === 429) return "Trop de tentatives, réessayez dans une minute.";
+  if (status === 409)
+    return body?.detail === "Username already taken"
+      ? "Ce nom d’utilisateur est déjà pris."
+      : "Un compte existe déjà avec cette adresse : connectez-vous.";
+  if (status === 422) return "Certaines informations sont invalides.";
+  return "Service indisponible, réessayez plus tard.";
+}
+
 export function AcceptInvitationForm({
   token,
   invitation,
@@ -74,8 +85,8 @@ export function AcceptInvitationForm({
   token: string;
   invitation: PublicInvitationOut;
 }) {
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
 
   const form = useForm<InvitationAcceptInput>({
     resolver: zodResolver(invitationAcceptSchema),
@@ -94,7 +105,7 @@ export function AcceptInvitationForm({
 
   async function onSubmit(values: InvitationAcceptInput) {
     setError(null);
-    const res = await mockAccept(token, {
+    const body: InvitationAccept = {
       username: values.username,
       firstname: values.firstname,
       name: values.name,
@@ -105,36 +116,32 @@ export function AcceptInvitationForm({
       birth_date: values.birth_date
         ? `${values.birth_date}T00:00:00`
         : undefined,
-    });
-    if (res.ok) setDone(true);
-    else setError(res.error);
-  }
-
-  if (done) {
-    // The real accept returns a token pair and logs the user straight in.
-    return (
-      <Card className="w-full max-w-sm text-center">
-        <CardHeader className="items-center">
-          <PartyPopper className="mx-auto size-10 text-primary" />
-          <CardTitle>Bienvenue !</CardTitle>
-          <CardDescription>Votre compte est créé.</CardDescription>
-        </CardHeader>
-        <CardFooter>
-          <Button asChild className="w-full">
-            <Link href="/login">Se connecter</Link>
-          </Button>
-        </CardFooter>
-      </Card>
-    );
+    };
+    try {
+      const res = await fetch(
+        `/api/auth/invitation/${encodeURIComponent(token)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      );
+      if (res.ok) {
+        // The accept returned a token pair: the new member is logged in.
+        router.push("/");
+        router.refresh();
+        return;
+      }
+      setError(acceptError(res.status, await res.json().catch(() => null)));
+    } catch {
+      setError(acceptError(503, null));
+    }
   }
 
   return (
     <Card className="w-full max-w-lg">
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          Rejoindre l’association
-          <NotWired issue={187} />
-        </CardTitle>
+        <CardTitle>Rejoindre l’association</CardTitle>
         <CardDescription>
           {invitation.inviter_firstname
             ? `${invitation.inviter_firstname} vous invite à créer votre compte.`

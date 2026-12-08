@@ -3,10 +3,11 @@ import { StatCard } from "@/components/custom/stat-card";
 import { UsersSearch } from "@/components/custom/users-search";
 import { UsersTable } from "@/components/custom/users-table";
 import { Card, CardContent } from "@/components/ui/card";
+import { apiJson } from "@/lib/api";
 import { listUsers } from "@/lib/auth/admin";
-import { mockInvitations } from "@/lib/mock/invitations";
 import { mockDuesOf } from "@/lib/mock/payments";
 import { ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
+import type { InvitationOut, Page } from "@/lib/types";
 
 export default async function AdminUserPage({
   searchParams,
@@ -16,11 +17,12 @@ export default async function AdminUserPage({
   const { q, role, dues } = await searchParams;
 
   // Counts read `total` with limit=1; the backend filters by role in SQL.
-  const [page, all, staff, admins] = await Promise.all([
+  const [page, all, staff, admins, invitations] = await Promise.all([
     listUsers({ q, role, limit: 200 }),
     listUsers({ limit: 1 }),
     listUsers({ role: ROLE_STAFF, limit: 1 }),
     listUsers({ role: ROLE_ADMIN, limit: 1 }),
+    apiJson<Page<InvitationOut>>("/invitation/?limit=200").catch(() => null),
   ]);
 
   return (
@@ -60,8 +62,14 @@ export default async function AdminUserPage({
         </CardContent>
       </Card>
 
-      {/* Mock until #187; the (admin) layout means the viewer is an admin. */}
-      <InvitationsPanel initial={mockInvitations} canGrantRoles />
+      {/* The (admin) layout means the viewer is an admin, who may grant roles. */}
+      {invitations ? (
+        <InvitationsPanel initial={invitations.items} canGrantRoles />
+      ) : (
+        <p className="text-sm text-destructive">
+          Impossible de charger les invitations.
+        </p>
+      )}
     </div>
   );
 }
