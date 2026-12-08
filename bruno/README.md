@@ -74,3 +74,5 @@ connection alive in between.
 A backend PR that adds or changes a route adds its request here, in the matching folder, with tests for the
 success case and for the main refusal (403, 409, 422…). Copy an existing `.bru` file for the format. Keep `seq`
 in order, and set `auth: inherit` (admin), `auth: none` (public) or a `memberToken` bearer.
+The file name comes from the request's `name`: keep it valid on Windows, with none of `: < > " / \ | ? *`,
+or the repository can't be cloned there.
