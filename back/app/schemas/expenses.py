@@ -168,3 +168,9 @@ class BudgetSummary(BaseSchema):
     fiscal_year: int
     categories: list[CategorySummary]
     total: SummaryLine
+    # Finance roles only (None otherwise): money received that year, net of
+    # refunds, per payment kind (dues, ticket, donation, request, invoice)…
+    income: dict[str, int] | None = None
+    income_total: int | None = None
+    # …and income_total − total.spent.
+    balance: int | None = None

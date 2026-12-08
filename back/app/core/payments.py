@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any, Awaitable, Callable
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.erasure import erasure_step
@@ -122,6 +122,18 @@ async def _manual_donation(session: AsyncSession, t: ManualTarget) -> Prepared:
 # Donations have no effect to apply: #307 adds the thank-you mail and the
 # treasurers' notification for public ones.
 payment_kind("donation", manual=_manual_donation)
+
+
+async def _manual_invoice(session: AsyncSession, t: ManualTarget) -> Prepared:
+    if not t.payer_name:
+        raise PaymentError("An invoice payment needs the payer's name")
+    return Prepared(description=f"Facture — {t.payer_name}")
+
+
+# Any money from a third party (a sponsor's transfer, a paid invoice) is an
+# `invoice` payment, so the budget's income and the payments never disagree.
+# F10 (#316) links them to the invoices it issues.
+payment_kind("invoice", manual=_manual_invoice)
 
 
 def check_free_amount(amount_cents: int | None) -> int:
@@ -292,6 +304,16 @@ async def start_checkout(
 
 def manual_paid_at(day: date) -> datetime:
     return datetime.combine(day, time())
+
+
+async def income_by_kind(session: AsyncSession, fiscal_year: int) -> dict[str, int]:
+    """Money received in a fiscal year (from `paid_at`), net of refunds, per kind."""
+    rows = await session.execute(
+        select(Payment.kind, func.sum(Payment.amount_cents - Payment.refunded_cents))
+        .where(Payment.status.in_(RECORDED), Payment.fiscal_year == fiscal_year)
+        .group_by(Payment.kind)
+    )
+    return {kind: int(total or 0) for kind, total in rows.all()}
 
 
 # ---------------------------------------------------------------------------

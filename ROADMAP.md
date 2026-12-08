@@ -41,7 +41,7 @@ Prerequisite (B0): backend done. `treasurer` role and `FINANCE_ROLES`, configura
 |----|---------|-------|
 | F10 | **Invoicing** | Automated PDF generation |
 | F11 | **Stripe Payments** | Checkout for member dues. Backend core done (#291): one payment model, signed and idempotent webhook, manual payments, refunds (dashboard ones included), fake Stripe client until the account exists (#282). Dues next (#292) |
-| F12 | **Expense Tracker** | Log and categorize organizational spending. Backend done for spending (#274): purchase requests and expense claims, receipts (photos stripped of metadata), separation of duties, over-budget notes, categories, budgets per fiscal year, the spending summary. Income and the accountant export next (#275) |
+| F12 | **Expense Tracker** | Log and categorize organizational spending. Backend done for spending (#274): purchase requests and expense claims, receipts (photos stripped of metadata), separation of duties, over-budget notes, categories, budgets per fiscal year, the spending summary. Income per payment kind, balance and the accountant's CSV done (#275) |
 | F13 | **Inventory** | Stock management with low-stock alerts. Backend done (#283): items, movements linked to paid expenses, availability, one alert per crossing, loans from request to return with reminders |
 
 ## Step 4 — Advanced Tools

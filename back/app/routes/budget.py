@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import expenses as rules
+from app.core.payments import income_by_kind
 from app.core.dependencies import require_roles
 from app.core.finance import current_fiscal_year
 from app.core.pagination import limit_param, offset_param, paginate
@@ -228,11 +229,12 @@ def _line(line: rules.Line) -> dict:
 @router.get(
     "/summary",
     response_model=BudgetSummary,
-    summary="Allocated, committed, spent and remaining, per category and in total",
+    summary="Allocated, committed, spent and remaining, per category and in total; income and balance for finance roles",
 )
 async def get_summary(
     fiscal_year: int | None = Query(None, description="The current one by default"),
     session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(require_roles(*EXPENSE_SUBMITTERS)),
 ):
     year = (
         fiscal_year if fiscal_year is not None else await current_fiscal_year(session)
@@ -246,8 +248,16 @@ async def get_summary(
             )
         ).scalars()
     }
+    income = income_total = balance = None
+    if rules.is_finance(current_user):
+        income = await income_by_kind(session, year)
+        income_total = sum(income.values())
+        balance = income_total - s.total.spent
     return BudgetSummary(
         fiscal_year=year,
+        income=income,
+        income_total=income_total,
+        balance=balance,
         categories=[
             CategorySummary(
                 category_id=cid,
