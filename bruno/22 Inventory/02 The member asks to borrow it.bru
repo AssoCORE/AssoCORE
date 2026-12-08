@@ -1,0 +1,38 @@
+meta {
+  name: The member asks to borrow it
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/inventory/{{itemId}}/loan
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "quantity": 1,
+    "from_date": "2030-01-10",
+    "due_at": "2030-01-12"
+  }
+}
+
+script:post-response {
+  bru.setVar("loanId", res.body.id);
+}
+
+tests {
+  test("a request", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.status).to.equal("requested");
+  });
+}
+
+docs {
+  Any account can ask. The item's responsible person, or every manager, is notified.
+}

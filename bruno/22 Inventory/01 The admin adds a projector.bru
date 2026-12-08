@@ -1,0 +1,38 @@
+meta {
+  name: The admin adds a projector
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/inventory/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Projecteur Bruno",
+    "kind": "equipment",
+    "quantity": 1,
+    "low_stock_threshold": 0
+  }
+}
+
+script:post-response {
+  bru.setVar("itemId", res.body.id);
+}
+
+tests {
+  test("owned and available, loanable", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.quantity).to.equal(1);
+    expect(res.body.available).to.equal(1);
+    expect(res.body.loanable).to.equal(true);
+    expect(res.body.movements[0].reason).to.equal("adjustment");
+  });
+}
+
+docs {
+  Staff, `communication`, treasurers and admins manage the inventory. The starting stock is recorded as a movement, so the history explains every number.
+}

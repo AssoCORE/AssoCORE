@@ -41,6 +41,9 @@ DEFAULT_ROLES = (
 FINANCE_ROLES = (ROLE_TREASURER, ROLE_ADMIN)
 # Expense requests (F12): who may submit one. Deciding them is FINANCE_ROLES.
 EXPENSE_SUBMITTERS = (ROLE_STAFF, ROLE_COMMUNICATION, ROLE_TREASURER, ROLE_ADMIN)
+# Inventory (F13) isn't finance: these manage items, stock and loans. Every
+# account reads the items and asks for loans.
+INVENTORY_MANAGERS = (ROLE_STAFF, ROLE_COMMUNICATION, ROLE_TREASURER, ROLE_ADMIN)
 
 # Newsletter permissions (F5): writers draft, senders also send and manage subscribers.
 NEWSLETTER_WRITERS = (ROLE_STAFF, ROLE_COMMUNICATION, ROLE_ADMIN)

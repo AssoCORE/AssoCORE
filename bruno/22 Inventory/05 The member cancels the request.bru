@@ -1,0 +1,26 @@
+meta {
+  name: The member cancels the request
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/inventory/loan/{{loanId}}/cancel
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("canceled", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.status).to.equal("canceled");
+  });
+}
+
+docs {
+  The borrower can withdraw while requested or approved. A loan otherwise goes on to `handout` and `return`, where what doesn't come back is recorded as a loss.
+}

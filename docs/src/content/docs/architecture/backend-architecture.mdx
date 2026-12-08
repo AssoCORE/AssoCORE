@@ -27,6 +27,7 @@ back/
 │   │   ├── expenses.py      # Expense requests and budgets (F12): summary, purges, export, erasure
 │   │   ├── payments.py      # Payments (F11): kinds, succeed/fulfil/refund, webhook handlers, purges
 │   │   ├── stripe_client.py # The Stripe calls behind one interface; a fake without STRIPE_SECRET_KEY
+│   │   ├── inventory.py     # Stock, availability, low-stock alerts, loans (F13)
 │   │   ├── redis_client.py  # Process-wide async Redis client (auth state on DB 1)
 │   │   ├── crypto.py        # Fernet encrypt/decrypt for Nextcloud app passwords
 │   │   └── nextcloud.py     # NC client factory, password derivation, account provisioning
@@ -390,6 +391,25 @@ Checkout session; replays are ignored (`stripe_events`). A full refund undoes th
 | GET | `/payment/{id}` | payer, finance | One payment |
 | POST | `/payment/manual` | finance | Record cash, a cheque or a transfer; fulfilled like a card payment |
 | POST | `/payment/{id}/refund` | finance | Refund all or part; card payments through Stripe |
+
+### Inventory (`/inventory`)
+
+Every account reads items and availability (`quantity` − reserved − out, computed from the loans) and asks for
+loans; `INVENTORY_MANAGERS` (staff, `communication`, treasurer, admin) manage. Owned quantity changes only through a
+movement (`purchase`, optionally linked to a paid expense; `use`; `loss`; `adjustment`), under a row lock, never
+below what is reserved or out. A low-stock alert goes once to the item's responsible person or the managers.
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/inventory/?q=&kind=&location=&low_stock=&loanable=&archived=` | required | Items with what is available |
+| GET | `/inventory/{id}` | required | One item; its latest movements for managers |
+| POST / PUT | `/inventory/`, `/inventory/{id}` | managers | Add (with its starting stock) or edit an item |
+| POST | `/inventory/{id}/archive`, `/movement`, `/photo` | managers | Archive, move stock, set the photo |
+| GET | `/inventory/{id}/photo` | required | The photo, re-encoded without metadata |
+| POST | `/inventory/{id}/loan` | required | Ask to borrow; managers can lend at once (`hand_out_now`) |
+| GET | `/inventory/loan/?status=&mine=&overdue=&item_id=` | required | My loans, or all of them with borrowers for managers |
+| POST | `/inventory/loan/{id}/approve`, `/reject`, `/handout`, `/return` | managers | Decide, hand out, record the return (what is missing becomes a loss) |
+| POST | `/inventory/loan/{id}/cancel` | borrower | Withdraw while requested or approved |
 
 ### Health (`/health`, `/ready`)
 
