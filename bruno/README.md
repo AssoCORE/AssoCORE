@@ -51,6 +51,7 @@ Folders run in order, and each uses what the previous ones created:
 | 20 Expenses | The admin budgets a category; the member, made staff, claims back more than its budget and attaches a photo of the receipt (stripped of its GPS position); a claim without receipt, staff deciding and an over-budget approval without reason are refused; the admin rejects it; the summary and the member's export; the admin's view with income and balance, and the accountant's CSV (needs Nextcloud for the receipt) |
 | 21 Payments | The webhook refuses an unsigned event; the member's empty payment list; members can't record payments, and a donation needs a donor. No payment is recorded: completed ones are kept 10 years |
 | 22 Inventory | The admin adds a projector; the member asks to borrow it; approving reserves it; members see availability, never the borrower; the member cancels; the item is archived |
+| 23 Dues | The admin adds a plan; the member sees it, isn't up to date, opens a card checkout (a subscription is refused for a one-off plan); the admin sees who never paid; the used plan is archived, not deleted |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure), and the demo expense category with them |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of

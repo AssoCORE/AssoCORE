@@ -26,6 +26,7 @@ back/
 │   │   ├── finance.py       # Fiscal year: fiscal_year_of(), bounds, the start-month lock
 │   │   ├── expenses.py      # Expense requests and budgets (F12): summary, purges, export, erasure
 │   │   ├── payments.py      # Payments (F11): kinds, succeed/fulfil/refund, webhook handlers, purges
+│   │   ├── dues.py          # Dues (F11): periods, subscriptions, reminders, former members
 │   │   ├── stripe_client.py # The Stripe calls behind one interface; a fake without STRIPE_SECRET_KEY
 │   │   ├── inventory.py     # Stock, availability, low-stock alerts, loans (F13)
 │   │   ├── redis_client.py  # Process-wide async Redis client (auth state on DB 1)
@@ -386,12 +387,32 @@ Checkout session; replays are ignored (`stripe_events`). A full refund undoes th
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/payment/webhook` | Stripe signature | `checkout.session.completed` / `expired`, `charge.refunded` (dashboard refunds) |
+| POST | `/payment/webhook` | Stripe signature | `checkout.session.completed` / `expired`, `invoice.paid` / `payment_failed`, `customer.subscription.updated` / `deleted`, `charge.refunded` (dashboard refunds). 503 asks Stripe to retry an event that came too early |
 | GET | `/payment/me` | required | My payments |
 | GET | `/payment/?kind=&status=&method=&fiscal_year=&from=&to=` | finance | Every payment |
 | GET | `/payment/{id}` | payer, finance | One payment |
 | POST | `/payment/manual` | finance | Record cash, a cheque or a transfer; fulfilled like a card payment |
 | POST | `/payment/{id}/refund` | finance | Refund all or part; card payments through Stripe |
+| POST | `/payment/dues/checkout` | required | `{plan_id, mode: one_off\|subscription}` → Checkout URL |
+| POST | `/payment/portal` | required | Stripe Customer Portal URL: card, cancellation |
+
+### Memberships and dues (`/membership`)
+
+One `memberships` row per paid period, made only by the `dues` kind's `apply`; "up to date" is a period covering
+today. A new period starts the day after the last one ends, so renewing early loses nothing. `fiscal_year` plans end
+with the fiscal year; `rolling` ones last `rolling_count` months or years. Subscriptions: a rolling plan is a
+Checkout in `subscription` mode, each `invoice.paid` a payment with the invoice's period. A fiscal-year plan renews
+on the fiscal-year start without proration, which Checkout can't combine with a full first charge: the first year is
+a one-off payment that saves the card, then the webhook creates the subscription anchored to the next fiscal year.
+Renewal reminders go `dues_reminder_days` before one-off dues end; former members' accounts are deleted after
+`former_member_retention_months`, warned 30 days before.
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/membership/plan/?include_archived=` | required | Plans on offer (archived ones for finance) |
+| POST / PUT / DELETE | `/membership/plan/`, `/membership/plan/{id}` | finance | Manage plans; a used plan is archived (`active: false`), not deleted |
+| GET | `/membership/me` | required | Up to date or not, every period, the subscription |
+| GET | `/membership/?status=up_to_date\|expired\|never&q=` | finance | Who is up to date, with their last day |
 
 ### Inventory (`/inventory`)
 

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import payments
-from app.core.stripe_client import InvalidSignature, verify_event
+from app.core.stripe_client import InvalidSignature, StripeUnavailable, verify_event
 from app.db.database import get_session
 
 log = logging.getLogger(__name__)
@@ -37,5 +37,12 @@ async def stripe_webhook(
     except InvalidSignature:
         log.warning("Refused a Stripe webhook with a bad signature")
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid signature")
-    if not await payments.handle_event(session, event):
+    try:
+        handled = await payments.handle_event(session, event)
+    except (payments.RetryLater, StripeUnavailable) as e:
+        # Unrecorded: Stripe delivers it again, and the handlers are idempotent.
+        await session.rollback()
+        log.info("Stripe event deferred: %s", type(e).__name__)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Retry later")
+    if not handled:
         log.info("Stripe event already processed")

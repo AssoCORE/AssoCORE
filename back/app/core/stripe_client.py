@@ -8,8 +8,8 @@ The SDK's async methods need httpx, which the backend doesn't ship: the real
 client runs the synchronous SDK in a thread.
 
 Only what each call needs leaves AssoCORE (GDPR art. 28): an amount, a line
-label, and the payer's email when Checkout must prefill it. Never a member's
-other data.
+label, and the payer's email when Checkout must prefill it or a subscriber's
+Customer needs one. Never a member's other data.
 """
 
 import asyncio
@@ -38,6 +38,12 @@ class CheckoutSession:
     url: str
 
 
+@dataclass(frozen=True)
+class RecurringPrice:
+    product_id: str
+    price_id: str
+
+
 class StripeClient(Protocol):
     async def create_checkout_session(
         self,
@@ -49,7 +55,49 @@ class StripeClient(Protocol):
         expires_at: datetime,
         customer_email: str | None,
         idempotency_key: str,
+        customer_id: str | None = None,
+        save_card: bool = False,
     ) -> CheckoutSession: ...
+
+    async def create_subscription_checkout(
+        self,
+        *,
+        customer_id: str,
+        price_id: str,
+        success_url: str,
+        cancel_url: str,
+        expires_at: datetime,
+        idempotency_key: str,
+    ) -> CheckoutSession: ...
+
+    async def create_customer(self, *, email: str, idempotency_key: str) -> str: ...
+
+    async def delete_customer(self, customer_id: str) -> None: ...
+
+    async def create_recurring_price(
+        self,
+        *,
+        product_id: str | None,
+        name: str,
+        amount_cents: int,
+        interval: str,
+        interval_count: int,
+        idempotency_key: str,
+    ) -> RecurringPrice: ...
+
+    async def create_anchored_subscription(
+        self,
+        *,
+        customer_id: str,
+        price_id: str,
+        anchor: datetime,
+        payment_intent_id: str,
+        idempotency_key: str,
+    ) -> str: ...
+
+    async def invoice_payment_intent(self, invoice_id: str) -> str | None: ...
+
+    async def portal_url(self, *, customer_id: str, return_url: str) -> str: ...
 
     async def refund(
         self, *, payment_intent_id: str, amount_cents: int, idempotency_key: str
@@ -78,6 +126,8 @@ class RealStripe:
         expires_at,
         customer_email,
         idempotency_key,
+        customer_id=None,
+        save_card=False,
     ) -> CheckoutSession:
         params: dict[str, Any] = {
             "mode": "payment",
@@ -95,14 +145,128 @@ class RealStripe:
             "cancel_url": cancel_url,
             "expires_at": int(expires_at.timestamp()),
         }
-        if customer_email:
+        if customer_id:
+            params["customer"] = customer_id
+        elif customer_email:
             params["customer_email"] = customer_email
+        if save_card:
+            # Kept on the Customer for the subscription created once this is paid.
+            params["payment_intent_data"] = {"setup_future_usage": "off_session"}
         s = await self._call(
             self._client.v1.checkout.sessions.create,
             params,
             {"idempotency_key": idempotency_key},
         )
         return CheckoutSession(id=s.id, url=s.url)
+
+    async def create_subscription_checkout(
+        self,
+        *,
+        customer_id,
+        price_id,
+        success_url,
+        cancel_url,
+        expires_at,
+        idempotency_key,
+    ) -> CheckoutSession:
+        s = await self._call(
+            self._client.v1.checkout.sessions.create,
+            {
+                "mode": "subscription",
+                "customer": customer_id,
+                "line_items": [{"price": price_id, "quantity": 1}],
+                "success_url": success_url,
+                "cancel_url": cancel_url,
+                "expires_at": int(expires_at.timestamp()),
+            },
+            {"idempotency_key": idempotency_key},
+        )
+        return CheckoutSession(id=s.id, url=s.url)
+
+    async def create_customer(self, *, email, idempotency_key) -> str:
+        c = await self._call(
+            self._client.v1.customers.create,
+            {"email": email},
+            {"idempotency_key": idempotency_key},
+        )
+        return c.id
+
+    async def delete_customer(self, customer_id: str) -> None:
+        try:
+            await asyncio.to_thread(self._client.v1.customers.delete, customer_id)
+        except stripe.InvalidRequestError as e:
+            if e.code != "resource_missing":
+                raise StripeUnavailable(type(e).__name__) from e
+        except stripe.StripeError as e:
+            raise StripeUnavailable(type(e).__name__) from e
+
+    async def create_recurring_price(
+        self,
+        *,
+        product_id,
+        name,
+        amount_cents,
+        interval,
+        interval_count,
+        idempotency_key,
+    ) -> RecurringPrice:
+        if product_id is None:
+            product = await self._call(
+                self._client.v1.products.create,
+                {"name": name},
+                {"idempotency_key": f"{idempotency_key}-product"},
+            )
+            product_id = product.id
+        price = await self._call(
+            self._client.v1.prices.create,
+            {
+                "product": product_id,
+                "currency": CURRENCY,
+                "unit_amount": amount_cents,
+                "recurring": {"interval": interval, "interval_count": interval_count},
+            },
+            {"idempotency_key": f"{idempotency_key}-price"},
+        )
+        return RecurringPrice(product_id=product_id, price_id=price.id)
+
+    async def create_anchored_subscription(
+        self, *, customer_id, price_id, anchor, payment_intent_id, idempotency_key
+    ) -> str:
+        """Bill from `anchor` on, nothing before it: Checkout can't combine a full
+        first charge with an anchor and no proration, so the first period is a
+        one-off payment that saved the card this subscription then uses."""
+        intent = await self._call(
+            self._client.v1.payment_intents.retrieve, payment_intent_id
+        )
+        sub = await self._call(
+            self._client.v1.subscriptions.create,
+            {
+                "customer": customer_id,
+                "items": [{"price": price_id}],
+                "billing_cycle_anchor": int(anchor.timestamp()),
+                "proration_behavior": "none",
+                "default_payment_method": intent.payment_method,
+            },
+            {"idempotency_key": idempotency_key},
+        )
+        return sub.id
+
+    async def invoice_payment_intent(self, invoice_id: str) -> str | None:
+        payments = await self._call(
+            self._client.v1.invoice_payments.list, {"invoice": invoice_id}
+        )
+        for p in payments.data:
+            if p.payment.type == "payment_intent" and p.payment.payment_intent:
+                intent = p.payment.payment_intent
+                return intent if isinstance(intent, str) else intent.id
+        return None
+
+    async def portal_url(self, *, customer_id, return_url) -> str:
+        s = await self._call(
+            self._client.v1.billing_portal.sessions.create,
+            {"customer": customer_id, "return_url": return_url},
+        )
+        return s.url
 
     async def refund(self, *, payment_intent_id, amount_cents, idempotency_key) -> str:
         r = await self._call(
@@ -123,6 +287,12 @@ class FakeStripe:
     sessions: dict[str, dict] = field(default_factory=dict)
     refunds: list[dict] = field(default_factory=list)
     expired: list[str] = field(default_factory=list)
+    customers: dict[str, str] = field(default_factory=dict)
+    deleted_customers: list[str] = field(default_factory=list)
+    prices: dict[str, dict] = field(default_factory=dict)
+    subscriptions: dict[str, dict] = field(default_factory=dict)
+    # invoice ID → its PaymentIntent, as `invoice_payment_intent()` answers.
+    invoice_intents: dict[str, str] = field(default_factory=dict)
     fail: bool = False
 
     def _check(self):
@@ -149,6 +319,44 @@ class FakeStripe:
     async def expire_checkout_session(self, session_id: str) -> None:
         self._check()
         self.expired.append(session_id)
+
+    async def create_subscription_checkout(self, **kwargs) -> CheckoutSession:
+        self._check()
+        sid = f"cs_test_{uuid4().hex}"
+        self.sessions[sid] = {"mode": "subscription", **kwargs}
+        return CheckoutSession(id=sid, url=f"https://checkout.stripe.test/{sid}")
+
+    async def create_customer(self, *, email, idempotency_key) -> str:
+        self._check()
+        cid = f"cus_test_{uuid4().hex}"
+        self.customers[cid] = email
+        return cid
+
+    async def delete_customer(self, customer_id: str) -> None:
+        self._check()
+        self.customers.pop(customer_id, None)
+        self.deleted_customers.append(customer_id)
+
+    async def create_recurring_price(self, **kwargs) -> RecurringPrice:
+        self._check()
+        product = kwargs["product_id"] or f"prod_test_{uuid4().hex}"
+        price = f"price_test_{uuid4().hex}"
+        self.prices[price] = {**kwargs, "product_id": product}
+        return RecurringPrice(product_id=product, price_id=price)
+
+    async def create_anchored_subscription(self, **kwargs) -> str:
+        self._check()
+        sub = f"sub_test_{uuid4().hex}"
+        self.subscriptions[sub] = kwargs
+        return sub
+
+    async def invoice_payment_intent(self, invoice_id: str) -> str | None:
+        self._check()
+        return self.invoice_intents.get(invoice_id)
+
+    async def portal_url(self, *, customer_id, return_url) -> str:
+        self._check()
+        return f"https://billing.stripe.test/{customer_id}"
 
 
 _client: StripeClient | None = None

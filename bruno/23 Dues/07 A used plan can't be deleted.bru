@@ -1,0 +1,21 @@
+meta {
+  name: A used plan can't be deleted
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{baseUrl}}/membership/plan/{{planId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 409", function () {
+    expect(res.status).to.equal(409);
+  });
+}
+
+docs {
+  The checkout above refers to it. Plans that were used are archived instead.
+}
