@@ -58,6 +58,11 @@ class PaymentConflict(PaymentError):
     pass
 
 
+class RetryLater(Exception):
+    """A webhook handler can't act yet (an event ahead of the one it depends on):
+    the webhook answers 503, and Stripe delivers the event again later."""
+
+
 # ---------------------------------------------------------------------------
 # Kinds
 # ---------------------------------------------------------------------------
@@ -255,6 +260,11 @@ async def refund(
     if not 0 < amount <= left:
         raise PaymentError(f"At most {left} cents can still be refunded")
     if payment.method == "stripe":
+        if not payment.stripe_payment_intent_id and payment.stripe_invoice_id:
+            # A subscription's invoice whose webhook couldn't look it up.
+            payment.stripe_payment_intent_id = (
+                await get_stripe().invoice_payment_intent(payment.stripe_invoice_id)
+            )
         if not payment.stripe_payment_intent_id:
             raise PaymentConflict("This card payment has no Stripe charge to refund")
         await get_stripe().refund(
@@ -276,10 +286,13 @@ async def start_checkout(
     success_path: str,
     cancel_path: str,
     customer_email: str | None = None,
+    customer_id: str | None = None,
+    save_card: bool = False,
 ) -> str:
     """Open a Stripe Checkout for a pending payment that is already flushed, and
     commit it with its session. Returns the URL to send the payer to. Raises
-    StripeUnavailable, after rolling back, when Stripe can't be reached."""
+    StripeUnavailable, after rolling back, when Stripe can't be reached.
+    `save_card` keeps the card on the Customer `customer_id`, for a subscription."""
     payment.method, payment.status = "stripe", "pending"
     payment.expires_at = utcnow() + CHECKOUT_LIFETIME
     await session.flush()
@@ -292,6 +305,8 @@ async def start_checkout(
             expires_at=payment.expires_at,
             customer_email=customer_email,
             idempotency_key=f"checkout-{payment.id}",
+            customer_id=customer_id,
+            save_card=save_card,
         )
     except StripeUnavailable:
         await session.rollback()
@@ -326,7 +341,8 @@ _handlers: dict[str, list[EventHandler]] = {}
 
 def on_stripe_event(event_type: str):
     """Register a handler for a Stripe event type. Handlers commit their own work
-    and must be safe to run twice (a redelivery racing the first)."""
+    and must be safe to run twice (a redelivery racing the first, or a retry after
+    a later handler raised `RetryLater` or `StripeUnavailable`)."""
 
     def register(fn: EventHandler) -> EventHandler:
         _handlers.setdefault(event_type, []).append(fn)

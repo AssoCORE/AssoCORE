@@ -1378,3 +1378,157 @@ class InventoryLoan(Base):
 
     item = relationship("InventoryItem", lazy="selectin")
     borrower = relationship("User", foreign_keys=[borrower_id], lazy="selectin")
+
+
+class MembershipPlan(Base):
+    """What a member can pay as dues (F11, #292). A `fiscal_year` plan ends with
+    the fiscal year it is paid in; a `rolling` one lasts `rolling_count`
+    × `rolling_interval` from the payment. Used plans are archived, not deleted.
+
+    The Stripe Product and recurring Price are created on the first subscription
+    (`core/dues.py` `recurring_price()`). Prices are immutable: changing what a
+    subscription bills clears them, and the next subscription gets new ones while
+    existing subscriptions keep theirs.
+    """
+
+    __tablename__ = "membership_plans"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(200), nullable=False)
+    description = Column(Text, nullable=True)
+    amount_cents = Column(Integer, nullable=False)
+    billing = Column(
+        Enum("one_off", "subscription", "both", name="plan_billing"), nullable=False
+    )
+    period = Column(Enum("fiscal_year", "rolling", name="plan_period"), nullable=False)
+    rolling_interval = Column(
+        Enum("month", "year", name="plan_interval"), nullable=True
+    )
+    rolling_count = Column(Integer, nullable=True)
+    stripe_product_id = Column(String(255), nullable=True)
+    stripe_recurring_price_id = Column(String(255), nullable=True)
+    active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
+class Membership(Base):
+    """One paid membership period: "up to date" is a row covering today. Made only
+    by the `dues` payment kind's `apply`, and removed by its `undo` on a full refund."""
+
+    __tablename__ = "memberships"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    plan_id = Column(
+        Integer,
+        ForeignKey("membership_plans.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    # Both included.
+    valid_from = Column(Date, nullable=False)
+    valid_until = Column(Date, nullable=False, index=True)
+    payment_id = Column(
+        Integer,
+        ForeignKey("payments.id", ondelete="SET NULL"),
+        nullable=True,
+        unique=True,
+    )
+    subscription_id = Column(
+        Integer,
+        ForeignKey("subscriptions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    # The renewal reminder was sent (one-off dues only).
+    reminded_at = Column(DateTime, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    plan = relationship("MembershipPlan", lazy="selectin")
+
+
+class Subscription(Base):
+    """A member's Stripe subscription to a plan, kept in step by the
+    `customer.subscription.*` webhooks.
+
+    It exists from the Checkout that starts it (`incomplete`, found again by
+    `stripe_checkout_session_id`) so the webhook never has to trust metadata.
+    A fiscal-year plan's first year is a one-off payment that saves the card;
+    once paid, the subscription is created anchored to the next fiscal-year start.
+    """
+
+    __tablename__ = "subscriptions"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    plan_id = Column(
+        Integer,
+        ForeignKey("membership_plans.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    stripe_checkout_session_id = Column(String(255), nullable=True, unique=True)
+    stripe_subscription_id = Column(String(255), nullable=True, unique=True)
+    # Stripe's status (active, past_due, canceled…), or `incomplete` before it exists.
+    status = Column(String(32), nullable=False, default="incomplete", index=True)
+    current_period_end = Column(DateTime, nullable=True)
+    cancel_at_period_end = Column(Boolean, nullable=False, default=False)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    ended_at = Column(DateTime, nullable=True, index=True)
+
+    plan = relationship("MembershipPlan", lazy="selectin")
+
+
+class StripeCustomer(Base):
+    """The Stripe Customer created for a member on their first need (subscriptions
+    and the Customer Portal require one). Stripe holds their email and card."""
+
+    __tablename__ = "stripe_customers"
+
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    customer_id = Column(String(255), nullable=False, unique=True)
+
+
+class StripeCustomerDeletion(Base):
+    """A deleted account's Stripe Customer, still to delete at Stripe (which also
+    cancels its subscriptions). Erasure queues it, since it can't wait on Stripe;
+    no row links it to the person any more."""
+
+    __tablename__ = "stripe_customer_deletions"
+
+    customer_id = Column(String(255), primary_key=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    attempts = Column(Integer, nullable=False, default=0)
+
+
+class FormerMemberWarning(Base):
+    """A former member was told their account will be deleted. `last_valid_until`
+    is their membership's end when warned: a renewal since then voids the warning."""
+
+    __tablename__ = "former_member_warnings"
+
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_valid_until = Column(Date, nullable=False)
+    warned_at = Column(DateTime, nullable=False)
