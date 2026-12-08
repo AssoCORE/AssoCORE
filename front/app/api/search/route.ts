@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 
 import { apiJson, query } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
-import { isAdmin } from "@/lib/roles";
-import type { EventOut, Page, StorageNode, UserOut } from "@/lib/types";
+import type { EventOut, MemberCard, Page, StorageNode } from "@/lib/types";
 
 // The global search palette (#98) fans out server-side with the cookie token:
 // each section hits an endpoint the caller can already use, and one failing
@@ -17,8 +16,8 @@ type Section<T> = { ok: true; items: T[] } | { ok: false };
 export type SearchResults = {
   events: Section<{ id: number; title: string; start_date: string }>;
   files: Section<{ name: string; path: string; is_dir: boolean }>;
-  /** Admins only, until F6's member directory (#208) lets everyone search. */
-  members?: Section<{
+  /** The member directory: names and usernames only, never an email or phone. */
+  members: Section<{
     id: number;
     firstname: string;
     name: string;
@@ -63,25 +62,22 @@ export async function GET(request: Request) {
           .slice(0, 5)
           .map(({ name, path, is_dir }) => ({ name, path, is_dir }))
     ),
-    isAdmin(user)
-      ? section(
-          () => apiJson<Page<UserOut>>(`/user/${query({ q, limit: 5 })}`),
-          // No email or phone in the palette (privacy by default).
-          (page) =>
-            page.items.map(({ id, firstname, name, username }) => ({
-              id,
-              firstname,
-              name,
-              username,
-            }))
-        )
-      : Promise.resolve(undefined),
+    section(
+      () => apiJson<Page<MemberCard>>(`/directory/${query({ q, limit: 5 })}`),
+      (page) =>
+        page.items.map(({ id, firstname, name, username }) => ({
+          id,
+          firstname,
+          name,
+          username,
+        }))
+    ),
   ]);
 
   const body: SearchResults = {
     events,
     files,
-    ...(members ? { members } : {}),
+    members,
   };
   return NextResponse.json(body, { headers: { "Cache-Control": "no-store" } });
 }

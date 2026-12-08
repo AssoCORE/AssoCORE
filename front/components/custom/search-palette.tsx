@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 
 import type { SearchResults } from "@/app/api/search/route";
+import { useAuth } from "@/components/auth/AuthProvider";
 import {
   CommandDialog,
   CommandEmpty,
@@ -15,6 +16,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { isAdmin } from "@/lib/roles";
 
 export type PaletteLink = {
   label: string;
@@ -33,8 +35,8 @@ const fold = (s: string) =>
 
 /**
  * Global search (#98), opened with Ctrl+/ or ⌘+/. Pages are filtered locally
- * from the sidebar's own (already role-filtered) items; events, files and, for
- * admins, members come from /api/search. Nothing is remembered: no recent
+ * from the sidebar's own (already role-filtered) items; events, files and
+ * members (the directory) come from /api/search. Nothing is remembered: no recent
  * searches, not even in localStorage.
  */
 export function SearchPalette({
@@ -47,6 +49,8 @@ export function SearchPalette({
   pages: PaletteLink[];
 }) {
   const router = useRouter();
+  // Only admins have a page per member; for everyone else a hit just says who is who.
+  const admin = isAdmin(useAuth());
   const [q, setQ] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
   const [loading, setLoading] = useState(false);
@@ -80,7 +84,12 @@ export function SearchPalette({
           }
         );
         if (res.ok) setResults(await res.json());
-        else setResults({ events: { ok: false }, files: { ok: false } });
+        else
+          setResults({
+            events: { ok: false },
+            files: { ok: false },
+            members: { ok: false },
+          });
       } catch {
         // Aborted by a newer query: nothing to show.
       } finally {
@@ -189,25 +198,23 @@ export function SearchPalette({
                 );
               }}
             </ResultGroup>
-            {results.members && (
-              <ResultGroup heading="Membres" section={results.members}>
-                {(m) => (
-                  <CommandItem
-                    key={m.id}
-                    value={`member:${m.id}`}
-                    onSelect={() => go(`/adminUser/${m.id}`)}
-                  >
-                    <User />
-                    <span className="flex-1 truncate">
-                      {m.firstname} {m.name}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      @{m.username}
-                    </span>
-                  </CommandItem>
-                )}
-              </ResultGroup>
-            )}
+            <ResultGroup heading="Membres" section={results.members}>
+              {(m) => (
+                <CommandItem
+                  key={m.id}
+                  value={`member:${m.id}`}
+                  onSelect={admin ? () => go(`/adminUser/${m.id}`) : undefined}
+                >
+                  <User />
+                  <span className="flex-1 truncate">
+                    {m.firstname} {m.name}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    @{m.username}
+                  </span>
+                </CommandItem>
+              )}
+            </ResultGroup>
           </>
         )}
       </CommandList>
