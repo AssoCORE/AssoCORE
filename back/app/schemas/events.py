@@ -20,6 +20,8 @@ class EventOut(BaseSchema):
     attended_count: int
     spots_left: int
     is_full: bool
+    # A paid event's ticket price; None when it is free.
+    price_cents: int | None = None
     # The caller's own status.
     is_registered: bool
     is_attending: bool

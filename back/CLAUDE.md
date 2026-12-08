@@ -168,6 +168,10 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
   `GET /event/{id}/registrants` (and `.csv`) and check people in.
 - Members see each other as `schemas/members.py` `MemberCard` (names, username): never an email or phone.
   `GET /directory/` is the member-facing search; `GET /user/` stays admin-only.
+- Paid events (`core/tickets.py`): capacity is registrations plus open ticket checkouts (`seats_taken()`), counted
+  under `lock_event()`. `delete_event` calls `cancel_event()` first, which queues card tickets for a refund (`core/refunds.py`).
+  A replaced or expired checkout can still be paid (expiring it at Stripe may fail), and `succeed()` accepts it:
+  `_apply` re-checks the seat and refunds what it can't register, and `_undo` keeps a seat another ticket paid for.
 - Counts are rows plus `event_stats`: `purge_event_attendance` folds registrations and attendance into it after
   `event_retention_months`.
 

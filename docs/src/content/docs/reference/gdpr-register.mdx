@@ -212,12 +212,12 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
 | **People concerned** | Members who register, members assigned as event staff, attendees checked in, and the event's creator |
 | **Data** | Per event: creator ID, its staff. Per member: registered, attended (IDs only). After the retention period, two counts per event |
-| **Recipients** | Every member: each event's counts, its staff (name and username), and their own status. The event's organisers (its staff, its creator, the `staff` role, admins): the registrants' names, usernames and check-in, also as CSV, never their email or phone |
+| **Recipients** | Every member: each event's counts, its staff (name and username), and their own status. The event's organisers (its staff, its creator, the `staff` role, admins): the registrants' names, usernames and check-in, also as CSV, never their email or phone. On a paid event, the organisers and the treasurers also see who bought a ticket, how they paid and any refund (`GET /event/{id}/tickets`) |
 | **Processors** | None |
 | **Retention** | Registrations and attendance: 24 months after the event by default (`event_retention_months`), then deleted daily by `purge_event_attendance`, keeping only the counts (`event_stats`). Staff assignments: with the event |
 | **Export** | `events`: the events the member created, registered for, staffed and attended |
 | **Erasure** | The member's registrations, staff duties and attendance are deleted. Events they created stay, with the creator removed |
-| **Where** | `events`, `event_registrations`, `event_staff`, `event_attendances`, `event_stats` tables, `back/app/routes/events.py` |
+| **Where** | `events`, `event_registrations`, `event_staff`, `event_attendances`, `event_stats` tables, `back/app/routes/events.py`. Paid events: `event_prices` (no personal data), the ticket payments under *Payments*, `payment_refunds` (a payment ID per refund still to make, deleted once made), `back/app/core/tickets.py`, `back/app/core/refunds.py`, `back/app/routes/tickets.py` |
 
 ### Member directory
 
@@ -316,7 +316,7 @@ Every change that adds or changes personal data updates this page in the same pu
 | **People concerned** | Members who pay, people without an account who pay (donors, public payment links), and the treasurers and admins who record or refund payments |
 | **Data** | The payment: kind, method, status, amount and refunds, what it was for (a snapshot of its label), the member's ID or, for someone without an account, their name and email, dates, the treasurer's note, who recorded a manual payment. Stripe's IDs for the Checkout session, charge and invoice. No card data: Stripe holds it |
 | **Minimisation** | Stripe receives only the amount, the label and, where Checkout must prefill it, the payer's email. A donor is never linked to an account by matching emails |
-| **Recipients** | The member sees their own payments; treasurers and admins see every payment. The accountant receives the year's CSV export (`GET /expense/export.csv`), with each payer's name. Stripe processes card payments |
+| **Recipients** | The member sees their own payments; treasurers and admins see every payment; an event's organisers see its ticket payments. The accountant receives the year's CSV export (`GET /expense/export.csv`), with each payer's name. Stripe processes card payments |
 | **Processors** | Stripe (see Processors) |
 | **Retention** | Completed payments, refunded or not, are accounting records: 10 years after the end of their fiscal year (`accounting_retention_years`, `purge_payments`). Payments never completed (failed, canceled, abandoned checkouts): 30 days after they were started by default (`payment_attempt_retention_days`). The processed webhook event IDs, which hold no personal data: 30 days |
 | **Export** | `payments`: the member's payments, with their status, amounts, label, dates and note. Who recorded one is left out |

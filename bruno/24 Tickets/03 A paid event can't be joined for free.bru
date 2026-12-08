@@ -1,0 +1,25 @@
+meta {
+  name: A paid event can't be joined for free
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/event/{{galaId}}/register
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 402", function () {
+    expect(res.status).to.equal(402);
+  });
+}
+
+docs {
+  Free registration answers 402 Payment Required on a paid event.
+}
