@@ -4,7 +4,9 @@ from typing import List
 from sqlalchemy import (
     Column,
     BigInteger,
+    Date,
     Integer,
+    UniqueConstraint,
     String,
     DateTime,
     Boolean,
@@ -994,3 +996,140 @@ class SharedFolderRole(Base):
     )
 
     role = relationship("Role", lazy="selectin")
+
+
+# --- Expenses and budgets (F12) ---
+
+
+class ExpenseCategory(Base):
+    """What an expense is for (Événements, Matériel…). A category with expenses
+    can only be archived: the accounting records point at it."""
+
+    __tablename__ = "expense_categories"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), nullable=False, unique=True)
+    archived = Column(Boolean, nullable=False, default=False)
+
+
+class Budget(Base):
+    """The amount allocated to a category for one fiscal year (B0's naming)."""
+
+    __tablename__ = "budgets"
+    __table_args__ = (UniqueConstraint("category_id", "fiscal_year"),)
+
+    id = Column(Integer, primary_key=True)
+    category_id = Column(
+        Integer,
+        ForeignKey("expense_categories.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    fiscal_year = Column(Integer, nullable=False, index=True)
+    allocated_cents = Column(Integer, nullable=False)
+
+
+class Expense(Base):
+    """A purchase request (approved before spending, the association pays the
+    supplier) or an expense claim (the requester paid and is reimbursed).
+
+    `pending` → `approved` | `rejected` → `paid`; the requester may `cancel`
+    while pending. Paid ones are accounting records, kept 10 years even after the
+    requester's account goes: `beneficiary_name` is then the only trace of who
+    was reimbursed. No bank details are ever stored (core/expenses.py).
+    """
+
+    __tablename__ = "expenses"
+
+    id = Column(Integer, primary_key=True)
+    kind = Column(
+        Enum("purchase", "reimbursement", name="expense_kind"), nullable=False
+    )
+    requester_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Snapshot of who is reimbursed, taken when a claim is paid (or when its
+    # requester's account is erased before then).
+    beneficiary_name = Column(String(255), nullable=True)
+    category_id = Column(
+        Integer, ForeignKey("expense_categories.id"), nullable=False, index=True
+    )
+    title = Column(String(200), nullable=False)
+    reason = Column(Text, nullable=False)
+    amount_cents = Column(Integer, nullable=False)
+    spent_on = Column(Date, nullable=True)
+    event_id = Column(
+        Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    fiscal_year = Column(Integer, nullable=False, index=True)
+    status = Column(
+        Enum(
+            "pending",
+            "approved",
+            "rejected",
+            "paid",
+            "canceled",
+            name="expense_status",
+        ),
+        nullable=False,
+        default="pending",
+        index=True,
+    )
+    decided_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # When it was approved, rejected or canceled: the retention of closed requests counts from it.
+    decided_at = Column(DateTime, nullable=True, index=True)
+    decision_note = Column(Text, nullable=True)
+    paid_at = Column(Date, nullable=True)
+    payment_reference = Column(String(100), nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    requester = relationship("User", foreign_keys=[requester_id], lazy="selectin")
+    decider = relationship("User", foreign_keys=[decided_by], lazy="selectin")
+    category = relationship("ExpenseCategory", lazy="selectin")
+    receipts = relationship(
+        "ExpenseReceipt",
+        order_by="ExpenseReceipt.id",
+        lazy="selectin",
+        cascade="all, delete-orphan",
+    )
+
+    def __repr__(self) -> str:
+        return f"<Expense id={self.id} kind={self.kind} status={self.status}>"
+
+
+class ExpenseReceipt(Base):
+    """A receipt or supplier invoice, kept in the admin Nextcloud under
+    `AssoCORE/Expenses/<fiscal_year>/<expense_id>/`: it must outlive its
+    requester, and members have no personal space. Photos are re-encoded
+    (no EXIF), PDFs kept as uploaded."""
+
+    __tablename__ = "expense_receipts"
+
+    id = Column(Integer, primary_key=True)
+    expense_id = Column(
+        Integer,
+        ForeignKey("expenses.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    uploaded_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    filename = Column(String(255), nullable=False)
+    # Sniffed from the bytes, never taken from the client.
+    content_type = Column(String(100), nullable=False)
+    size = Column(Integer, nullable=False)
+    nc_path = Column(String(512), nullable=False, unique=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )

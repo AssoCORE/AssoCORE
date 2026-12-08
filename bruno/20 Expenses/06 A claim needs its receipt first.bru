@@ -1,0 +1,27 @@
+meta {
+  name: A claim needs its receipt first
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/expense/{{expenseId}}/approve
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "decision_note": "OK"
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}
+
+docs {
+  An expense claim can't be approved without its receipt.
+}

@@ -120,6 +120,11 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
   `fiscal_year_of()`, so changing `fiscal_year_start_month` never moves history.
 - Whatever is numbered per fiscal year (F10's documents) registers `@fiscal_year_lock`: while it answers True for
   the current year, `PUT /settings/` refuses a new start month (409), so number sequences can't overlap.
+- Accounting records (paid expenses, payments, documents) are purged after `accounting_retention_years` (10 at
+  least, the legal floor) counted from the end of their fiscal year, never by a shorter setting.
+- Expenses (F12): `core/expenses.py` holds the rules, `routes/expenses.py` and `routes/budget.py` the routes. A
+  `/budget/category/...` route must stay above `/budget/{fiscal_year}/{category_id}`: FastAPI tries routes in order
+  and answers 422 on the first whose pattern matches, without trying the next.
 
 ## Accounts and invitations
 

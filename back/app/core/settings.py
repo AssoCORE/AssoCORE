@@ -150,6 +150,19 @@ class AppSettings(BaseModel):
         le=12,
         description="The month the fiscal year starts in (9: September, the school year). A fiscal year is named after the year it starts in",
     )
+    expense_request_retention_months: int = Field(
+        12,
+        ge=1,
+        le=120,
+        description="Rejected and canceled expense requests, with their receipts, are deleted this many months (30 days each) after the decision",
+    )
+    # The legal floor: Code de commerce L123-22.
+    accounting_retention_years: int = Field(
+        10,
+        ge=10,
+        le=30,
+        description="Accounting records (paid expenses and their receipts) are deleted this many years after the end of their fiscal year. The law requires at least 10",
+    )
 
 
 def _bounds(name: str) -> tuple[Any, Any]:

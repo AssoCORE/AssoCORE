@@ -1,0 +1,22 @@
+meta {
+  name: Delete the demo expense category
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/budget/category/{{categoryId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  The member's rejected request went with their account, so no expense uses the category any more and it can be
+  deleted, budget included. A category that expenses use can only be archived.
+}

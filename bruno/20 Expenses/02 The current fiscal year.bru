@@ -1,0 +1,25 @@
+meta {
+  name: The current fiscal year
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/finance/fiscal-year
+  body: none
+  auth: inherit
+}
+
+script:post-response {
+  bru.setVar("fiscalYear", res.body.year);
+}
+
+tests {
+  test("answers 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}
+
+docs {
+  Budgets are set per fiscal year (19 Finance).
+}

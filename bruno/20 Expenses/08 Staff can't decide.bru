@@ -1,0 +1,29 @@
+meta {
+  name: Staff can't decide
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/expense/{{expenseId}}/approve
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  Only the treasurer and admins decide, and never on their own request: a treasurer's request goes to another treasurer or an admin.
+}
