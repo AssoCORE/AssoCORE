@@ -24,6 +24,7 @@ back/
 │   │   ├── rate_limit.py    # slowapi Limiter instance (key = remote IP)
 │   │   ├── roles.py         # Role names and permission groups, set_roles() — admin, staff, communication, treasurer, member
 │   │   ├── finance.py       # Fiscal year: fiscal_year_of(), bounds, the start-month lock
+│   │   ├── expenses.py      # Expense requests and budgets (F12): summary, purges, export, erasure
 │   │   ├── redis_client.py  # Process-wide async Redis client (auth state on DB 1)
 │   │   ├── crypto.py        # Fernet encrypt/decrypt for Nextcloud app passwords
 │   │   └── nextcloud.py     # NC client factory, password derivation, account provisioning
@@ -349,6 +350,27 @@ Changing the start month answers 409 once a document has been issued in the curr
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/finance/fiscal-year?date=` | required | `{year, start, end}` of the fiscal year containing `date` (today by default) |
+
+### Expenses and budgets (`/expense`, `/budget`)
+
+Staff, `communication`, treasurers and admins submit requests: a `purchase` (approved before spending) or a
+`reimbursement` (an expense claim, receipt required before approval). `pending` → `approved` | `rejected` → `paid`.
+Finance roles decide, never on their own request; approving above the category's remaining budget needs a
+`decision_note`. Receipts are PDFs or photos (re-encoded, no EXIF), 10 MB and 5 per request at most, stored under
+`AssoCORE/Expenses/<fiscal year>/<id>/`. No bank details are stored.
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| POST | `/expense/` | submitters | Submit a request; the treasurers are notified |
+| GET | `/expense/?status=&kind=&category_id=&fiscal_year=&from=&to=&mine=` | submitters | My requests, or all of them for finance roles |
+| GET / PUT | `/expense/{id}` | requester, finance | Read; the requester edits while pending |
+| POST | `/expense/{id}/cancel` | requester; treasurer, admin | The requester withdraws it while pending; finance drops an approved one that won't be paid, freeing its budget |
+| POST | `/expense/{id}/approve`, `/reject`, `/mark-paid` | finance | Decide, then record the payment reference |
+| POST | `/expense/{id}/receipts` | requester, finance | Attach a receipt (pending or approved) |
+| GET / DELETE | `/expense/receipt/{id}` | requester, finance | Read inline; remove while pending |
+| GET / POST / PUT / DELETE | `/budget/category/` | submitters read, finance write | Categories; one with expenses is archived, not deleted |
+| PUT / DELETE | `/budget/{fiscal_year}/{category_id}` | finance | A category's budget for a year |
+| GET | `/budget/summary?fiscal_year=` | submitters | Allocated, committed, spent and remaining, per category and in total |
 
 ### Health (`/health`, `/ready`)
 

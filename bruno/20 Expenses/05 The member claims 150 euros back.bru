@@ -1,0 +1,42 @@
+meta {
+  name: The member claims 150 euros back
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/expense/
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "kind": "reimbursement",
+    "category_id": {{categoryId}},
+    "title": "Matériel de l'atelier",
+    "reason": "Acheté au magasin pour l'atelier du samedi",
+    "amount_cents": 15000
+  }
+}
+
+script:post-response {
+  bru.setVar("expenseId", res.body.id);
+}
+
+tests {
+  test("answers 201, pending", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.status).to.equal("pending");
+    expect(res.body.can_edit).to.equal(true);
+    expect(res.body.can_decide).to.equal(false);
+  });
+}
+
+docs {
+  An expense claim (*note de frais*): the member already paid. The treasurers are notified (here, with no treasurer, the admins). AssoCORE never asks for bank details: the member gives them to the treasurer directly.
+}

@@ -1,0 +1,33 @@
+meta {
+  name: The member reads the summary
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/budget/summary?fiscal_year={{fiscalYear}}
+  body: none
+  auth: bearer
+}
+
+params:query {
+  fiscal_year: {{fiscalYear}}
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("shows the category untouched", function () {
+    expect(res.status).to.equal(200);
+    const line = res.body.categories.find((c) => c.category_id === bru.getVar("categoryId"));
+    expect(line.allocated).to.equal(10000);
+    expect(line.committed).to.equal(0);
+    expect(line.remaining).to.equal(10000);
+  });
+}
+
+docs {
+  Everyone who may submit sees the budgets, so they can plan: allocated, committed (approved, not paid), spent and remaining, per category and in total.
+}

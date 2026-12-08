@@ -288,6 +288,25 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Erasure** | The member's votes and participations are deleted. Open `public` and `hidden` polls recount; closed polls keep their final counts; an open `anonymous` poll keeps its tally, since nothing says which options were theirs. Polls they created stay, without the creator |
 | **Where** | `polls`, `poll_audience_roles`, `poll_options`, `poll_votes`, `poll_participations`, `poll_option_counts` tables, `back/app/core/polls.py`, `back/app/routes/polls.py` |
 
+## Finance
+
+### Budget and expense requests
+
+| | |
+|---|---|
+| **Purpose** | Control the association's spending: staff ask before buying (purchase requests) or claim back what they paid (expense claims), the treasurer decides and records the payment, and the books keep the receipts |
+| **Lawful basis** | Legal obligation to keep accounts and their supporting documents (art. 6(1)(c), Code de commerce L123-22) for paid expenses; legitimate interest of the association in controlling its spending (art. 6(1)(f)) for requests until they are paid |
+| **People concerned** | Staff, `communication`, treasurers and admins who submit requests; the treasurers and admins who decide them; anyone a request's free text or receipt mentions |
+| **Data** | The request: kind, requester ID, category, title, reason, amount, date spent, linked event, fiscal year, status, who decided and when, the decision note, the payment date and the transfer reference. For a paid expense claim, the name of who was reimbursed. Receipts: the file, its name, type, size, who uploaded it; photos are re-encoded to WebP on upload, which removes their metadata (GPS position, camera). Budget allocations per category and fiscal year are the association's, not personal data |
+| **Minimisation** | No IBAN or other bank details, ever: the requester gives them to the treasurer outside AssoCORE, and the treasurer pays from the bank's own interface |
+| **Recipients** | The requester sees their own requests; treasurers and admins see every request and its receipts. Members without a submitting role see nothing. New requests notify the treasurers (or the admins when there is none), decisions notify the requester. The accountant receives the CSV export (#275) |
+| **Processors** | None |
+| **Retention** | Paid expenses and their receipts are accounting records: 10 years after the end of their fiscal year (`accounting_retention_years`, which can't go below the legal 10), deleted daily by `purge_expense_accounting_records`. Rejected and canceled requests with their receipts (an approved request that won't be paid is canceled by a treasurer or an admin): 12 months after the decision by default (`expense_request_retention_months`, `purge_closed_expense_requests`). A daily `reconcile_expense_files` deletes any receipt file no row references |
+| **Export** | `expenses`: the member's requests of every kind and status, their decisions and the receipts' file names (the files download at `GET /expense/receipt/{id}`). Who decided is left out |
+| **Erasure** | Pending, rejected and canceled requests are deleted with their receipts (the files within a day). Approved and paid ones are the association's commitments and records: they stay, detached from the account, and an expense claim keeps only the name of who is owed or was reimbursed. Decisions the member took stay, without their ID |
+| **Rectification** | The requester edits a request while it is pending; after a decision it is an accounting record |
+| **Where** | `expenses`, `expense_receipts`, `expense_categories`, `budgets` tables; files in the admin Nextcloud under `AssoCORE/Expenses/<fiscal year>/<request>/`; `back/app/core/expenses.py`, `back/app/routes/expenses.py`, `back/app/routes/budget.py` |
+
 ## Storage
 
 ### Nextcloud files
@@ -381,6 +400,8 @@ applies at the next daily purge; for the three Nextcloud periods, when Nextcloud
 | Deleted files in Nextcloud's trash | 30 days after deletion | 1–365 days | `nc_trash_retention_days` | Nextcloud's own expiry |
 | Older versions of Nextcloud files | 30 days after they were replaced | 1–365 days | `nc_versions_retention_days` | Nextcloud's own expiry |
 | Nextcloud activity entries (who changed which file) | 30 days after the change | 1–365 days | `nc_activity_retention_days` | Nextcloud's own expiry |
+| Rejected and canceled expense requests, with their receipts | 12 months after the decision | 1–120 months | `expense_request_retention_months` | `purge_closed_expense_requests` |
+| Paid expenses and their receipts (accounting records, Code de commerce L123-22) | 10 years after the end of their fiscal year | 10–30 years | `accounting_retention_years` | `purge_expense_accounting_records` |
 
 A month is 30 days. `GET /settings/` returns the current values.
 

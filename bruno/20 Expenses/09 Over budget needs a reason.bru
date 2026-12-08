@@ -1,0 +1,26 @@
+meta {
+  name: Over budget needs a reason
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/expense/{{expenseId}}/approve
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("answers 422 with what is left", function () {
+    expect(res.status).to.equal(422);
+    expect(res.body.detail.remaining_cents).to.equal(10000);
+  });
+}
+
+docs {
+  150 euros against 100 left: approving is allowed, but only with a `decision_note` explaining it.
+}

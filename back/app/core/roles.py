@@ -39,6 +39,8 @@ DEFAULT_ROLES = (
 # Finance permissions (B0): every finance route is gated on these, so admins keep
 # full access and nobody needs to be admin to keep the books. Staff get none.
 FINANCE_ROLES = (ROLE_TREASURER, ROLE_ADMIN)
+# Expense requests (F12): who may submit one. Deciding them is FINANCE_ROLES.
+EXPENSE_SUBMITTERS = (ROLE_STAFF, ROLE_COMMUNICATION, ROLE_TREASURER, ROLE_ADMIN)
 
 # Newsletter permissions (F5): writers draft, senders also send and manage subscribers.
 NEWSLETTER_WRITERS = (ROLE_STAFF, ROLE_COMMUNICATION, ROLE_ADMIN)

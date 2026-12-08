@@ -1,0 +1,29 @@
+meta {
+  name: The admin rejects it
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/expense/{{expenseId}}/reject
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "decision_note": "À reprendre sur le budget de l'atelier"
+  }
+}
+
+tests {
+  test("is rejected, with the reason", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.status).to.equal("rejected");
+    expect(res.body.decided_by.id).to.equal(bru.getVar("adminId"));
+  });
+}
+
+docs {
+  The member is notified, with a link to the request. Approved requests are then marked paid with the transfer reference (`/mark-paid`); this walk-through stops at a rejection so the run leaves no accounting record behind (paid ones are kept 10 years, even after the account is deleted). Rejected requests go 12 months after the decision.
+}

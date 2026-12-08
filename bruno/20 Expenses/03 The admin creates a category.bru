@@ -1,0 +1,32 @@
+meta {
+  name: The admin creates a category
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/budget/category/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Bruno {{$timestamp}}"
+  }
+}
+
+script:post-response {
+  bru.setVar("categoryId", res.body.id);
+}
+
+tests {
+  test("answers 201", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.archived).to.equal(false);
+  });
+}
+
+docs {
+  Categories and budgets belong to the treasurer and admins. Événements, Matériel and Autres are seeded on the first start.
+}

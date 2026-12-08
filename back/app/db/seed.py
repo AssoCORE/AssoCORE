@@ -1,4 +1,5 @@
-"""Idempotent startup seeding: default roles, a bootstrap admin, and a role backfill.
+"""Idempotent startup seeding: default roles, a bootstrap admin, a role backfill,
+the default shared folders and expense categories.
 
 Runs from the app lifespan rather than from `init_db()` so `database.py` stays free of
 password-hashing concerns.
@@ -11,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
+from app.core.expenses import seed_categories
 from app.core.roles import DEFAULT_ROLES, ROLE_ADMIN, ROLE_MEMBER
 from app.core.shared_folders import seed_shared_folders
 from app.core.security import hash_password
@@ -127,3 +129,4 @@ async def seed_all() -> None:
         await seed_admin_user(session)
         await backfill_member_role(session)
         await seed_shared_folders(session)
+        await seed_categories(session)
