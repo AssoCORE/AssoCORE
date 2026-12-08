@@ -252,6 +252,9 @@ spec:
       X-XSS-Protection: "1; mode=block"
 ---
 # Middleware: Rate limiting for API
+# Stripe's webhook (POST /payment/webhook) goes through it too, with no rate limit of
+# its own in the backend. Stripe sends a few events per payment, far below this, and
+# answers a 429 by delivering the event again later (for up to 3 days).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:

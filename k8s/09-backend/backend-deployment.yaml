@@ -90,14 +90,16 @@ spec:
           envFrom:
             - configMapRef:
                 name: backend-config
-            # SECRET_KEY, ADMIN_PASSWORD, NEXTCLOUD_ADMIN_PASSWORD, NC_APP_PASSWORD_KEY.
+            # SECRET_KEY, ADMIN_PASSWORD, NEXTCLOUD_ADMIN_PASSWORD, NC_APP_PASSWORD_KEY,
+            # STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET (k8s/.env.example shows the command).
             # optional: true so a cluster without the secret still rolls out (the admin
             # seeder just skips) instead of wedging pods in CreateContainerConfigError.
             # Create it with:
             #   kubectl -n assocore create secret generic backend-secret \
             #     --from-literal=SECRET_KEY=... --from-literal=ADMIN_PASSWORD=... \
             #     --from-literal=NEXTCLOUD_ADMIN_PASSWORD=... \
-            #     --from-literal=NC_APP_PASSWORD_KEY=...
+            #     --from-literal=NC_APP_PASSWORD_KEY=... \
+            #     --from-literal=STRIPE_SECRET_KEY=... --from-literal=STRIPE_WEBHOOK_SECRET=...
             - secretRef:
                 name: backend-secret
                 optional: true

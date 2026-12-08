@@ -115,6 +115,19 @@ PASSWORD_RESET_EXPIRE_MINUTES=30
 INVITE_EXPIRE_DAYS=7
 
 # =====================================================================
+# PAYMENTS (Stripe)
+# =====================================================================
+
+# Test-mode secret key. Empty = a local fake Stripe, and the webhook refuses every event.
+STRIPE_SECRET_KEY=
+# The whsec_... printed by `stripe listen` in dev, or the endpoint's signing secret in production
+STRIPE_WEBHOOK_SECRET=
+
+# Bounds of the amounts a payer chooses (donations, free-amount requests), in cents
+PAYMENT_MIN_CENTS=100
+PAYMENT_MAX_CENTS=1000000
+
+# =====================================================================
 # BOOTSTRAP ADMIN
 # =====================================================================
 
@@ -135,6 +148,8 @@ ADMIN_EMAIL=admin@assocore.local
 | `AUTH_REDIS_STRICT` | `false` | Consider `true` in production to fail closed |
 | `ADMIN_PASSWORD` | `ChangeMe132!` | Change — without it no admin is seeded |
 | `DATABASE_URL` | (built from `MYSQL_*`) | Setting this overrides all `MYSQL_*` vars |
+| `STRIPE_SECRET_KEY` | empty (fake Stripe) | The live `sk_live_...` key, in the k8s `backend-secret` only. No publishable key is needed. See [Stripe setup](/guides/how-to/stripe-setup/) |
+| `STRIPE_WEBHOOK_SECRET` | empty (webhook refuses every event) | The production endpoint's signing secret, in `backend-secret` |
 
 <Aside type="note">
   `DATABASE_URL` is intentionally **not** set in `docker-compose.yml` — the backend builds its connection string from the individual `MYSQL_*` vars. Setting `DATABASE_URL` to the Nextcloud credentials was a past bug that silently produced empty-credential connections.
