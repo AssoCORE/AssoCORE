@@ -1227,3 +1227,154 @@ class StripeEvent(Base):
     processed_at = Column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
     )
+
+
+# --- Inventory and loans (F13) ---
+
+
+class InventoryItem(Base):
+    """Something the association owns. `quantity` is what it owns, changed only
+    by a movement; what is available (`quantity` − reserved − out on loan) is
+    computed from the loans, never stored (core/inventory.py)."""
+
+    __tablename__ = "inventory_items"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(200), nullable=False, index=True)
+    description = Column(Text, nullable=True)
+    kind = Column(
+        Enum("consumable", "equipment", name="inventory_kind"), nullable=False
+    )
+    location = Column(String(200), nullable=True, index=True)
+    unit = Column(String(50), nullable=False, default="unité")
+    quantity = Column(Integer, nullable=False, default=0)
+    low_stock_threshold = Column(Integer, nullable=True)
+    # Set when the low-stock alert went out; cleared once stock is back above the threshold.
+    low_stock_alerted = Column(Boolean, nullable=False, default=False)
+    loanable = Column(Boolean, nullable=False, default=False)
+    responsible_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    photo_path = Column(String(512), nullable=True)
+    archived = Column(Boolean, nullable=False, default=False, index=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at = Column(
+        DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    responsible = relationship("User", lazy="selectin")
+
+
+class InventoryMovement(Base):
+    """A change to what the association owns, explaining every quantity.
+    Lending isn't one: it doesn't change what is owned."""
+
+    __tablename__ = "inventory_movements"
+
+    id = Column(Integer, primary_key=True)
+    item_id = Column(
+        Integer,
+        ForeignKey("inventory_items.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # Who recorded it; null after `inventory_movement_author_retention_months`.
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    delta = Column(Integer, nullable=False)
+    reason = Column(
+        Enum("purchase", "use", "loss", "adjustment", name="inventory_reason"),
+        nullable=False,
+    )
+    note = Column(Text, nullable=True)
+    event_id = Column(
+        Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # The paid expense (F12) that bought it, for a purchase.
+    expense_id = Column(
+        Integer,
+        ForeignKey("expenses.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )
+
+    user = relationship("User", lazy="selectin")
+
+
+class InventoryLoan(Base):
+    """A loan of equipment: `requested` → `approved` (reserved) | `rejected` →
+    `out` → `returned` (or `lost` when nothing came back); the borrower cancels
+    while requested or approved. Who borrowed is detached
+    `loan_retention_months` after it closes."""
+
+    __tablename__ = "inventory_loans"
+
+    id = Column(Integer, primary_key=True)
+    item_id = Column(
+        Integer,
+        ForeignKey("inventory_items.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    borrower_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Someone without an account (a loan recorded by a manager), or the snapshot
+    # kept while an open loan outlives its borrower's account.
+    borrower_name = Column(String(255), nullable=True)
+    # True for that snapshot: it goes when the loan closes, while an outside
+    # borrower's name stays until `loan_retention_months` after.
+    borrower_erased = Column(Boolean, nullable=False, default=False)
+    quantity = Column(Integer, nullable=False)
+    status = Column(
+        Enum(
+            "requested",
+            "approved",
+            "rejected",
+            "canceled",
+            "out",
+            "returned",
+            "lost",
+            name="inventory_loan_status",
+        ),
+        nullable=False,
+        default="requested",
+        index=True,
+    )
+    from_date = Column(Date, nullable=False)
+    due_at = Column(Date, nullable=False, index=True)
+    event_id = Column(
+        Integer, ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    requested_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    decided_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_at = Column(DateTime, nullable=True)
+    decision_note = Column(Text, nullable=True)
+    handed_out_at = Column(DateTime, nullable=True)
+    handed_out_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    returned_at = Column(DateTime, nullable=True)
+    returned_quantity = Column(Integer, nullable=True)
+    condition_note = Column(Text, nullable=True)
+    # When it was rejected, canceled, returned or lost: retention counts from it.
+    closed_at = Column(DateTime, nullable=True, index=True)
+    # The day-before reminder and the overdue notice, each sent once.
+    reminded_at = Column(DateTime, nullable=True)
+    overdue_notified_at = Column(DateTime, nullable=True)
+
+    item = relationship("InventoryItem", lazy="selectin")
+    borrower = relationship("User", foreign_keys=[borrower_id], lazy="selectin")

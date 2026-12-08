@@ -86,6 +86,8 @@ async def test_defaults_without_rows(client):
         "fiscal_year_start_month": 9,
         "expense_request_retention_months": 12,
         "payment_attempt_retention_days": 30,
+        "loan_retention_months": 12,
+        "inventory_movement_author_retention_months": 24,
         "accounting_retention_years": 10,
     }
     info = body["info"]["reminder_retention_days"]

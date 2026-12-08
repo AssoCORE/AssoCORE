@@ -324,6 +324,22 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Rectification** | Payments are accounting records and aren't edited; a mistake is corrected by a refund and a new payment |
 | **Where** | `payments`, `stripe_events` tables, `back/app/core/payments.py`, `back/app/core/stripe_client.py`, `back/app/routes/payments.py`, `back/app/routes/payment_webhook.py` |
 
+### Inventory and equipment loans
+
+| | |
+|---|---|
+| **Purpose** | Keep track of what the association owns and lend its equipment to members, through to its return |
+| **Lawful basis** | Legitimate interest of the association in managing and recovering its property (art. 6(1)(f)) |
+| **People concerned** | Members who borrow equipment, people without an account a manager lends to, and the staff, `communication`, treasurers and admins who manage the stock and the loans |
+| **Data** | Loans: the borrower's ID (or the name of someone without an account), item, quantity, dates, linked event, decisions and their notes, who decided and handed it out, the return and its condition note. Stock movements: who recorded them. An item's responsible person. Item photos show equipment, never people, and are re-encoded to WebP, which removes their metadata |
+| **Recipients** | Every member sees the items and what is available, never who borrowed what. The borrower sees their own loans; managers see every loan with the borrower's name. New requests and overdue loans notify the item's responsible person, or the managers; decisions and reminders notify the borrower |
+| **Processors** | None |
+| **Retention** | Closed loans (returned, lost, rejected, canceled) lose their borrower, account or name of someone without one, 12 months after closing by default (`loan_retention_months`), so a damaged return can still be traced. Stock movements lose who recorded them after 24 months (`inventory_movement_author_retention_months`); the quantities stay. Both daily, by `purge_inventory_people` |
+| **Export** | `inventory`: the member's loans of every status and the movements they recorded. Who decided is left out |
+| **Erasure** | Closed loans lose the borrower at once and requests are withdrawn. A loan approved or out keeps the borrower's name until it closes, since the association has a claim to its equipment (art. 17(3)(e)), and loses it then. Movements, decisions and responsibilities lose the member's ID |
+| **Rectification** | The borrower cancels a request while it is requested or approved; managers correct stock with an adjustment movement |
+| **Where** | `inventory_items`, `inventory_movements`, `inventory_loans` tables; photos in the admin Nextcloud under `AssoCORE/Inventory/<item>/`; `back/app/core/inventory.py`, `back/app/routes/inventory.py` |
+
 ## Storage
 
 ### Nextcloud files
@@ -417,6 +433,8 @@ applies at the next daily purge; for the three Nextcloud periods, when Nextcloud
 | Deleted files in Nextcloud's trash | 30 days after deletion | 1–365 days | `nc_trash_retention_days` | Nextcloud's own expiry |
 | Older versions of Nextcloud files | 30 days after they were replaced | 1–365 days | `nc_versions_retention_days` | Nextcloud's own expiry |
 | Nextcloud activity entries (who changed which file) | 30 days after the change | 1–365 days | `nc_activity_retention_days` | Nextcloud's own expiry |
+| Who borrowed equipment, on a closed loan | 12 months after it closed | 1–120 months | `loan_retention_months` | `purge_inventory_people` |
+| Who recorded a stock movement (the quantities stay) | 24 months after the movement | 1–120 months | `inventory_movement_author_retention_months` | `purge_inventory_people` |
 | Rejected and canceled expense requests, with their receipts | 12 months after the decision | 1–120 months | `expense_request_retention_months` | `purge_closed_expense_requests` |
 | Payments never completed (failed, canceled, abandoned checkouts) | 30 days after they were started | 1–365 days | `payment_attempt_retention_days` | `purge_payments` |
 | Payments, paid expenses and their receipts (accounting records, Code de commerce L123-22) | 10 years after the end of their fiscal year | 10–30 years | `accounting_retention_years` | `purge_payments`, `purge_expense_accounting_records` |
