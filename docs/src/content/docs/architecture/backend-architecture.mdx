@@ -415,8 +415,9 @@ with the fiscal year; `rolling` ones last `rolling_count` months or years. Subsc
 Checkout in `subscription` mode, each `invoice.paid` a payment with the invoice's period. A fiscal-year plan renews
 on the fiscal-year start without proration, which Checkout can't combine with a full first charge: the first year is
 a one-off payment that saves the card, then the webhook creates the subscription anchored to the next fiscal year.
-Renewal reminders go `dues_reminder_days` before one-off dues end; former members' accounts are deleted after
-`former_member_retention_months`, warned 30 days before.
+Renewal reminders go `dues_reminder_days` before one-off dues end; `member`-only accounts are deleted after
+`former_member_retention_months` without a membership, warned 30 days before. For those who never paid, the time counts
+from `membership_clocks`, started only once a plan exists.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|

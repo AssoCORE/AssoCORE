@@ -14,8 +14,7 @@ Every change that adds or changes personal data updates this page in the same pu
 (`.claude/rules/gdpr.md`).
 
 <Aside type="caution">
-  Known gaps, each with its fix planned: admins can list any member's file names (#174); accounts that never held a
-  membership have no end date yet (#292 covers former members only); the invitation page doesn't show the privacy notice yet (#188).
+  Known gaps, each with its fix planned: admins can list any member's file names (#174); the invitation page doesn't show the privacy notice yet (#188).
 </Aside>
 
 ## Rights of the people concerned
@@ -39,7 +38,7 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Recipients** | The member. Admins (`GET /user/`, `GET /user/{id}`). Other members see none of it through the API |
 | **Collection** | By invitation only (see *Member onboarding*); admins can also create an account directly (`POST /user/`). There is no public sign-up |
 | **Processors** | The server's hosting provider (see *Processors*) |
-| **Retention** | Until the account is deleted, by the member or an admin. A former member's account (only the `member` role, at least one membership period, none since) is deleted 36 months after their last membership ended (`former_member_retention_months`, `purge_dues`), with a notification and an email 30 days before; renewing cancels it. Accounts with another role are kept. Accounts that never held a membership have no end date yet |
+| **Retention** | Until the account is deleted, by the member or an admin. An account holding only the `member` role is deleted 36 months (`former_member_retention_months`, `purge_dues`) after its last membership ended or, if it never had one, after the association started using dues (its first plan) or the account appeared, whichever is later. A notification and an email warn 30 days before; paying cancels it. Accounts with another role are kept, and an association without any plan deletes no one this way |
 | **Export** | `profile` (everything above except the password hash) |
 | **Erasure** | `DELETE /user/me` or `DELETE /user/{id}` deletes the account and runs every erasure step listed on this page |
 | **Rectification** | `PUT /user/me`: names, email, phone, birth date. The username can't change: it is the Nextcloud login |
@@ -347,15 +346,15 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Purpose** | Know who is an up-to-date member, collect dues once or by subscription, and remind members before their membership runs out |
 | **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)). The dues payments themselves are under *Payments* |
 | **People concerned** | Members who pay dues, and the treasurers and admins who follow them |
-| **Data** | Membership periods: the member's ID, plan, first and last day, the payment that bought it, whether a subscription did, when the renewal reminder went. Subscriptions: the member's ID, plan, Stripe's subscription and Checkout IDs, status, next billing date, whether it ends there. The member's Stripe Customer ID. Whether and when a former member was warned of their account's deletion |
+| **Data** | Membership periods: the member's ID, plan, first and last day, the payment that bought it, whether a subscription did, when the renewal reminder went. Subscriptions: the member's ID, plan, Stripe's subscription and Checkout IDs, status, next billing date, whether it ends there. The member's Stripe Customer ID. Whether and when a former member was warned of their account's deletion. For an account that never had a membership, the day its time without one started counting (`membership_clocks`) |
 | **Minimisation** | A subscriber's Stripe Customer gets their email and nothing else; Stripe holds the card. Members see only their own periods |
 | **Recipients** | The member (`GET /membership/me`); treasurers and admins (`GET /membership/?status=`, names and last day only). Stripe, for subscriptions and its Customer Portal |
 | **Processors** | Stripe (see Processors) |
 | **Retention** | As long as the account: a former member's account, and with it these rows, is deleted 36 months after their last period (see *Member accounts*). Checkouts never completed: 4 days, beyond Stripe's 3 days of webhook retries. Ended subscriptions: 30 days after they ended (their payments and periods stay). Daily, by `purge_dues` |
-| **Export** | `memberships`: periods with their plan, subscriptions with their status, the Stripe Customer ID, and any deletion warning |
+| **Export** | `memberships`: periods with their plan, subscriptions with their status, the Stripe Customer ID, any deletion warning, and `no_membership_since` |
 | **Erasure** | Periods, subscriptions and the warning are deleted (the payments stay, detached, under *Payments*). The Stripe Customer is queued and deleted at Stripe within the hour (`delete_stripe_customers`), which cancels its subscriptions; the queue keeps only Stripe's ID, linked to no one |
 | **Rectification** | Periods derive from payments: the treasurer corrects one with a refund and a new payment. The member updates their card or cancels a subscription in Stripe's Customer Portal (`POST /payment/portal`) |
-| **Where** | `membership_plans`, `memberships`, `subscriptions`, `stripe_customers`, `stripe_customer_deletions`, `former_member_warnings` tables; `back/app/core/dues.py`, `back/app/routes/dues.py`, `back/app/routes/memberships.py` |
+| **Where** | `membership_plans`, `memberships`, `subscriptions`, `stripe_customers`, `stripe_customer_deletions`, `former_member_warnings`, `membership_clocks` tables; `back/app/core/dues.py`, `back/app/routes/dues.py`, `back/app/routes/memberships.py` |
 
 ### Payment requests
 
@@ -486,7 +485,7 @@ applies at the next daily purge; for the three Nextcloud periods, when Nextcloud
 | Who borrowed equipment, on a closed loan | 12 months after it closed | 1–120 months | `loan_retention_months` | `purge_inventory_people` |
 | Who recorded a stock movement (the quantities stay) | 24 months after the movement | 1–120 months | `inventory_movement_author_retention_months` | `purge_inventory_people` |
 | Rejected and canceled expense requests, with their receipts | 12 months after the decision | 1–120 months | `expense_request_retention_months` | `purge_closed_expense_requests` |
-| A former member's account, with everything this register attaches to it | 36 months after their last membership ended, warned 30 days before | 12–120 months | `former_member_retention_months` | `purge_dues` |
+| A `member`-only account, with everything this register attaches to it | 36 months without a membership (counted from the last one's end, or from when dues started for those who never paid), warned 30 days before | 12–120 months | `former_member_retention_months` | `purge_dues` |
 | Closed payment requests, with the members they asked (their payments stay) | 12 months after closing | 1–120 months | `payment_request_retention_months` | `purge_payment_requests` |
 | A donor's message (the donation stays) | 12 months after the donation | 1–120 months | `donation_message_retention_months` | `purge_donation_messages` |
 | Payments never completed (failed, canceled, abandoned checkouts) | 30 days after they were started | 1–365 days | `payment_attempt_retention_days` | `purge_payments` |

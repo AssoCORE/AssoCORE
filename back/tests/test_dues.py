@@ -664,3 +664,68 @@ async def test_former_member_retention_bounds(client, db_session, months):
         headers=_auth(admin),
     )
     assert resp.status_code == 422
+
+
+async def test_members_who_never_paid_are_warned_then_deleted(
+    client, db_session, monkeypatch
+):
+    from app.db.models import MembershipClock
+
+    _, th, never, nh = await _people(client, db_session)
+    staff, _ = await _user(client, db_session, "staff", prefix="dues_nstaff")
+    payer, _ = await _user(client, db_session, prefix="dues_npayer")
+    await _plan(client, th)  # dues are in use
+
+    await dues.purge_former_members(db_session, 36)
+    clocks = {
+        c.user_id: c.since
+        for c in (await db_session.execute(select(MembershipClock))).scalars()
+    }
+    assert clocks[never["id"]] == TODAY and staff["id"] not in clocks
+    export = (await client.get("/user/me/export", headers=nh)).json()["memberships"]
+    assert export["no_membership_since"] == TODAY.isoformat()
+
+    # Paying stops the clock.
+    plan = await _plan(client, th)
+    await _cash(client, th, payer, plan)
+    await dues.purge_former_members(db_session, 36)
+    db_session.expire_all()
+    assert await db_session.get(MembershipClock, payer["id"]) is None
+
+    # Only this account's clock is old enough to matter.
+    row = await db_session.get(MembershipClock, never["id"])
+    row.since = TODAY - timedelta(days=30 * 36 - 10)
+    await db_session.commit()
+    await dues.purge_former_members(db_session, 36)
+    warning = await db_session.get(FormerMemberWarning, never["id"])
+    assert warning is not None
+    notes = [n.message for n in await _notes(db_session, never["id"])]
+    assert any("aucune cotisation" in m for m in notes)
+
+    await dues.purge_former_members(db_session, 36, now=utcnow() + timedelta(days=31))
+    db_session.expire_all()
+    assert await db_session.get(User, never["id"]) is None
+
+
+async def test_without_dues_no_clock_runs(client, db_session, monkeypatch):
+    from app.db.models import MembershipClock
+
+    _, _, never, _ = await _people(client, db_session)
+    db_session.add(
+        MembershipClock(user_id=never["id"], since=TODAY - timedelta(days=5000))
+    )
+    await db_session.commit()
+    real_scalar = db_session.scalar
+
+    async def no_plans(stmt, *a, **kw):
+        # The association has no plan: the probe for one finds nothing.
+        if "membership_plans" in str(stmt) and "LIMIT" in str(stmt):
+            return None
+        return await real_scalar(stmt, *a, **kw)
+
+    monkeypatch.setattr(db_session, "scalar", no_plans)
+    await dues.start_clocks(db_session, TODAY)
+    monkeypatch.undo()
+
+    db_session.expire_all()
+    assert await db_session.get(MembershipClock, never["id"]) is None
