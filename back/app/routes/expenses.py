@@ -6,6 +6,8 @@ own. The rules are in `core/expenses.py`.
 """
 
 import asyncio
+import csv
+import io
 import logging
 import posixpath
 from datetime import date
@@ -32,11 +34,19 @@ from app.core.finance import current_fiscal_year
 from app.core.images import InvalidImage, reencode
 from app.core.messaging import sniff
 from app.core.notifications import notify_many
+from app.core.payments import RECORDED
 from app.core.pagination import limit_param, offset_param, paginate
 from app.core.roles import EXPENSE_SUBMITTERS
 from app.core.worker import utcnow
 from app.db.database import get_session
-from app.db.models import Event, Expense, ExpenseCategory, ExpenseReceipt, User
+from app.db.models import (
+    Event,
+    Expense,
+    ExpenseCategory,
+    ExpenseReceipt,
+    Payment,
+    User,
+)
 from app.schemas.classes import Page
 from app.schemas.expenses import (
     ApproveIn,
@@ -379,6 +389,116 @@ async def list_expenses(
         stmt = stmt.where(func.date(Expense.created_at) <= to)
     return await paginate(
         session, stmt, limit, offset, transform=lambda e: _out(e, current_user)
+    )
+
+
+def _csv_cell(value: str | None) -> str:
+    value = value or ""
+    # A cell starting with = + - @ would run as a formula in a spreadsheet.
+    return "'" + value if value[:1] in ("=", "+", "-", "@") else value
+
+
+def _euros(cents: int) -> str:
+    return f"{cents / 100:.2f}"
+
+
+@router.get(
+    "/export.csv",
+    summary="The year's paid expenses and income, for the accountant (treasurer or admin)",
+    response_class=Response,
+)
+async def export_csv(
+    fiscal_year: int | None = Query(None, description="The current one by default"),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(submitter),
+):
+    if not rules.is_finance(current_user):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, detail="Only the treasurer or an admin exports"
+        )
+    year = (
+        fiscal_year if fiscal_year is not None else await current_fiscal_year(session)
+    )
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(
+        [
+            "date",
+            "type",
+            "kind",
+            "category",
+            "label",
+            "counterparty",
+            "amount_eur",
+            "refunded_eur",
+            "net_eur",
+            "method",
+            "reference",
+        ]
+    )
+    lines = []
+    expenses = (
+        await session.execute(
+            select(Expense).where(Expense.status == "paid", Expense.fiscal_year == year)
+        )
+    ).scalars()
+    for e in expenses:
+        lines.append(
+            (
+                e.paid_at.isoformat(),
+                "expense",
+                e.kind,
+                e.category.name,
+                e.title,
+                e.beneficiary_name,
+                _euros(e.amount_cents),
+                _euros(0),
+                _euros(-e.amount_cents),
+                "",
+                e.payment_reference,
+            )
+        )
+    received = (
+        await session.execute(
+            select(Payment).where(
+                Payment.status.in_(RECORDED), Payment.fiscal_year == year
+            )
+        )
+    ).scalars()
+    for p in received:
+        payer = p.payer_name or (
+            rules.full_name(p.user) if p.user is not None else None
+        )
+        lines.append(
+            (
+                p.paid_at.date().isoformat(),
+                "income",
+                p.kind,
+                "",
+                p.description,
+                payer,
+                _euros(p.amount_cents),
+                _euros(p.refunded_cents),
+                _euros(p.amount_cents - p.refunded_cents),
+                p.method,
+                p.stripe_payment_intent_id or "",
+            )
+        )
+    # Free text goes through _csv_cell; amounts don't, or a negative one would
+    # gain a quote.
+    text = {3, 4, 5, 10}
+    for line in sorted(lines, key=lambda row: (row[0], row[1])):
+        writer.writerow(
+            [_csv_cell(v) if i in text else (v or "") for i, v in enumerate(line)]
+        )
+    log.info("User %d exported the accounts of fiscal year %d", current_user.id, year)
+    return Response(
+        content=out.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="comptes-{year}.csv"',
+            "Cache-Control": "no-store",
+        },
     )
 
 

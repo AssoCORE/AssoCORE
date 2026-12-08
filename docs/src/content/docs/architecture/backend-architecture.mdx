@@ -373,11 +373,12 @@ Finance roles decide, never on their own request; approving above the category's
 | GET / DELETE | `/expense/receipt/{id}` | requester, finance | Read inline; remove while pending |
 | GET / POST / PUT / DELETE | `/budget/category/` | submitters read, finance write | Categories; one with expenses is archived, not deleted |
 | PUT / DELETE | `/budget/{fiscal_year}/{category_id}` | finance | A category's budget for a year |
-| GET | `/budget/summary?fiscal_year=` | submitters | Allocated, committed, spent and remaining, per category and in total |
+| GET | `/budget/summary?fiscal_year=` | submitters | Allocated, committed, spent and remaining, per category and in total; for finance roles also income per payment kind (net of refunds) and the balance |
+| GET | `/expense/export.csv?fiscal_year=` | finance | The year's paid expenses and income, one line each, for the accountant |
 
 ### Payments (`/payment`)
 
-One `payments` table for every kind (dues, ticket, donation, request, invoice) and method (Stripe, cash, cheque,
+One `payments` table for every kind (dues, ticket, donation, request, invoice: any third party's money, such as a sponsor's transfer, recorded by hand) and method (Stripe, cash, cheque,
 transfer). `core/payments.py` `succeed()` → `fulfil()` is the only path from money received to its effect; each kind
 registers its effect with `payment_kind()`. A card payment succeeds only through the signed webhook, found by its
 Checkout session; replays are ignored (`stripe_events`). A full refund undoes the effect. Stripe sits behind
