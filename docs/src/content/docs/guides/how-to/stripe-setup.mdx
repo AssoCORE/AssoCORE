@@ -1,0 +1,92 @@
+---
+title: Stripe setup
+description: The Stripe keys AssoCORE needs, the dashboard settings, and how to receive webhooks in development and production
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+AssoCORE takes payments (dues, tickets, payment requests, donations) through Stripe Checkout: the backend
+creates a Checkout session and the browser is sent to Stripe's page. A payment counts as paid only when Stripe's
+webhook says so, never because the payer came back to the site.
+
+The backend needs two values, and the association's Stripe account holds both:
+
+| Variable | What it is | Where it goes |
+|----------|------------|---------------|
+| `STRIPE_SECRET_KEY` | The account's secret key: `sk_test_...` in test mode, `sk_live_...` in production | `.env` in development, the k8s `backend-secret` in production |
+| `STRIPE_WEBHOOK_SECRET` | The signing secret (`whsec_...`) of whatever delivers the webhooks | Same |
+
+The **publishable key** (`pk_...`) is not used: no Stripe code runs in the web or mobile app. Keep it in the
+password manager with the others, out of the repository.
+
+Without `STRIPE_SECRET_KEY` the backend uses a fake Stripe (tests, and development without keys), and without
+`STRIPE_WEBHOOK_SECRET` the webhook refuses every event.
+
+## Dashboard settings
+
+Set these once in **test mode** and once in **live mode**: Stripe keeps the two apart.
+
+- **Customer portal** (Settings → Billing → Customer portal): save it once, allowing members to update their
+  payment method and cancel their subscription. Until it is saved, `POST /payment/portal` fails.
+- **Customer emails** (Settings → Customer emails): turn off the emails for successful payments and refunds.
+  AssoCORE sends its own (the donation thank-you, notifications), so payers would otherwise get two.
+
+## Development
+
+<Steps>
+
+1. Put the test secret key in `.env`: `STRIPE_SECRET_KEY=sk_test_...`.
+
+2. Forward Stripe's events to your backend and leave this running while you test payments. The events are the
+   ones the backend handles:
+
+   ```bash
+   nix run nixpkgs#stripe-cli -- listen --api-key sk_test_... \
+     --events checkout.session.completed,checkout.session.expired,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted,charge.refunded \
+     --forward-to localhost:8000/payment/webhook
+   ```
+
+3. Copy the `whsec_...` it prints at startup into `.env` as `STRIPE_WEBHOOK_SECRET`. It stays the same from one
+   run to the next.
+
+4. `docker compose up --wait backend` to apply both.
+
+</Steps>
+
+Pay with the test card `4242 4242 4242 4242`, any future expiry date and any CVC. Stripe lists other
+[test cards](https://docs.stripe.com/testing) for declines and 3-D Secure.
+
+<Aside type="note">
+  An `invoice.paid` that arrives before its `checkout.session.completed` gets a 503 on purpose: the backend
+  doesn't know the subscription yet, and Stripe delivers the event again a little later.
+</Aside>
+
+## Production
+
+<Steps>
+
+1. In live mode, Developers → Webhooks → Add endpoint:
+   - URL: `https://api.<domain>/payment/webhook`.
+   - Events: the seven listed in the development command above.
+   - API version: `2026-11-18.endive`, the one the backend's Stripe library (`stripe` 17.1) uses. The event
+     payloads follow the endpoint's version, so it must change together with the library.
+
+2. Store the live secret key and the endpoint's signing secret in `backend-secret`. `k8s/.env.example` shows
+   the whole `kubectl create secret` command; to add them to an existing Secret:
+
+   ```bash
+   kubectl -n assocore get secret backend-secret -o json \
+     | jq '.data.STRIPE_SECRET_KEY = ("sk_live_..." | @base64) | .data.STRIPE_WEBHOOK_SECRET = ("whsec_..." | @base64)' \
+     | kubectl apply -f -
+   kubectl -n assocore rollout restart deployment/backend
+   ```
+
+3. Check the endpoint in the dashboard after the first real payment: every delivery should show a 204.
+
+</Steps>
+
+The webhook goes through Traefik's `api-rate-limit` like the rest of the API. Stripe sends far fewer requests
+than that limit, and answers any 429 or 5xx by delivering the event again, for up to three days in live mode.
+
+Stripe is a data processor in the [GDPR register](/reference/gdpr-register/): it receives the amount, a label
+for what is paid and, where Checkout prefills it or a subscription needs it, the payer's email. Nothing else.
