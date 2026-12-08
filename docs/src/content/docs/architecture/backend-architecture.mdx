@@ -398,6 +398,13 @@ Checkout session; replays are ignored (`stripe_events`). A full refund undoes th
 | POST | `/payment/{id}/refund` | finance | Refund all or part; card payments through Stripe |
 | POST | `/payment/dues/checkout` | required | `{plan_id, mode: one_off\|subscription}` → Checkout URL |
 | POST | `/payment/portal` | required | Stripe Customer Portal URL: card, cancellation |
+| GET | `/payment/request/me` | required | Requests addressed to me, still to pay |
+| GET / POST | `/payment/request/` | finance | Every request; ask chosen members (`user_ids`, notified) or anyone with a public link; a null amount is free, within the bounds |
+| GET | `/payment/request/{id}` | finance, members asked | The request; for finance, who was asked, who paid, what was collected |
+| PUT / DELETE | `/payment/request/{id}` | finance | Edit, close (`active: false`), add members; delete one nobody paid |
+| POST | `/payment/request/{id}/checkout` | members asked | Pay it: the Checkout URL, replacing (and expiring at Stripe) the member's open one. With `max_payments`, open checkouts hold a place. A payment that can't count (the member had paid already, an expired checkout paid once the request was full) is refunded through `payment_refunds` |
+| GET | `/public/pay/{token}` | none, rate-limited | What a public link asks for |
+| POST | `/public/pay/{token}/checkout` | none, rate-limited | `{amount_cents?, name, email}` → Checkout URL |
 
 ### Memberships and dues (`/membership`)
 

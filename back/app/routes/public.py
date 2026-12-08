@@ -13,12 +13,15 @@ from fastapi import (
     BackgroundTasks,
     Depends,
     HTTPException,
+    Path,
     Query,
     Request,
     status,
 )
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import payment_requests, payments
 from app.core.accounts import EmailTaken, UsernameTaken, add_account, finish_account
 from app.core.invitations import find_usable
 from app.core.newsletter import (
@@ -32,12 +35,15 @@ from app.core.newsletter import (
 )
 from app.core.rate_limit import limiter
 from app.core.settings import load_settings
+from app.core.stripe_client import StripeUnavailable
 from app.core.roles import ROLE_MEMBER, RoleAssignmentError, set_roles
 from app.core.tokens import RedisUnavailable, TokenStore, get_token_store
 from app.db import get_session
-from app.db.models import User
+from app.db.models import PaymentRequest, User
 from app.routes.user import AUTH_BACKEND_DOWN, _issue_pair, _user_q
 from app.schemas.classes import Token
+from app.schemas.dues import RedirectOut
+from app.schemas.payment_requests import PublicCheckoutIn, PublicRequestOut
 from app.schemas.invitations import InvitationAccept, PublicInvitationOut
 from app.schemas.newsletter import ConsentWording, SubscribeRequest, UnsubscribeResult
 from app.schemas.settings import NextcloudRetention
@@ -232,3 +238,78 @@ async def newsletter_unsubscribe(
             status.HTTP_404_NOT_FOUND, detail="Invalid unsubscribe link"
         )
     return UnsubscribeResult()
+
+
+# ---------------------------------------------------------------------------
+# Public payment links (F11, #310)
+# ---------------------------------------------------------------------------
+
+
+async def _public_request(session: AsyncSession, token: str) -> PaymentRequest:
+    r = await session.scalar(
+        select(PaymentRequest).where(
+            PaymentRequest.public_token == token, PaymentRequest.audience == "public"
+        )
+    )
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown payment link")
+    return r
+
+
+@router.get(
+    "/pay/{token}",
+    response_model=PublicRequestOut,
+    summary="What a public payment link asks for",
+)
+@limiter.limit("30/minute")
+async def public_request(
+    request: Request,
+    token: str = Path(max_length=64),
+    session: AsyncSession = Depends(get_session),
+):
+    r = await _public_request(session, token)
+    return PublicRequestOut(
+        title=r.title,
+        description=r.description,
+        amount_cents=r.amount_cents,
+        open=payment_requests.is_open(r),
+    )
+
+
+@router.post(
+    "/pay/{token}/checkout",
+    response_model=RedirectOut,
+    summary="Pay a public payment link: the Checkout URL. No account needed",
+)
+@limiter.limit("5/minute")
+async def public_request_checkout(
+    request: Request,
+    body: PublicCheckoutIn,
+    token: str = Path(max_length=64),
+    session: AsyncSession = Depends(get_session),
+):
+    r = await _public_request(session, token)
+    try:
+        url = await payment_requests.start_checkout(
+            session,
+            r,
+            body.amount_cents,
+            payer_name=body.name,
+            payer_email=str(body.email),
+            success_path=f"/pay/{token}?paid=1",
+            cancel_path=f"/pay/{token}",
+        )
+    except payments.PaymentError as e:
+        await session.rollback()
+        code = (
+            status.HTTP_409_CONFLICT
+            if isinstance(e, payments.PaymentConflict)
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+        raise HTTPException(code, detail=str(e))
+    except StripeUnavailable:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Stripe is unavailable, try again later",
+        )
+    return RedirectOut(url=url)

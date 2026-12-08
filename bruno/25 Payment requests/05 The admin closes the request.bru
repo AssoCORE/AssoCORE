@@ -1,0 +1,28 @@
+meta {
+  name: The admin closes the request
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{baseUrl}}/payment/request/{{requestId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "active": false
+  }
+}
+
+tests {
+  test("closed", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.open).to.equal(false);
+  });
+}
+
+docs {
+  A closed request takes no more payments, and is deleted 12 months later with its list of members (`payment_request_retention_months`); its payments stay.
+}

@@ -1,0 +1,36 @@
+meta {
+  name: The admin asks the member for money
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/payment/request/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title": "Sortie Bruno",
+    "amount_cents": 1200,
+    "audience": "members",
+    "user_ids": [{{memberId}}]
+  }
+}
+
+script:post-response {
+  bru.setVar("requestId", res.body.id);
+}
+
+tests {
+  test("addressed to the member", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.targets[0].member.id).to.equal(bru.getVar("memberId"));
+    expect(res.body.targets[0].paid).to.equal(false);
+  });
+}
+
+docs {
+  Treasurers and admins ask chosen members (notified) or anyone with a public link (`audience: public`). A null `amount_cents` lets the payer choose, within `PAYMENT_MIN_CENTS`..`PAYMENT_MAX_CENTS`.
+}

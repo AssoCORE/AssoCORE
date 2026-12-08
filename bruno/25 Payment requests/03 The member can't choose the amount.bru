@@ -1,0 +1,31 @@
+meta {
+  name: The member can't choose the amount
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/payment/request/{{requestId}}/checkout
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "amount_cents": 500
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}
+
+docs {
+  The amount is the request's: only a free-amount request takes the payer's.
+}
