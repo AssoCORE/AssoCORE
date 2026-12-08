@@ -1,0 +1,25 @@
+meta {
+  name: The member sees what they owe
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/payment/request/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("the request is listed", function () {
+    expect(res.body.items.map((r) => r.id)).to.include(bru.getVar("requestId"));
+  });
+}
+
+docs {
+  Whether someone paid is derived from their payments: once paid, the request leaves this list; a full refund puts it back.
+}

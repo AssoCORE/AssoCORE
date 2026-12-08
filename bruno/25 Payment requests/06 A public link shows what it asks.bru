@@ -1,0 +1,33 @@
+meta {
+  name: A public link shows what it asks
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/payment/request/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title": "Soutien Bruno",
+    "audience": "public"
+  }
+}
+
+script:post-response {
+  bru.setVar("payToken", res.body.public_url.split("/").pop()); bru.setVar("publicRequestId", res.body.id);
+}
+
+tests {
+  test("a public URL", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.public_url).to.contain("/pay/");
+  });
+}
+
+docs {
+  Anyone with the link pays without an account, through `GET /public/pay/{token}` and `POST /public/pay/{token}/checkout {amount_cents?, name, email}`, both rate-limited.
+}

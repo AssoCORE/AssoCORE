@@ -1,0 +1,21 @@
+meta {
+  name: The admin deletes the unpaid link
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/payment/request/{{publicRequestId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  A request nobody paid can be deleted; one with payments is closed instead.
+}

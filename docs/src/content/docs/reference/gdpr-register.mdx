@@ -357,6 +357,23 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Rectification** | Periods derive from payments: the treasurer corrects one with a refund and a new payment. The member updates their card or cancels a subscription in Stripe's Customer Portal (`POST /payment/portal`) |
 | **Where** | `membership_plans`, `memberships`, `subscriptions`, `stripe_customers`, `stripe_customer_deletions`, `former_member_warnings` tables; `back/app/core/dues.py`, `back/app/routes/dues.py`, `back/app/routes/memberships.py` |
 
+### Payment requests
+
+| | |
+|---|---|
+| **Purpose** | Ask chosen members, or anyone with a link, for a payment (an outing, a shared purchase) and follow who paid |
+| **Lawful basis** | Legitimate interest of the association in collecting what it is owed (art. 6(1)(f)). The payments themselves are under *Payments* |
+| **People concerned** | The members a request asks, the people who pay a public link, and the treasurer who created it |
+| **Data** | The request: title, description, amount (or a free amount), audience, end date, maximum number of payments, who created it. For a `members` request, which members it asks. Whether each paid is derived from the payments, not stored. A public payer's name and email are on their payment |
+| **Minimisation** | A public link asks for a name and an email only, and never links the payer to an account by matching emails |
+| **Recipients** | A member sees the requests addressed to them and whether they paid; treasurers and admins see every request, who it asks and who paid |
+| **Processors** | Stripe, for the card payment (see Processors) |
+| **Retention** | Open requests: until closed. A closed request (deactivated, or past its end date) and the list of members it asked are deleted 12 months after it closed by default (`payment_request_retention_months`, `purge_payment_requests`); its payments stay, detached, under *Payments* |
+| **Export** | `payment_requests`: the requests addressed to the member, with whether they paid |
+| **Erasure** | The member is removed from every request's list; requests they created lose their ID |
+| **Rectification** | The treasurer edits a request, closes it, or adds members to it |
+| **Where** | `payment_requests`, `payment_request_targets` tables; `back/app/core/payment_requests.py`, `back/app/routes/payment_requests.py`, the public link's routes in `back/app/routes/public.py` |
+
 ## Storage
 
 ### Nextcloud files
@@ -454,6 +471,7 @@ applies at the next daily purge; for the three Nextcloud periods, when Nextcloud
 | Who recorded a stock movement (the quantities stay) | 24 months after the movement | 1–120 months | `inventory_movement_author_retention_months` | `purge_inventory_people` |
 | Rejected and canceled expense requests, with their receipts | 12 months after the decision | 1–120 months | `expense_request_retention_months` | `purge_closed_expense_requests` |
 | A former member's account, with everything this register attaches to it | 36 months after their last membership ended, warned 30 days before | 12–120 months | `former_member_retention_months` | `purge_dues` |
+| Closed payment requests, with the members they asked (their payments stay) | 12 months after closing | 1–120 months | `payment_request_retention_months` | `purge_payment_requests` |
 | Payments never completed (failed, canceled, abandoned checkouts) | 30 days after they were started | 1–365 days | `payment_attempt_retention_days` | `purge_payments` |
 | Payments, paid expenses and their receipts (accounting records, Code de commerce L123-22) | 10 years after the end of their fiscal year | 10–30 years | `accounting_retention_years` | `purge_payments`, `purge_expense_accounting_records` |
 

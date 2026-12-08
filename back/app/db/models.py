@@ -1572,3 +1572,50 @@ class PaymentRefund(QueueRowMixin, Base):
         nullable=False,
         unique=True,
     )
+
+
+class PaymentRequest(Base):
+    """Money the treasurer asks for (#310): from chosen members (`members`, with
+    `payment_request_targets`) or from anyone with its link (`public`). Who paid is
+    derived from `payments` (`kind='request'`), never stored here. A null
+    `amount_cents` lets the payer choose, within the global bounds."""
+
+    __tablename__ = "payment_requests"
+
+    id = Column(Integer, primary_key=True)
+    created_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=True)
+    amount_cents = Column(Integer, nullable=True)
+    audience = Column(
+        Enum("members", "public", name="payment_request_audience"), nullable=False
+    )
+    public_token = Column(String(64), nullable=True, unique=True)
+    active = Column(Boolean, nullable=False, default=True)
+    expires_at = Column(DateTime, nullable=True)
+    max_payments = Column(Integer, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    # When it was deactivated; with `expires_at`, starts its retention.
+    closed_at = Column(DateTime, nullable=True, index=True)
+
+
+class PaymentRequestTarget(Base):
+    """A member a `members` request is addressed to."""
+
+    __tablename__ = "payment_request_targets"
+
+    request_id = Column(
+        Integer,
+        ForeignKey("payment_requests.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
