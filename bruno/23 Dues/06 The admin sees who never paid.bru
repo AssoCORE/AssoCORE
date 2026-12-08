@@ -1,0 +1,22 @@
+meta {
+  name: The admin sees who never paid
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/membership/?status=never&q={{memberUsername}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("the member is listed", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.items.map((i) => i.member.id)).to.include(bru.getVar("memberId"));
+  });
+}
+
+docs {
+  Treasurers and admins see each member's status (`up_to_date`, `expired`, `never`) and last day, nothing more.
+}

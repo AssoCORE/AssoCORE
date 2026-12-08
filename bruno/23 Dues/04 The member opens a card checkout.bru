@@ -1,0 +1,33 @@
+meta {
+  name: The member opens a card checkout
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/payment/dues/checkout
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "plan_id": {{planId}},
+    "mode": "one_off"
+  }
+}
+
+tests {
+  test("a Checkout URL", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.url).to.be.a("string");
+  });
+}
+
+docs {
+  Without `STRIPE_SECRET_KEY` a local fake answers. The period starts only when Stripe's signed webhook says the payment succeeded; the unpaid attempt is deleted after 30 days.
+}

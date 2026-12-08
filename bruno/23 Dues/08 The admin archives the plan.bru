@@ -1,0 +1,28 @@
+meta {
+  name: The admin archives the plan
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{baseUrl}}/membership/plan/{{planId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "active": false
+  }
+}
+
+tests {
+  test("no longer on offer", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.active).to.equal(false);
+  });
+}
+
+docs {
+  No Bruno request records a paid membership: dues payments are accounting records, kept 10 years.
+}

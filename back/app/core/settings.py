@@ -174,6 +174,18 @@ class AppSettings(BaseModel):
         le=120,
         description="Who recorded a stock movement is removed from it this many months (30 days each) later; the quantities stay",
     )
+    dues_reminder_days: int = Field(
+        14,
+        ge=1,
+        le=60,
+        description="Members whose one-off dues run out are reminded this many days before the end of their membership",
+    )
+    former_member_retention_months: int = Field(
+        36,
+        ge=12,
+        le=120,
+        description="A former member's account is deleted this many months (30 days each) after their last membership ended, with a warning email 30 days before. Accounts with another role than member are kept",
+    )
     # The legal floor: Code de commerce L123-22.
     accounting_retention_years: int = Field(
         10,

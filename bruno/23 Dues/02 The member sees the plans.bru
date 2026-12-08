@@ -1,0 +1,26 @@
+meta {
+  name: The member sees the plans
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/membership/plan/?limit=200
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("the new plan is listed", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.items.map((p) => p.id)).to.include(bru.getVar("planId"));
+  });
+}
+
+docs {
+  Every account sees the plans on offer; archived ones only show to finance roles with `include_archived`.
+}

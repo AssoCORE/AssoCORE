@@ -1,0 +1,32 @@
+meta {
+  name: This plan isn't a subscription
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/payment/dues/checkout
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "plan_id": {{planId}},
+    "mode": "subscription"
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}
+
+docs {
+  A plan with `billing: subscription` or `both` can be paid by subscription. A fiscal-year subscription's first year is charged at once and it renews on the fiscal-year start.
+}

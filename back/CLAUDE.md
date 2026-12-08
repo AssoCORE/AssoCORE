@@ -134,6 +134,11 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
   after the commit. Stripe events go to `@on_stripe_event("invoice.paid")` handlers, which commit their own work.
 - A card payment is found by its Checkout session or invoice ID from the signed webhook, never by metadata or a
   redirect. `start_checkout()` opens one for a pending payment and sets the 30-minute hold.
+- A handler that can't act yet (an `invoice.paid` before its Checkout's completion) raises `RetryLater`, and so does
+  `StripeUnavailable`: the webhook answers 503 without recording the event, and Stripe delivers it again.
+- Dues (`core/dues.py`): the `dues` kind's `apply` is the only writer of `memberships`. A subscription invoice passes
+  its period through `payment.dues_period` (a plain attribute, not a column). Fiscal-year subscriptions can't be one
+  Checkout: Stripe refuses a one-time item with `proration_behavior=none`, so the first year is a one-off payment.
 - Stripe calls go through `core/stripe_client.py` `get_stripe()`; tests install a `FakeStripe` with `set_stripe()`.
   The real client runs the sync SDK in a thread: the SDK's async calls need httpx, which production doesn't ship.
 

@@ -1,0 +1,35 @@
+meta {
+  name: The admin adds a plan
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/membership/plan/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Adhésion Bruno",
+    "amount_cents": 2500,
+    "billing": "one_off",
+    "period": "fiscal_year"
+  }
+}
+
+script:post-response {
+  bru.setVar("planId", res.body.id);
+}
+
+tests {
+  test("on offer", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.active).to.equal(true);
+  });
+}
+
+docs {
+  Treasurers and admins manage plans. A `fiscal_year` plan ends with the fiscal year it is paid in (September to August by default); a `rolling` one lasts `rolling_count` months or years. `billing` says whether it is paid once, by subscription, or either.
+}
