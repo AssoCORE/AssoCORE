@@ -113,6 +113,14 @@ takes the keys to change, and `null` resets one.
 The `nc_*_retention_days` keys are Nextcloud's, which no Nextcloud API can set: Nextcloud pulls them from the
 public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hooks/20-retention.sh`, #380).
 
+## Finance
+
+- Money is integer cents. Finance routes gate on `FINANCE_ROLES` (treasurer, admin): staff get no finance rights.
+- A row that belongs to a fiscal year stores `fiscal_year`, computed once with `core/finance.py`
+  `fiscal_year_of()`, so changing `fiscal_year_start_month` never moves history.
+- Whatever is numbered per fiscal year (F10's documents) registers `@fiscal_year_lock`: while it answers True for
+  the current year, `PUT /settings/` refuses a new start month (409), so number sequences can't overlap.
+
 ## Accounts and invitations
 
 - Accounts are created by invitation (A2): staff and admins `POST /invitation/`, the invitee accepts at

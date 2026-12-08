@@ -47,6 +47,7 @@ Folders run in order, and each uses what the previous ones created:
 | 16 Polls | A public poll: the member is told, sees the results only after voting, with names; members can't create polls. An anonymous poll: the vote leaves no trace of the choice and is final, even the creator sees only how many voted, and closing with one voter withholds the counts |
 | 17 Messaging | A DM between the admin and the member: one per pair, unread count and read cursor, an edit keeps the earlier version, a deletion shows "message supprimé" whose content not even an admin reads in a DM. A group passes to the longest-standing member when its owner leaves, and goes once empty. An event's chat takes in its registrants read-only and is archived when the event is deleted. Attachments: a photo shows inline without its metadata, a web page only downloads, sandboxed. The offline admin gets one notification for the DM, read along with it |
 | 18 Shared folders | Create, change and delete a Team folder granted to roles; members can't (needs Nextcloud) |
+| 19 Finance | The fiscal year a date falls in, by default September to August; an admin moves its start to January |
 | 99 Cleanup | Logout revokes the token, then the demo member is deleted (GDPR erasure) |
 
 The admin's token (`accessToken`) is the default auth for every request. Requests that need a member's point of

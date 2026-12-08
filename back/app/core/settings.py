@@ -130,11 +130,25 @@ class AppSettings(BaseModel):
         le=1048576,
         description="Personal Nextcloud space of the communication role, in MB",
     )
+    nc_quota_treasurer_mb: int = Field(
+        2048,
+        ge=0,
+        le=1048576,
+        description="Personal Nextcloud space of the treasurer role, in MB",
+    )
     nc_quota_admin_mb: int = Field(
         2048,
         ge=0,
         le=1048576,
         description="Personal Nextcloud space of the admin role, in MB",
+    )
+    # Finance (B0). Changing it is refused (409) once a document has been issued in
+    # the current fiscal year: core/finance.py `check_start_month_change()`.
+    fiscal_year_start_month: int = Field(
+        9,
+        ge=1,
+        le=12,
+        description="The month the fiscal year starts in (9: September, the school year). A fiscal year is named after the year it starts in",
     )
 
 

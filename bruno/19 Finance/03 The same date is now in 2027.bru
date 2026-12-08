@@ -1,0 +1,25 @@
+meta {
+  name: The same date is now in 2027
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/finance/fiscal-year?date=2027-03-15
+  body: none
+  auth: inherit
+}
+
+params:query {
+  date: 2027-03-15
+}
+
+tests {
+  test("is the calendar year", function () {
+    expect(res.body).to.deep.equal({ year: 2027, start: "2027-01-01", end: "2027-12-31" });
+  });
+}
+
+docs {
+  The setting applies at once. Rows already filed under a fiscal year (budgets, documents) keep theirs.
+}
