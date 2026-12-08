@@ -81,6 +81,7 @@ export function EventsView({
 
       <div className="flex h-full min-h-0 flex-col gap-3">
         <SearchBar
+          placeholder="Rechercher un évènement…"
           value={search.value}
           onChange={search.setValue}
           filterActive={filter !== "all"}

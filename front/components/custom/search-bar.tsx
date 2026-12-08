@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 export function SearchBar({
-  placeholder = "Search (Ctrl+/)",
+  placeholder = "Rechercher…",
   value,
   onChange,
   onFilterClick,

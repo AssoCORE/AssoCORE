@@ -80,11 +80,11 @@ const publicItems: NavItem[] = [
   { label: "Dossiers", href: "/file", icon: FileText },
   { label: "Sondages", href: "/poll", icon: Vote },
   { label: "Inventaire", href: "/inventory", icon: Package },
-  { label: "Profile", href: "/profile", icon: UserIcon },
+  { label: "Profil", href: "/profile", icon: UserIcon },
 ];
 
 const adminItems: NavItem[] = [
-  { label: "Gestion d'Adhérents", href: "/adminUser", icon: Users },
+  { label: "Gestion des adhérents", href: "/adminUser", icon: Users },
   { label: "Stockage", href: "/adminStorage", icon: Folder },
   { label: "Paramètres", href: "/settings", icon: Settings },
   { label: "Documentation API", href: "/admin/api-docs", icon: BookOpen },
