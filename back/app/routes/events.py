@@ -17,6 +17,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import get_current_user, require_admin, require_roles
 from app.core import feed
+from app.core import tickets
 from app.core import messaging as chat
 from app.core.export import export_section
 from app.core.notifications import notify, notify_many
@@ -62,7 +63,9 @@ def _to_schema(event: Event, viewer_id: int) -> EventOut:
     kept = event.stats
     registered_count = len(event.registered_users) + (kept.registered if kept else 0)
     attended_count = len(event.attendees) + (kept.attended if kept else 0)
-    spots_left = max(0, event.registrations_limits - len(event.registered_users))
+    now = utcnow()
+    held = sum(1 for p in event.held_tickets if p.expires_at and p.expires_at > now)
+    spots_left = max(0, event.registrations_limits - len(event.registered_users) - held)
     return EventOut(
         id=event.id,
         title=event.title,
@@ -75,6 +78,7 @@ def _to_schema(event: Event, viewer_id: int) -> EventOut:
         attended_count=attended_count,
         spots_left=spots_left,
         is_full=spots_left == 0,
+        price_cents=event.price.amount_cents if event.price else None,
         is_registered=any(u.id == viewer_id for u in event.registered_users),
         is_attending=any(u.id == viewer_id for u in event.attendees),
         is_event_staff=any(u.id == viewer_id for u in event.staff),
@@ -270,6 +274,8 @@ async def delete_event(
         )
     registered_ids = [u.id for u in event.registered_users]
     title = event.title
+    # Card tickets are queued for a refund; the payments stay, detached.
+    ticket_holders, by_hand = await tickets.cancel_event(session, event.id)
     entries = await feed.entries_for(session, event_id=event.id)
     channels = {e.id: feed.channels_of(e) for e in entries}
     await feed.delete_posts(session, [e.id for e in entries])
@@ -283,10 +289,17 @@ async def delete_event(
 
     await notify_many(
         session,
-        registered_ids,
+        [i for i in registered_ids if i not in ticket_holders],
         f'The event "{title}" has been cancelled',
         from_id=current_user.id,
     )
+    await notify_many(
+        session,
+        list(ticket_holders),
+        f'The event "{title}" has been cancelled: your ticket will be refunded',
+        from_id=current_user.id,
+    )
+    await tickets.tell_by_hand(session, title, by_hand)
 
 
 # ---------------------------------------------------------------------------
@@ -316,7 +329,13 @@ async def register_for_event(
             status_code=status.HTTP_409_CONFLICT, detail="Already registered"
         )
 
-    if len(event.registered_users) >= event.registrations_limits:
+    if event.price is not None:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="This event is paid: buy a ticket (POST /event/{id}/checkout)",
+        )
+
+    if await tickets.seats_taken(session, event.id) >= event.registrations_limits:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Event is full"
         )

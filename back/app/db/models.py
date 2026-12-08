@@ -389,6 +389,18 @@ class Event(Base):
     stats = relationship(
         "EventStats", uselist=False, lazy="selectin", cascade="all, delete-orphan"
     )
+    # A paid event's ticket price (F11, #302); None when it is free.
+    price = relationship(
+        "EventPrice", uselist=False, lazy="selectin", cascade="all, delete-orphan"
+    )
+    # Ticket checkouts still open: each holds a seat until it is paid or expires.
+    held_tickets = relationship(
+        "Payment",
+        primaryjoin="and_(Payment.event_id == Event.id, Payment.kind == 'ticket', "
+        "Payment.status == 'pending')",
+        viewonly=True,
+        lazy="selectin",
+    )
 
     def __repr__(self) -> str:
         return f"<Event id={self.id} title={self.title!r}>"
@@ -1532,3 +1544,31 @@ class FormerMemberWarning(Base):
     )
     last_valid_until = Column(Date, nullable=False)
     warned_at = Column(DateTime, nullable=False)
+
+
+class EventPrice(Base):
+    """A paid event's ticket price, one for everyone (#302). A table of its own:
+    `events` can't gain a column. No row: the event is free."""
+
+    __tablename__ = "event_prices"
+
+    event_id = Column(
+        Integer, ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
+    )
+    amount_cents = Column(Integer, nullable=False)
+
+
+class PaymentRefund(QueueRowMixin, Base):
+    """A card payment that bought nothing (a ticket for a cancelled event, a
+    second payment for the same thing), to refund through Stripe: one call each,
+    retried by the worker (`core/refunds.py`). The row goes once the refund is made."""
+
+    __tablename__ = "payment_refunds"
+
+    id = Column(Integer, primary_key=True)
+    payment_id = Column(
+        Integer,
+        ForeignKey("payments.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )

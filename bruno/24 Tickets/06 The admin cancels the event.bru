@@ -1,0 +1,21 @@
+meta {
+  name: The admin cancels the event
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{baseUrl}}/event/{{galaId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  Open checkouts are canceled. Paid card tickets would be queued for a Stripe refund (`payment_refunds`), and the treasurers told about those paid by hand. The payments stay, detached, with the event's title in their label.
+}
