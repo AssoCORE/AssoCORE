@@ -1,0 +1,26 @@
+meta {
+  name: Members see availability, not the borrower
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/inventory/{{itemId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("nothing left, no names, no history", function () {
+    expect(res.body.available).to.equal(0);
+    expect(res.body.movements).to.equal(null);
+  });
+}
+
+docs {
+  Members see what is available, never who borrowed what. The movement history is for managers.
+}

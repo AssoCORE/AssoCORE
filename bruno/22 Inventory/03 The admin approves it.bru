@@ -1,0 +1,26 @@
+meta {
+  name: The admin approves it
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/inventory/loan/{{loanId}}/approve
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("reserved", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.status).to.equal("approved");
+  });
+}
+
+docs {
+  Approving reserves the quantity, checked under a lock on the item. The projector is now unavailable, which crosses its low-stock threshold (0): one alert goes out.
+}

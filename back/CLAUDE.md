@@ -137,6 +137,15 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
 - Stripe calls go through `core/stripe_client.py` `get_stripe()`; tests install a `FakeStripe` with `set_stripe()`.
   The real client runs the sync SDK in a thread: the SDK's async calls need httpx, which production doesn't ship.
 
+## Inventory
+
+- `core/inventory.py` holds the rules, `routes/inventory.py` the routes. Change `quantity` only with
+  `apply_movement()` on an item from `locked_item()`, then commit through `_commit_and_alert()`, which re-arms or
+  sends the low-stock alert.
+- `locked_item()` locks the row by ID and refreshes only its columns. A `populate_existing` re-read would also reset
+  the eagerly loaded `responsible`, who may be the caller, and with them the roles the request already loaded.
+- Members never see who borrowed what: `LoanOut` names the borrower only for the borrower and managers.
+
 ## Accounts and invitations
 
 - Accounts are created by invitation (A2): staff and admins `POST /invitation/`, the invitee accepts at

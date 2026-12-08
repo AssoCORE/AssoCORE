@@ -162,6 +162,18 @@ class AppSettings(BaseModel):
         le=365,
         description="Payments never completed (failed, canceled or abandoned checkouts) are deleted this many days after they were started",
     )
+    loan_retention_months: int = Field(
+        12,
+        ge=1,
+        le=120,
+        description="Who borrowed equipment is removed from a loan this many months (30 days each) after it closed",
+    )
+    inventory_movement_author_retention_months: int = Field(
+        24,
+        ge=1,
+        le=120,
+        description="Who recorded a stock movement is removed from it this many months (30 days each) later; the quantities stay",
+    )
     # The legal floor: Code de commerce L123-22.
     accounting_retention_years: int = Field(
         10,
