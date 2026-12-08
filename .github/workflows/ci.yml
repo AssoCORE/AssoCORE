@@ -7,6 +7,11 @@ name: CI
 on:
   pull_request:
     branches: [dev, main]
+    # `edited` too: a stacked PR retargeted to dev gets checked at once. It also
+    # reruns on title and body edits. Skipping those instead would be unsafe: a
+    # skipped run replaces the commit's real results, and branch protection
+    # counts a skipped required check as passed.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [dev, main]
 
