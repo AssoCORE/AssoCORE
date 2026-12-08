@@ -156,12 +156,18 @@ class AppSettings(BaseModel):
         le=120,
         description="Rejected and canceled expense requests, with their receipts, are deleted this many months (30 days each) after the decision",
     )
+    payment_attempt_retention_days: int = Field(
+        30,
+        ge=1,
+        le=365,
+        description="Payments never completed (failed, canceled or abandoned checkouts) are deleted this many days after they were started",
+    )
     # The legal floor: Code de commerce L123-22.
     accounting_retention_years: int = Field(
         10,
         ge=10,
         le=30,
-        description="Accounting records (paid expenses and their receipts) are deleted this many years after the end of their fiscal year. The law requires at least 10",
+        description="Accounting records (payments, paid expenses and their receipts) are deleted this many years after the end of their fiscal year. The law requires at least 10",
     )
 
 

@@ -1,0 +1,31 @@
+meta {
+  name: The webhook refuses an unsigned event
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/payment/webhook
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "id": "evt_forged",
+    "type": "checkout.session.completed",
+    "data": { "object": { "id": "cs_forged", "mode": "payment", "payment_status": "paid" } }
+  }
+}
+
+tests {
+  test("answers 400", function () {
+    expect(res.status).to.equal(400);
+  });
+}
+
+docs {
+  The webhook is the only way a card payment succeeds, so it accepts only events signed with
+  `STRIPE_WEBHOOK_SECRET` and less than 5 minutes old. With `stripe listen` running (`.env.example`), real test-mode
+  events go through.
+}
