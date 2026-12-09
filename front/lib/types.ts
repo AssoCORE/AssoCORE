@@ -314,7 +314,7 @@ export type CommentOut = {
   deleted_at: string | null;
 };
 
-export type RevisionOut = { id: number; body: string; created_at: string };
+export type RevisionOut = { body: string; created_at: string };
 
 // --- F8 polls (#231, not merged yet) ---
 
@@ -369,7 +369,7 @@ export type PollCreate = {
   options: string[];
 };
 
-// --- F6 messaging (#237 / #238, not merged yet) ---
+// --- F6 messaging (back/app/schemas/conversations.py) ---
 
 export type ConversationKind = "direct" | "group" | "event" | "role";
 
@@ -379,20 +379,24 @@ export type ConversationOut = {
   kind: ConversationKind;
   /** Group name, event title or role name; null for a DM (show the other person). */
   title: string | null;
+  /** The other person of a DM; null elsewhere, or once they deleted their account. */
+  other_member: MemberCard | null;
   event_id: number | null;
   role: string | null;
-  members: MemberCard[];
   my_role: "owner" | "member";
+  members_count: number;
+  archived: boolean;
   /** False in announcement channels for non-staff, and once archived. */
   can_post: boolean;
-  archived_at: string | null;
-  last_message: {
-    sender: MemberCard | null;
-    preview: string;
-    created_at: string;
-    deleted: boolean;
-  } | null;
   unread_count: number;
+  last_message: MessageOut | null;
+  last_activity: string;
+};
+
+/** One row of `GET /conversation/{id}/members`. */
+export type ConversationMemberOut = MemberCard & {
+  role: "owner" | "member";
+  joined_at: string;
 };
 
 export type AttachmentOut = {
@@ -400,8 +404,8 @@ export type AttachmentOut = {
   filename: string;
   content_type: string;
   size: number;
-  /** Through the BFF: `GET /attachment/{id}` checks membership. */
-  url: string;
+  /** Shown in the thread (a re-encoded image); anything else downloads. */
+  inline: boolean;
 };
 
 export type MessageOut = {

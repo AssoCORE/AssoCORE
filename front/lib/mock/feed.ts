@@ -255,7 +255,7 @@ export const mockComments: Record<number, CommentOut[]> = {
 };
 
 export const mockRevisions: Record<number, RevisionOut[]> = {
-  2: [{ id: 1, body: "Super initiative", created_at: hoursAgo(60) }],
+  2: [{ body: "Super initiative", created_at: hoursAgo(60) }],
 };
 
 export async function mockCommentsPage(postId: number) {

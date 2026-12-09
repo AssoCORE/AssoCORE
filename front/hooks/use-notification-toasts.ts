@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { useRealtime } from "@/hooks/use-realtime";
+import { findNotification } from "@/lib/actions";
 import { inAppLink } from "@/lib/format";
-import type { NotificationOut } from "@/lib/types";
 
 /**
  * A toast for each notification that arrives while the app is open (#112),
@@ -17,9 +17,10 @@ export function useNotificationToasts() {
   const router = useRouter();
   useRealtime(
     ["notification"],
-    (event) => {
-      const n = event.data as Partial<NotificationOut> | null;
-      if (n?.message) {
+    async (event) => {
+      const id = (event.data as { id?: number } | null)?.id;
+      const n = typeof id === "number" ? await findNotification(id) : null;
+      if (n) {
         const link = inAppLink(n.link);
         toast(n.message, {
           action: link

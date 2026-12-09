@@ -22,7 +22,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -42,25 +41,24 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useRealtime } from "@/hooks/use-realtime";
-import { formatBytes } from "@/lib/format";
 import {
+  deleteAttachment,
+  deleteMessage,
+  editMessage,
+  listMessages,
+  markRead,
+  messageRevisions,
+  sendMessage,
+  uploadAttachment,
+} from "@/lib/actions/messages";
+import { formatBytes, parseServerDate } from "@/lib/format";
+import {
+  attachmentUrl,
   CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENTS_MAX,
   MESSAGE_MAX,
-  mockDelete,
-  mockEdit,
-  mockMarkRead,
-  mockMessageRevisions,
-  mockMessages,
-  mockSend,
-} from "@/lib/mock/messages";
-import {
-  fullName,
-  hasRole,
-  initialsOf,
-  isAdmin,
-  ROLE_STAFF,
-} from "@/lib/roles";
+} from "@/lib/messages";
+import { fullName, initialsOf, isAdmin } from "@/lib/roles";
 import type {
   AttachmentOut,
   ConversationOut,
@@ -68,9 +66,6 @@ import type {
   RevisionOut,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-// Served inline by the backend; everything else (SVG and HTML included) is a download.
-const INLINE_IMAGE = /^image\/(png|jpeg|gif|webp)$/;
 
 type Upload = {
   key: number;
@@ -93,10 +88,7 @@ export function ThreadView({
   onActivity: () => void;
 }) {
   const me = useAuth();
-  const viewer = useMemo(
-    () => ({ id: me.id, admin: isAdmin(me), staff: hasRole(me, ROLE_STAFF) }),
-    [me]
-  );
+  const viewer = { id: me.id, admin: isAdmin(me) };
   const card = {
     id: me.id,
     firstname: me.firstname,
@@ -128,18 +120,24 @@ export function ThreadView({
   // Latest page, then the read cursor moves to its last message.
   const fetchLatest = useCallback(
     async (isLive: () => boolean = () => true) => {
-      const page = await mockMessages(conversation.id, viewer, {
+      const res = await listMessages(conversation.id, {
         includeDeleted: showDeleted,
       });
       if (!isLive()) return;
+      if (!res.ok) {
+        setMessages((cur) => cur ?? []);
+        setError(res.error);
+        return;
+      }
+      const page = res.data;
       stickBottom.current = true;
       setMessages(page.items);
       setHasMore(page.has_more);
       const last = page.items.at(-1);
-      if (last) await mockMarkRead(conversation.id, viewer, last.id);
+      if (last) await markRead(conversation.id, last.id);
       onActivity();
     },
-    [conversation.id, viewer, showDeleted, onActivity]
+    [conversation.id, showDeleted, onActivity]
   );
   const loadLatest = () => void fetchLatest();
 
@@ -155,8 +153,10 @@ export function ThreadView({
   useRealtime(
     ["message", "conversation"],
     (e) => {
-      if ((e.data as { id?: number })?.id === conversation.id)
-        void loadLatest();
+      const data = e.data as { conversation_id?: number } | null;
+      // Your own read receipts come back as `conversation.updated`: no refetch.
+      if (e.name === "conversation.updated") return;
+      if (data?.conversation_id === conversation.id) void loadLatest();
     },
     () => void loadLatest()
   );
@@ -178,10 +178,16 @@ export function ThreadView({
     const first = messages?.[0];
     if (!first || loadingOlder) return;
     setLoadingOlder(true);
-    const page = await mockMessages(conversation.id, viewer, {
+    const res = await listMessages(conversation.id, {
       beforeId: first.id,
       includeDeleted: showDeleted,
     });
+    if (!res.ok) {
+      setError(res.error);
+      setLoadingOlder(false);
+      return;
+    }
+    const page = res.data;
     keepOffset.current =
       (scroller.current?.scrollHeight ?? 0) -
       (scroller.current?.scrollTop ?? 0);
@@ -206,34 +212,29 @@ export function ThreadView({
     );
     for (const file of ok) {
       const key = Date.now() + Math.random();
-      setUploads((u) => [...u, { key, file, progress: 0 }]);
-      // Mock upload: #238's POST /conversation/{id}/attachments, through a BFF
-      // route that reports progress.
-      let p = 0;
-      const timer = setInterval(() => {
-        p = Math.min(100, p + 20 + Math.random() * 30);
+      // A Server Action can't report progress: the bar shows a busy state.
+      setUploads((u) => [...u, { key, file, progress: 50 }]);
+      const form = new FormData();
+      form.append("file", file);
+      void uploadAttachment(conversation.id, form).then((res) => {
+        if (!res.ok) {
+          setUploads((u) => u.filter((x) => x.key !== key));
+          setError(`${file.name} : ${res.error}`);
+          return;
+        }
         setUploads((u) =>
           u.map((x) =>
-            x.key !== key
-              ? x
-              : p < 100
-                ? { ...x, progress: p }
-                : {
-                    ...x,
-                    progress: 100,
-                    done: {
-                      id: Math.floor(key),
-                      filename: file.name,
-                      content_type: file.type || "application/octet-stream",
-                      size: file.size,
-                      url: URL.createObjectURL(file),
-                    },
-                  }
+            x.key === key ? { ...x, progress: 100, done: res.data } : x
           )
         );
-        if (p >= 100) clearInterval(timer);
-      }, 200);
+      });
     }
+  }
+
+  function dropUpload(u: Upload) {
+    setUploads((cur) => cur.filter((x) => x.key !== u.key));
+    // Unsent files would expire after a day; free the slot now.
+    if (u.done) void deleteAttachment(u.done.id);
   }
 
   async function send() {
@@ -260,27 +261,36 @@ export function ThreadView({
     setDraft("");
     setUploads([]);
     setError(null);
-    try {
-      const saved = await mockSend(
-        conversation.id,
-        { ...viewer, card },
-        body,
-        attachments
-      );
+    const res = await sendMessage(
+      conversation.id,
+      body || null,
+      attachments.map((a) => a.id)
+    );
+    if (res.ok) {
+      const saved = res.data;
       setMessages((cur) =>
         (cur ?? []).map((m) => (m.id === temp.id ? saved : m))
       );
       onActivity();
-    } catch (e) {
+    } else {
       setMessages((cur) => (cur ?? []).filter((m) => m.id !== temp.id));
       setDraft(body);
-      setError(e instanceof Error ? e.message : "Envoi impossible.");
+      setUploads(
+        attachments.map((a, i) => ({
+          key: Date.now() + i,
+          file: new File([], a.filename),
+          progress: 100,
+          done: a,
+        }))
+      );
+      setError(res.error);
     }
   }
 
   async function saveEdit() {
     if (!editing?.body.trim()) return;
-    await mockEdit(editing.id, editing.body.trim());
+    const res = await editMessage(editing.id, editing.body.trim());
+    if (!res.ok) return setError(res.error);
     setEditing(null);
     stickBottom.current = false;
     void loadLatest();
@@ -288,12 +298,13 @@ export function ThreadView({
 
   async function remove(m: MessageOut) {
     if (!window.confirm("Supprimer ce message ?")) return;
-    await mockDelete(m.id);
+    const res = await deleteMessage(m.id);
+    if (!res.ok) return setError(res.error);
     stickBottom.current = false;
     void loadLatest();
   }
 
-  const title = conversationTitle(conversation, me.id);
+  const title = conversationTitle(conversation);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the whole thread is a file drop zone; the paperclip button is the accessible path
@@ -328,8 +339,8 @@ export function ThreadView({
           <p className="truncate text-xs text-muted-foreground">
             {conversation.kind === "direct"
               ? "Message direct"
-              : `${conversation.members.length} membres`}
-            {conversation.archived_at && " · archivée"}
+              : `${conversation.members_count} membres`}
+            {conversation.archived && " · archivée"}
           </p>
         </div>
         {canSeeDeleted && (
@@ -387,18 +398,21 @@ export function ThreadView({
               const prev = messages[i - 1];
               const newDay =
                 !prev ||
-                !isSameDay(new Date(prev.created_at), new Date(m.created_at));
+                !isSameDay(
+                  parseServerDate(prev.created_at),
+                  parseServerDate(m.created_at)
+                );
               const grouped =
                 !newDay &&
                 prev?.sender?.id === m.sender?.id &&
-                new Date(m.created_at).getTime() -
-                  new Date(prev.created_at).getTime() <
+                parseServerDate(m.created_at).getTime() -
+                  parseServerDate(prev.created_at).getTime() <
                   5 * 60_000;
               return (
                 <div key={m.id} className="flex flex-col">
                   {newDay && (
                     <p className="my-2 self-center rounded-full bg-muted px-3 py-0.5 text-xs text-muted-foreground first-letter:uppercase">
-                      {format(new Date(m.created_at), "EEEE d MMMM", {
+                      {format(parseServerDate(m.created_at), "EEEE d MMMM", {
                         locale: fr,
                       })}
                     </p>
@@ -418,9 +432,11 @@ export function ThreadView({
                     onEditCancel={() => setEditing(null)}
                     onEditSave={saveEdit}
                     onDelete={() => remove(m)}
-                    onHistory={async () =>
-                      setHistory(await mockMessageRevisions(m.id))
-                    }
+                    onHistory={async () => {
+                      const res = await messageRevisions(m.id);
+                      if (res.ok) setHistory(res.data);
+                      else setError(res.error);
+                    }}
                   />
                 </div>
               );
@@ -442,16 +458,14 @@ export function ThreadView({
                   <span className="max-w-40 truncate">{u.file.name}</span>
                   <span className="text-muted-foreground">
                     {u.done
-                      ? formatBytes(u.file.size)
+                      ? formatBytes(u.done.size)
                       : `${Math.round(u.progress)} %`}
                   </span>
                   <button
                     type="button"
                     aria-label={`Retirer ${u.file.name}`}
                     className="rounded p-0.5 hover:bg-muted"
-                    onClick={() =>
-                      setUploads((cur) => cur.filter((x) => x.key !== u.key))
-                    }
+                    onClick={() => dropUpload(u)}
                   >
                     <X className="size-3" />
                   </button>
@@ -527,7 +541,7 @@ export function ThreadView({
         </div>
       ) : (
         <p className="flex items-center gap-2 border-t p-3 text-sm text-muted-foreground">
-          {conversation.archived_at ? (
+          {conversation.archived ? (
             <>
               <Archive className="size-4" /> Discussion archivée : lecture
               seule.
@@ -562,9 +576,9 @@ export function ThreadView({
           </DialogHeader>
           <ol className="flex flex-col gap-3">
             {history?.map((r) => (
-              <li key={r.id} className="rounded-md border p-2 text-sm">
+              <li key={r.created_at} className="rounded-md border p-2 text-sm">
                 <p className="mb-1 text-xs text-muted-foreground">
-                  {format(new Date(r.created_at), "d MMM yyyy, HH:mm", {
+                  {format(parseServerDate(r.created_at), "d MMM yyyy, HH:mm", {
                     locale: fr,
                   })}
                 </p>
@@ -627,7 +641,9 @@ function MessageRow({
               {m.sender ? fullName(m.sender) : "Utilisateur supprimé"}
             </span>
             <span className="text-muted-foreground">
-              {sending ? "envoi…" : format(new Date(m.created_at), "HH:mm")}
+              {sending
+                ? "envoi…"
+                : format(parseServerDate(m.created_at), "HH:mm")}
             </span>
           </p>
         )}
@@ -686,15 +702,15 @@ function MessageRow({
             {m.attachments.length > 0 && (
               <div className="mt-1 flex flex-wrap gap-2">
                 {m.attachments.map((a) =>
-                  INLINE_IMAGE.test(a.content_type) ? (
+                  a.inline ? (
                     <a
                       key={a.id}
-                      href={a.url}
+                      href={attachmentUrl(a.id)}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
                       <UserImage
-                        src={a.url}
+                        src={attachmentUrl(a.id)}
                         alt={a.filename}
                         className="max-h-48 max-w-64 rounded-md border object-cover"
                       />
@@ -702,7 +718,7 @@ function MessageRow({
                   ) : (
                     <a
                       key={a.id}
-                      href={a.url}
+                      href={attachmentUrl(a.id)}
                       download={a.filename}
                       className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-muted"
                     >

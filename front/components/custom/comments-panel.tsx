@@ -283,7 +283,10 @@ export function CommentsPanel({
           ) : (
             <ol className="flex flex-col gap-3">
               {history?.map((r) => (
-                <li key={r.id} className="rounded-md border p-2 text-sm">
+                <li
+                  key={r.created_at}
+                  className="rounded-md border p-2 text-sm"
+                >
                   <p className="mb-1 text-xs text-muted-foreground">
                     {ago(r.created_at)}
                   </p>

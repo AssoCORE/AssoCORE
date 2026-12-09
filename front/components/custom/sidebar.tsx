@@ -48,7 +48,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useLogout } from "@/hooks/use-logout";
-import { mockUnreadTotal } from "@/lib/mock/messages";
+import { useRealtime } from "@/hooks/use-realtime";
+import { unreadMessagesTotal } from "@/lib/actions/messages";
 import {
   EXPENSE_SUBMITTERS,
   FINANCE_ROLES,
@@ -124,7 +125,14 @@ const communicationItems: NavItem[] = [
   },
 ];
 
-export function AppSidebar() {
+export function AppSidebar({
+  associationName,
+  unreadMessages,
+}: {
+  associationName: string;
+  /** Server-rendered count; message events refresh it. */
+  unreadMessages: number;
+}) {
   const { state } = useSidebar();
   const user = useAuth();
   const logout = useLogout();
@@ -136,8 +144,15 @@ export function AppSidebar() {
     items.filter((i) => !i.roles || hasRole(user, ...i.roles));
   const commItems = visible(communicationItems);
   const finItems = visible(financeItems);
-  // Mock until #237: the real count comes with the conversation list.
-  const unread = mockUnreadTotal({ id: user.id, admin: isAdmin, staff: false });
+  // A fresh server count (after a navigation) replaces the live one.
+  const [unread, setUnread] = useState(unreadMessages);
+  const [served, setServed] = useState(unreadMessages);
+  if (served !== unreadMessages) {
+    setServed(unreadMessages);
+    setUnread(unreadMessages);
+  }
+  const recount = () => void unreadMessagesTotal().then(setUnread);
+  useRealtime(["message", "conversation"], recount, recount);
   const mainItems = publicItems.map((i) =>
     i.href === "/messages" ? { ...i, badge: unread } : i
   );
@@ -152,7 +167,7 @@ export function AppSidebar() {
           {!collapsed && (
             <div className="flex min-w-0 flex-col">
               <span className="truncate text-sm font-semibold text-sidebar-foreground">
-                AssoName
+                {associationName}
               </span>
               <span className="flex items-center gap-1 text-xs text-sidebar-foreground/60">
                 <UserIcon className="size-3" />

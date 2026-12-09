@@ -1,7 +1,7 @@
 "use client";
 
 import { LogOut, UserMinus, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
 import { MemberSearch } from "@/components/custom/member-search";
@@ -25,27 +25,21 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import {
-  mockCreateGroup,
-  mockOpenDirect,
-  mockUpdateGroup,
-} from "@/lib/mock/messages";
-import { fullName, initialsOf, isAdmin } from "@/lib/roles";
-import type { ConversationOut, MemberCard } from "@/lib/types";
-
-function useViewer() {
-  const me = useAuth();
-  return {
-    id: me.id,
-    admin: isAdmin(me),
-    staff: false,
-    card: {
-      id: me.id,
-      firstname: me.firstname,
-      name: me.name,
-      username: me.username,
-    },
-  };
-}
+  addMember,
+  createGroup,
+  leaveConversation,
+  listMembers,
+  openDirect,
+  removeMember,
+  renameGroup,
+} from "@/lib/actions/messages";
+import type { ActionResult } from "@/lib/api";
+import { fullName, initialsOf } from "@/lib/roles";
+import type {
+  ConversationMemberOut,
+  ConversationOut,
+  MemberCard,
+} from "@/lib/types";
 
 /**
  * One person → a direct message (reopened if it exists); several → a group,
@@ -60,22 +54,31 @@ export function NewConversationDialog({
   onOpenChange: (open: boolean) => void;
   onCreated: (id: number) => void;
 }) {
-  const viewer = useViewer();
+  const viewer = useAuth();
   const titleId = useId();
   const [picked, setPicked] = useState<MemberCard[]>([]);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const isGroup = picked.length > 1;
 
   async function create() {
     setBusy(true);
-    const id = isGroup
-      ? await mockCreateGroup(viewer, title.trim(), picked)
-      : await mockOpenDirect(viewer, picked[0]);
+    setError(null);
+    const res = isGroup
+      ? await createGroup(
+          title.trim(),
+          picked.map((p) => p.id)
+        )
+      : await openDirect(picked[0].id);
     setBusy(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
     setPicked([]);
     setTitle("");
-    onCreated(id);
+    onCreated(res.data.id);
   }
 
   return (
@@ -86,6 +89,7 @@ export function NewConversationDialog({
         if (!v) {
           setPicked([]);
           setTitle("");
+          setError(null);
         }
       }}
     >
@@ -135,6 +139,11 @@ export function NewConversationDialog({
             </div>
           )}
         </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <DialogFooter>
           <Button
             onClick={create}
@@ -162,16 +171,39 @@ export function GroupSettingsSheet({
   onChanged: () => void;
   onLeft: () => void;
 }) {
-  const viewer = useViewer();
+  const viewer = useAuth();
   const titleId = useId();
   const owner = conversation.my_role === "owner";
   const [title, setTitle] = useState(conversation.title ?? "");
+  const [members, setMembers] = useState<ConversationMemberOut[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
 
-  async function apply(change: Parameters<typeof mockUpdateGroup>[1]) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    listMembers(conversation.id).then((res) => {
+      if (!live) return;
+      if (res.ok) setMembers(res.data);
+      else setError(res.error);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, conversation.id, version]);
+
+  async function apply(call: () => Promise<ActionResult<unknown>>) {
     setBusy(true);
-    await mockUpdateGroup(conversation.id, change);
+    setError(null);
+    const res = await call();
     setBusy(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setVersion((v) => v + 1);
     onChanged();
   }
 
@@ -203,7 +235,9 @@ export function GroupSettingsSheet({
                   disabled={
                     !title.trim() || title === conversation.title || busy
                   }
-                  onClick={() => apply({ title: title.trim() })}
+                  onClick={() =>
+                    apply(() => renameGroup(conversation.id, title.trim()))
+                  }
                 >
                   Renommer
                 </Button>
@@ -213,18 +247,23 @@ export function GroupSettingsSheet({
 
           <div className="flex flex-col gap-2">
             <h3 className="text-sm font-medium">
-              Membres ({conversation.members.length})
+              Membres ({members?.length ?? conversation.members_count})
             </h3>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
             {owner && (
               <MemberSearch
                 placeholder="Ajouter un membre…"
-                exclude={conversation.members.map((m) => m.id)}
-                disabled={busy}
-                onPick={(m) => apply({ add: m })}
+                exclude={(members ?? []).map((m) => m.id)}
+                disabled={busy || members === null}
+                onPick={(m) => apply(() => addMember(conversation.id, m.id))}
               />
             )}
             <ul className="flex flex-col gap-1">
-              {conversation.members.map((m) => (
+              {(members ?? []).map((m) => (
                 <li
                   key={m.id}
                   className="flex items-center gap-2 rounded-md px-1 py-1 text-sm"
@@ -236,6 +275,12 @@ export function GroupSettingsSheet({
                   </Avatar>
                   <span className="flex-1 truncate">
                     {fullName(m)}
+                    {m.role === "owner" && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · propriétaire
+                      </span>
+                    )}
                     {m.id === viewer.id && (
                       <span className="text-muted-foreground"> (vous)</span>
                     )}
@@ -247,7 +292,9 @@ export function GroupSettingsSheet({
                       className="size-7"
                       aria-label={`Retirer ${fullName(m)}`}
                       disabled={busy}
-                      onClick={() => apply({ remove: m.id })}
+                      onClick={() =>
+                        apply(() => removeMember(conversation.id, m.id))
+                      }
                     >
                       <UserMinus className="size-3.5" />
                     </Button>
@@ -270,8 +317,11 @@ export function GroupSettingsSheet({
                 )
               )
                 return;
-              await mockUpdateGroup(conversation.id, { leave: viewer.id });
-              onLeft();
+              setBusy(true);
+              const res = await leaveConversation(conversation.id);
+              setBusy(false);
+              if (res.ok) onLeft();
+              else setError(res.error);
             }}
           >
             <LogOut />

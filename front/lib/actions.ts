@@ -12,6 +12,7 @@ import type {
   MemberCard,
   NcLinkInit,
   NcLinkPoll,
+  NotificationOut,
   Page,
   RegistrantOut,
   StorageNode,
@@ -391,4 +392,14 @@ export async function setUserRoles(userId: number, roles: string[]) {
       }),
     `/adminUser/${userId}`
   );
+}
+
+/** A notification just announced by the real-time stream, which carries only its ID. */
+export async function findNotification(
+  id: number
+): Promise<NotificationOut | null> {
+  const page = await apiJson<Page<NotificationOut>>(
+    "/user/notification/?limit=8"
+  ).catch(() => null);
+  return page?.items.find((n) => n.id === id) ?? null;
 }

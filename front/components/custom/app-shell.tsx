@@ -1,23 +1,38 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
+
+import { useAuth } from "@/components/auth/AuthProvider";
 
 import { AppSidebar } from "@/components/custom/sidebar";
 import { TopBar } from "@/components/custom/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { useNotificationToasts } from "@/hooks/use-notification-toasts";
+import { setRealtimeTopics } from "@/lib/realtime";
 import type { NotificationOut } from "@/lib/types";
 
 export function AppShell({
   children,
+  associationName,
+  unreadMessages,
   notifications,
   unreadCount,
 }: {
   children: ReactNode;
+  associationName: string;
+  unreadMessages: number;
   notifications: NotificationOut[];
   unreadCount: number;
 }) {
+  const me = useAuth();
+  // The feed's posts reach `feed:all` and one topic per audience role; admins
+  // get every restricted post on `feed:admin`.
+  const roleKey = me.roles.map((r) => r.name).join(",");
+  useEffect(() => {
+    const roles = roleKey.split(",").filter(Boolean);
+    setRealtimeTopics(["feed:all", ...roles.map((r) => `feed:${r}`)]);
+  }, [roleKey]);
   useNotificationToasts();
   return (
     <SidebarProvider>
@@ -28,10 +43,17 @@ export function AppShell({
       >
         Aller au contenu
       </a>
-      <AppSidebar />
+      <AppSidebar
+        associationName={associationName}
+        unreadMessages={unreadMessages}
+      />
       {/* SidebarInset is already the <main> landmark: the page area is a div. */}
       <SidebarInset className="flex min-h-svh flex-col bg-background">
-        <TopBar notifications={notifications} unreadCount={unreadCount} />
+        <TopBar
+          associationName={associationName}
+          notifications={notifications}
+          unreadCount={unreadCount}
+        />
         <div
           id="contenu"
           tabIndex={-1}

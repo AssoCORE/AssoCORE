@@ -47,8 +47,6 @@ import { fullName, initialsOf, labelOf } from "@/lib/roles";
 import type { NotificationOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const ROOT_LABEL = "AssoName";
-
 const segmentLabel: Record<string, string> = {
   event: "Évènements",
   calendar: "Calendrier",
@@ -68,9 +66,11 @@ function humanize(segment: string) {
 }
 
 export function TopBar({
+  associationName,
   notifications,
   unreadCount,
 }: {
+  associationName: string;
   notifications: NotificationOut[];
   unreadCount: number;
 }) {
@@ -92,7 +92,7 @@ export function TopBar({
                   href="/"
                   className="font-medium underline underline-offset-4"
                 >
-                  {ROOT_LABEL}
+                  {associationName}
                 </Link>
               </BreadcrumbLink>
             </BreadcrumbItem>

@@ -10,7 +10,7 @@ import { BACKEND_URL, forwardingHeaders } from "@/lib/backend";
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico|login|forgot-password|reset-password|confidentialite|invitation|newsletter/subscribe|newsletter/confirm|newsletter/unsubscribe|payment/success|payment/cancel|don|pay/).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|login|forgot-password|reset-password|confidentialite|invitation|newsletter/subscribe|newsletter/confirm|newsletter/unsubscribe|don|pay/).*)",
   ],
 };
 

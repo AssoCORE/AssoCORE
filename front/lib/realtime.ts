@@ -1,79 +1,121 @@
-// Client-side real-time channel (A0, #215). The backend's `GET /realtime/stream`
-// (#216) sends `event: <type>` + `data: <json>`; events are invalidation hints,
-// never the only copy of the data, and there is no replay: after a reconnect a
-// page refetches over REST.
+// Client-side real-time channel (A0, #215), fed by the backend's
+// `GET /realtime/stream` (#216) through the BFF route `/api/realtime`. Events
+// are invalidation hints carrying IDs only, never the only copy of the data,
+// and there is no replay: after a reconnect a page refetches over REST.
 //
-// One connection per tab, shared by every `useRealtime()` caller. Until #216
-// merges the connection is `mockSource`, which only carries events the mock
-// features emit themselves through `emitMock()`. Wiring A0 means adding
-// `app/api/realtime/route.ts` (runtime "nodejs", dynamic "force-dynamic",
-// unbuffered pipe of the backend stream) and setting `source = eventSource`.
+// One connection per tab, shared by every `useRealtime()` caller.
 
-export type RealtimeEvent = { type: string; data: unknown };
+/**
+ * `type` is the feature group a page subscribes to (`message`, `feed`…);
+ * `name` the backend's event (`message.created`, `post.updated`…).
+ */
+export type RealtimeEvent = { type: string; name: string; data: unknown };
 
 type Listener = (event: RealtimeEvent) => void;
 
-type Source = {
-  /** Opens the connection; `onOpen` fires on every (re)connect. Returns close(). */
-  open(onEvent: Listener, onOpen: (reconnected: boolean) => void): () => void;
+/** The backend's event names, by the group pages subscribe to. */
+const EVENTS: Record<string, string[]> = {
+  notification: ["notification"],
+  message: ["message.created", "message.updated", "message.deleted"],
+  conversation: ["conversation.updated"],
+  feed: [
+    "post.created",
+    "post.updated",
+    "post.deleted",
+    "comment.created",
+    "comment.updated",
+    "comment.deleted",
+  ],
+  poll: ["poll.updated", "poll.closed", "poll.deleted", "poll_results"],
 };
 
-/** Every event type a page may subscribe to; extend it with each feature. */
-export const REALTIME_TYPES = [
-  "notification",
-  "message",
-  "conversation",
-  "poll",
-  "feed",
-] as const;
+export const REALTIME_TYPES = Object.keys(EVENTS);
 
-// --- Sources ---------------------------------------------------------------
+// --- Topics ------------------------------------------------------------------
 
-const mockListeners = new Set<Listener>();
+// Your own channel needs no topic; the feed's do (`feed:all`, `feed:<role>`),
+// so the app shell sets them from the signed-in member's roles.
+let topics: string[] = [];
 
-/** Lets mock features simulate another member's action arriving live. */
-export function emitMock(type: string, data: unknown) {
-  for (const l of mockListeners) l({ type, data });
+/** Sets the topics the stream follows; reconnects if they changed. */
+export function setRealtimeTopics(next: string[]) {
+  const sorted = [...new Set(next)].sort();
+  if (sorted.join(",") === topics.join(",")) return;
+  topics = sorted;
+  if (close) {
+    close();
+    close = null;
+    if (listeners.size > 0) ensureOpen();
+  }
 }
 
-const mockSource: Source = {
-  open(onEvent, onOpen) {
-    mockListeners.add(onEvent);
-    onOpen(false);
-    return () => mockListeners.delete(onEvent);
-  },
-};
+// --- Transport ---------------------------------------------------------------
 
 /**
- * The real transport, for when #216 lands. The backend closes the stream at the
- * access token's expiry; EventSource then reconnects by itself, and the request
- * goes through proxy.ts, which refreshes the cookie first. A 401 (refresh token
- * dead too) closes the stream for good: the next navigation lands on /login.
+ * Opens the stream and keeps it open. The backend ends it at the access
+ * token's expiry (`expired`); EventSource can't see a 401 either, so on any
+ * end or error the connection is closed, the cookies refreshed, and the
+ * stream reopened, backing off up to 30 s. A refresh that answers 401 (the
+ * session is over) stops for good: the next navigation lands on /login.
  */
-export const eventSource: Source = {
-  open(onEvent, onOpen) {
-    let opened = false;
-    const es = new EventSource("/api/realtime");
-    es.onopen = () => {
-      onOpen(opened);
-      opened = true;
-    };
-    for (const type of REALTIME_TYPES) {
-      es.addEventListener(type, (e) => {
+function open(
+  onEvent: (name: string, data: unknown) => void,
+  onReady: (reconnected: boolean) => void
+) {
+  let es: EventSource | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let stopped = false;
+  let readyOnce = false;
+  let delay = 1000;
+
+  const restart = async () => {
+    es?.close();
+    es = null;
+    if (stopped) return;
+    const res = await fetch("/api/auth/refresh", { method: "POST" }).catch(
+      () => null
+    );
+    if (stopped || res?.status === 401) return;
+    timer = setTimeout(connect, delay);
+    delay = Math.min(delay * 2, 30_000);
+  };
+
+  function connect() {
+    const query = new URLSearchParams(topics.map((t) => ["topic", t]));
+    es = new EventSource(`/api/realtime?${query}`);
+    es.addEventListener("ready", () => {
+      delay = 1000;
+      onReady(readyOnce);
+      readyOnce = true;
+    });
+    es.addEventListener("expired", () => void restart());
+    es.onerror = () => void restart();
+    for (const name of Object.values(EVENTS).flat()) {
+      es.addEventListener(name, (e) => {
         try {
-          onEvent({ type, data: JSON.parse((e as MessageEvent).data) });
+          onEvent(name, JSON.parse((e as MessageEvent).data));
         } catch {
           // A malformed hint is dropped; the next refetch catches up.
         }
       });
     }
-    return () => es.close();
-  },
-};
+  }
 
-const source: Source = mockSource;
+  connect();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    es?.close();
+  };
+}
 
-// --- Shared connection -----------------------------------------------------
+// --- Shared connection -------------------------------------------------------
+
+const groupOf = new Map(
+  Object.entries(EVENTS).flatMap(([group, names]) =>
+    names.map((n) => [n, group] as const)
+  )
+);
 
 const listeners = new Set<Listener>();
 const reconnectListeners = new Set<() => void>();
@@ -81,8 +123,9 @@ let close: (() => void) | null = null;
 
 function ensureOpen() {
   if (close) return;
-  close = source.open(
-    (event) => {
+  close = open(
+    (name, data) => {
+      const event = { type: groupOf.get(name) ?? name, name, data };
       for (const l of listeners) l(event);
     },
     (reconnected) => {
