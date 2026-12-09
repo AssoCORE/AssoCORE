@@ -1,0 +1,26 @@
+meta {
+  name: The member has no documents yet
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/document/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("an empty page", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.total).to.equal(0);
+  });
+}
+
+docs {
+  Each member reads the documents addressed to them: receipts for their payments, credit notes for their refunds, tax receipts and invoices. A payment's receipt is issued with it and mailed as a PDF by the worker.
+}

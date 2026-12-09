@@ -1,0 +1,25 @@
+meta {
+  name: Members can't change the logo
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/settings/logo
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  Uploading and removing it are for admins.
+}

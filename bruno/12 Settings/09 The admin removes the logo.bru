@@ -1,0 +1,22 @@
+meta {
+  name: The admin removes the logo
+  type: http
+  seq: 9
+}
+
+delete {
+  url: {{baseUrl}}/settings/logo
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("documents print without one", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.values.association_logo_path).to.equal(null);
+  });
+}
+
+docs {
+  Documents already issued keep the logo they were rendered with: their PDF is stored once.
+}
