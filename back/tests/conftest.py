@@ -9,7 +9,12 @@ Strategy:
 - Nextcloud calls are patched out so tests run fully offline.
 """
 
+import os
 from unittest.mock import AsyncMock, patch
+
+# Before the app is imported: app.core.security reads it once. 4 is bcrypt's minimum;
+# production keeps 12 (#405).
+os.environ.setdefault("BCRYPT_ROUNDS", "4")
 
 import pytest
 
