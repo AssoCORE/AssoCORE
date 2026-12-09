@@ -20,7 +20,8 @@
       "!result",
       "!venv",
       "!.pre-commit-config.yaml",
-      "!front/.next"
+      "!front/.next",
+      "!back/app/templates"
     ]
   },
   "formatter": {

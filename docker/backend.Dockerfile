@@ -4,6 +4,12 @@
 FROM python:3.11-slim AS development
 WORKDIR /app
 
+# WeasyPrint renders documents (F10) with pango and harfbuzz. Fonts come with the app.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libharfbuzz-subset0 libfontconfig1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install uv for faster dependency management
 RUN pip install --no-cache-dir uv
 
@@ -45,6 +51,12 @@ RUN uv pip install --system --no-cache -r pyproject.toml
 # Stage 2: Production
 FROM python:3.11-slim AS production
 WORKDIR /app
+
+# WeasyPrint renders documents (F10) with pango and harfbuzz. Fonts come with the app.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libharfbuzz-subset0 libfontconfig1 \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy installed dependencies from deps stage
 COPY --from=deps /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages

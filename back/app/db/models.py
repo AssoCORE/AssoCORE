@@ -1651,3 +1651,131 @@ class MembershipClock(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     since = Column(Date, nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# Documents (F10): receipts, invoices, tax receipts, credit notes
+# ---------------------------------------------------------------------------
+
+DOCUMENT_TYPES = ("receipt", "invoice", "tax_receipt", "credit_note")
+
+
+class Document(Base):
+    """An accounting document (`core/documents.py`). Once issued it is numbered,
+    its recipient, lines and the association's identity are copied into it
+    (`snapshot`), and it is never edited or deleted until
+    `accounting_retention_years` after its fiscal year. Drafts (third-party
+    invoices, #316) have no number.
+
+    `contact_id` (#316's billing contacts) and `request_id` (F11's payment
+    requests) have no foreign key, like `payments.plan_id`.
+    """
+
+    __tablename__ = "documents"
+
+    id = Column(Integer, primary_key=True)
+    type = Column(Enum(*DOCUMENT_TYPES, name="document_type"), nullable=False, index=True)
+    number = Column(String(20), nullable=True, unique=True)
+    fiscal_year = Column(Integer, nullable=True, index=True)
+    status = Column(
+        Enum("draft", "issued", "paid", "canceled", name="document_status"),
+        nullable=False,
+        default="draft",
+        index=True,
+    )
+    recipient_user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    recipient_name = Column(String(255), nullable=False)
+    recipient_address = Column(String(500), nullable=True)
+    # Only for recipients without an account: account holders are written to at
+    # their current address.
+    recipient_email = Column(String(255), nullable=True)
+    recipient_siret = Column(String(14), nullable=True)
+    total_cents = Column(Integer, nullable=False, default=0)
+    payment_id = Column(
+        Integer, ForeignKey("payments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    request_id = Column(Integer, nullable=True, index=True)
+    contact_id = Column(Integer, nullable=True, index=True)
+    issued_at = Column(DateTime, nullable=True)
+    due_at = Column(Date, nullable=True)
+    paid_at = Column(DateTime, nullable=True)
+    pdf_path = Column(String(255), nullable=True)
+    sent_at = Column(DateTime, nullable=True)
+    created_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    # What the PDF prints, frozen at issue: recipient, lines, association, mentions.
+    snapshot = Column(JSON, nullable=True)
+
+    lines = relationship(
+        "DocumentLine",
+        order_by="DocumentLine.position",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+
+class DocumentLine(Base):
+    __tablename__ = "document_lines"
+
+    id = Column(Integer, primary_key=True)
+    document_id = Column(
+        Integer, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    position = Column(Integer, nullable=False)
+    label = Column(String(255), nullable=False)
+    quantity = Column(Integer, nullable=False, default=1)
+    # Negative on a credit note.
+    unit_cents = Column(Integer, nullable=False)
+
+
+class DocumentCounter(Base):
+    """The last number of each series (a type in a fiscal year), locked while a
+    document is numbered so the series has no gap and no duplicate."""
+
+    __tablename__ = "document_counters"
+
+    type = Column(Enum(*DOCUMENT_TYPES, name="document_type"), primary_key=True)
+    fiscal_year = Column(Integer, primary_key=True)
+    last_number = Column(Integer, nullable=False, default=0)
+
+
+class DocumentReference(Base):
+    """A credit note and a document it corrects: a refunded donation's credit
+    note corrects both its receipt and its tax receipt (#316)."""
+
+    __tablename__ = "document_references"
+
+    credit_note_id = Column(
+        Integer, ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    document_id = Column(
+        Integer,
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+
+
+class DocumentDelivery(QueueRowMixin, Base):
+    """Rendering, storing and emailing an issued document, retried by the worker.
+    The row goes once done; `send` is false when only the PDF is missing."""
+
+    __tablename__ = "document_deliveries"
+
+    id = Column(Integer, primary_key=True)
+    document_id = Column(
+        Integer,
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    send = Column(Boolean, nullable=False, default=True)
+    # Set while the association's identity is incomplete: the job waits for it,
+    # and the admins are told once.
+    waiting_since = Column(DateTime, nullable=True)

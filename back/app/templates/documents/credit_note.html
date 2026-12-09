@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block meta %}
+  — corrige {% for r in s.references %}{{ r.number }}{% if r.issued_at %} du {{ r.issued_at | date }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+{% endblock %}
+{% block note %}
+<div class="note">
+  Cet avoir annule, pour le montant indiqué, le document qu'il corrige, qui reste émis sous son numéro.
+  {% for r in s.references if r.type == "tax_receipt" %}
+  <br>Le reçu fiscal n° {{ r.number }} ne peut plus être utilisé pour la réduction d'impôt{% if doc.total_cents != 0 %} à hauteur de ce montant{% endif %}.
+  {% endfor %}
+</div>
+{% endblock %}

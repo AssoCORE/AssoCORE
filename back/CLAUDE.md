@@ -142,6 +142,19 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
 - Stripe calls go through `core/stripe_client.py` `get_stripe()`; tests install a `FakeStripe` with `set_stripe()`.
   The real client runs the sync SDK in a thread: the SDK's async calls need httpx, which production doesn't ship.
 
+## Documents
+
+- `core/documents.py` `issue()` numbers a document in the caller's transaction (one gap-free series per type and
+  fiscal year, `document_counters` locked) and freezes what it prints into `snapshot`. An issued document is
+  never edited or deleted: `credit()` issues a credit note, capped at what is left uncredited.
+- Every payment gets a receipt and every refund a credit note through `payments.on_fulfil` / `on_refund` hooks:
+  work every payment needs, whatever its kind, registers a hook rather than being called from `payments.py`.
+- Automatic documents can't fail a payment: with the association's identity incomplete they are issued anyway and
+  their delivery waits for it. Documents issued by hand pass `strict=True` and answer 409 with the missing keys.
+- The worker renders (WeasyPrint, `app/templates/documents/`, the font ships there), stores the PDF once under
+  `AssoCORE/Documents/` and mails it. Tests replace `documents.html_to_pdf`; the one real rendering test is
+  skipped without pango (`docker/backend.Dockerfile` installs it).
+
 ## Inventory
 
 - `core/inventory.py` holds the rules, `routes/inventory.py` the routes. Change `quantity` only with
