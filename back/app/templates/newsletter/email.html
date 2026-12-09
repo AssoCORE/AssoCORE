@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f2f2f2;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:6px;">
+<tr><td style="padding:24px 28px 8px;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#777;">{{ association }}</td></tr>
+<tr><td style="padding:8px 28px 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#222;">
+{{ body }}
+</td></tr>
+{% if unsubscribe_url %}
+<tr><td style="padding:16px 28px 24px;border-top:1px solid #eee;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#888;">
+Vous recevez cette lettre d'information de {{ association }} parce que vous y êtes abonné·e.
+<a href="{{ unsubscribe_url }}" style="color:#888;">Se désinscrire</a>
+</td></tr>
+{% endif %}
+</table>
+</td></tr>
+</table>
+</body>
+</html>

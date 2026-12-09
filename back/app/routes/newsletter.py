@@ -2,10 +2,12 @@
 
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
+from app.core.newsletters import web_html
+from app.core.roles import NEWSLETTER_WRITERS
 from app.core.newsletter import (
     CURRENT_WORDING,
     NEWSLETTER_CONSENT_WORDING,
@@ -13,8 +15,13 @@ from app.core.newsletter import (
     set_user_consent,
 )
 from app.db import get_session
-from app.db.models import User
-from app.schemas.newsletter import ConsentWording, SubscriptionOut, SubscriptionUpdate
+from app.db.models import Newsletter, User
+from app.schemas.newsletter import (
+    ConsentWording,
+    RenderedNewsletter,
+    SubscriptionOut,
+    SubscriptionUpdate,
+)
 
 log = logging.getLogger(__name__)
 
@@ -55,3 +62,26 @@ async def put_subscription(
         await session.commit()
         log.info("User %d set their newsletter consent", user.id)
     return await _subscription(session, user.id)
+
+
+@router.get(
+    "/{newsletter_id:int}/web",
+    response_model=RenderedNewsletter,
+    summary="Read a sent newsletter in the app (the feed entry opens it)",
+)
+async def read_newsletter(
+    newsletter_id: int,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """Members read what went to members; writers read everything sent. Others
+    get 404, as if it didn't exist."""
+    n = await session.get(Newsletter, newsletter_id)
+    writer = bool({r.name for r in user.roles} & set(NEWSLETTER_WRITERS))
+    if (
+        n is None
+        or n.status not in ("sending", "sent")
+        or not (writer or n.audience.get("members"))
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Newsletter not found")
+    return RenderedNewsletter(subject=n.subject, html=await web_html(session, n))

@@ -72,9 +72,18 @@ async def set_user_consent(
     session: AsyncSession, user_id: int, opt_in: bool, source: str
 ) -> bool:
     """Log a change of the user's consent, without committing. Returns whether
-    it changed: setting the current status again writes nothing."""
+    it changed: setting the current status again writes nothing. Opting out
+    also drops what a newsletter being sent still had to send them (art. 7(3))."""
     if await is_subscribed(session, user_id) == opt_in:
         return False
+    if not opt_in:
+        from app.db.models import NewsletterDelivery
+
+        await session.execute(
+            delete(NewsletterDelivery).where(
+                NewsletterDelivery.user_id == user_id, NewsletterDelivery.status == "pending"
+            )
+        )
     session.add(
         NewsletterConsent(
             user_id=user_id,
@@ -168,7 +177,13 @@ async def confirm_subscription(session: AsyncSession, token: str) -> NewsletterS
 
 async def delete_subscriber(session: AsyncSession, subscriber_id: int) -> bool:
     """Delete an external subscriber and their consent log, and commit. Coming
-    back requires a new double opt-in, so nothing needs to be remembered."""
+    back requires a new double opt-in, so nothing needs to be remembered.
+    Their newsletter deliveries go too."""
+    from app.db.models import NewsletterDelivery
+
+    await session.execute(
+        delete(NewsletterDelivery).where(NewsletterDelivery.subscriber_id == subscriber_id)
+    )
     await session.execute(
         delete(NewsletterConsent).where(NewsletterConsent.subscriber_id == subscriber_id)
     )

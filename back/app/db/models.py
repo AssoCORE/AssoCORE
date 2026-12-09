@@ -1820,3 +1820,122 @@ class DonationTaxRequest(Base):
     created_at = Column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
     )
+
+
+# ---------------------------------------------------------------------------
+# Newsletter writing and sending (F5, #261)
+# ---------------------------------------------------------------------------
+
+
+class Newsletter(Base):
+    """A newsletter, from draft to sent (`core/newsletters.py`). Its recipients
+    are resolved when sending starts; the counts are kept here, so purging the
+    delivery rows never changes the stats."""
+
+    __tablename__ = "newsletters"
+
+    id = Column(Integer, primary_key=True)
+    author_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    subject = Column(String(255), nullable=False)
+    body_md = Column(Text, nullable=False, default="")
+    # {"members": bool, "event_ids": [int], "external": bool}
+    audience = Column(JSON, nullable=False)
+    status = Column(
+        Enum(
+            "draft",
+            "scheduled",
+            "sending",
+            "sent",
+            "canceled",
+            "failed",
+            name="newsletter_status",
+        ),
+        nullable=False,
+        default="draft",
+        index=True,
+    )
+    scheduled_at = Column(DateTime, nullable=True, index=True)
+    sent_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    started_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+    # When the last batch went out: the sending rate is counted from it.
+    # Not before: set when the mail relay was unreachable, to wait before retrying.
+    next_batch_at = Column(DateTime, nullable=True)
+    recipients_count = Column(Integer, nullable=False, default=0)
+    sent_count = Column(Integer, nullable=False, default=0)
+    failed_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class NewsletterImage(Base):
+    """An image of a newsletter, re-encoded for mail (JPEG/PNG, no metadata),
+    stored in the admin Nextcloud, referenced as `asset:<id>` in its Markdown and
+    sent as an inline `cid:` part."""
+
+    __tablename__ = "newsletter_images"
+
+    id = Column(Integer, primary_key=True)
+    newsletter_id = Column(
+        Integer,
+        ForeignKey("newsletters.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    filename = Column(String(255), nullable=False)
+    content_type = Column(String(32), nullable=False)
+    size = Column(Integer, nullable=False)
+    nc_path = Column(String(512), nullable=False, unique=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
+class NewsletterDelivery(Base):
+    """One recipient of a newsletter being sent. Purged
+    `newsletter_delivery_retention_months` after it was created."""
+
+    __tablename__ = "newsletter_deliveries"
+
+    id = Column(Integer, primary_key=True)
+    newsletter_id = Column(
+        Integer,
+        ForeignKey("newsletters.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    subscriber_id = Column(
+        Integer,
+        ForeignKey("newsletter_subscribers.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    email = Column(String(255), nullable=False)
+    status = Column(
+        Enum("pending", "sent", "failed", name="newsletter_delivery_status"),
+        nullable=False,
+        default="pending",
+        index=True,
+    )
+    attempts = Column(Integer, nullable=False, default=0)
+    # Claimed by a worker until then: another replica skips it meanwhile.
+    locked_until = Column(DateTime, nullable=True)
+    # The rate limit counts the deliveries tried in the last minute.
+    last_attempt_at = Column(DateTime, nullable=True, index=True)
+    # The exception's type only: an SMTP error can echo the address.
+    error = Column(String(100), nullable=True)
+    sent_at = Column(DateTime, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )

@@ -201,6 +201,13 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
   `List-Unsubscribe` URL points at the frontend (`/api/newsletter/unsubscribe`), which forwards to
   `POST /public/newsletter/unsubscribe`: the API isn't public.
 - Roles: `NEWSLETTER_WRITERS` (staff, communication, admin), `NEWSLETTER_SENDERS` (communication, admin).
+- Sending is `core/newsletters.py`: recipients are resolved once when sending starts, as `newsletter_deliveries`,
+  and the worker sends `NEWSLETTER_RATE_PER_MIN` a minute, shared by every newsletter and replica, over one SMTP
+  connection (`mail.send_batch`). Each batch claims its rows with a lease (`locked_until`) and writes results by
+  row ID, so an opt-out or erasure may delete a row mid-batch. Bodies are
+  Markdown without raw HTML, cleaned again by nh3; images are only the newsletter's own `asset:<id>`, sent as `cid:`
+  parts, so nothing remote can track a reader.
+- Newsletter routes use `{newsletter_id:int}`: a bare `{id}` would match `/newsletter/subscribers` first and 422.
 
 ## Activity feed
 
