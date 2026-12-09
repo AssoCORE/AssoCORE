@@ -1,0 +1,36 @@
+meta {
+  name: The admin drafts an invoice for the contact
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/document/invoice
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "contact_id": {{contactId}},
+    "lines": [{ "label": "Stand au gala", "quantity": 2, "unit_cents": 15000 }]
+  }
+}
+
+script:post-response {
+  bru.setVar("invoiceId", res.body.id);
+}
+
+tests {
+  test("a draft, with the contact's details", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.status).to.equal("draft");
+    expect(res.body.number).to.equal(null);
+    expect(res.body.recipient_name).to.equal("Sponsor Bruno SA");
+    expect(res.body.total_cents).to.equal(30000);
+  });
+}
+
+docs {
+  A draft has no number and can change freely. Its total is capped at `PAYMENT_MAX_CENTS`, so its payment link can always be paid. A draft is deleted 12 months after its last edit (`invoice_draft_retention_months`).
+}

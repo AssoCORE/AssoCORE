@@ -1,0 +1,21 @@
+meta {
+  name: The admin deletes the draft
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{baseUrl}}/document/{{invoiceId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  Only drafts are deleted; an issued invoice answers 409.
+}

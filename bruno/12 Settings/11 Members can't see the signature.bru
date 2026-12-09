@@ -1,0 +1,25 @@
+meta {
+  name: Members can't see the signature
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/settings/signature
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  A person's signature: admins only, unlike the logo.
+}

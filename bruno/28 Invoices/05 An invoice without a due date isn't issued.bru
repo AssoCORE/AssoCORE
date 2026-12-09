@@ -1,0 +1,22 @@
+meta {
+  name: An invoice without a due date isn't issued
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/document/{{invoiceId}}/issue
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 409", function () {
+    expect(res.status).to.equal(409);
+    expect(res.body.detail).to.contain("due_at");
+  });
+}
+
+docs {
+  French invoices state when payment is due (Code de commerce L441-9). Issuing also answers 409, with the `missing` settings, while the association's identity lacks what an invoice prints. An issued invoice is numbered (F2026-0001…), emailed as a PDF, never edited or deleted: it is marked paid, paid through its payment link, or canceled with a credit note. Not issued here, since an issued invoice stays 10 years.
+}

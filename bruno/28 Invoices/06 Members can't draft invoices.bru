@@ -1,0 +1,32 @@
+meta {
+  name: Members can't draft invoices
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/document/invoice
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "recipient_name": "Moi",
+    "lines": [{ "label": "Rien", "unit_cents": 100 }]
+  }
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  Invoices are drafted and issued by the treasurer and admins only.
+}

@@ -1,0 +1,35 @@
+meta {
+  name: The admin adds a billing contact
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/billing-contact/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Sponsor Bruno SA",
+    "address": "2 avenue des Champs\n75008 Paris",
+    "email": "compta@sponsor-bruno.example",
+    "siret": "12345678901234"
+  }
+}
+
+script:post-response {
+  bru.setVar("contactId", res.body.id);
+}
+
+tests {
+  test("created", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.siret).to.equal("12345678901234");
+  });
+}
+
+docs {
+  Sponsors, partners and clients the association invoices. A contact is deleted 36 months after its last invoice (`billing_contact_retention_months`); its issued invoices keep the details they printed.
+}

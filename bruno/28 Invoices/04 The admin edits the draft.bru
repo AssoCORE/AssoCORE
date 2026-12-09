@@ -1,0 +1,29 @@
+meta {
+  name: The admin edits the draft
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/document/{{invoiceId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "contact_id": {{contactId}},
+    "lines": [{ "label": "Mécénat", "unit_cents": 50000 }]
+  }
+}
+
+tests {
+  test("the new lines and total", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.total_cents).to.equal(50000);
+  });
+}
+
+docs {
+  The body replaces the draft. With `contact_id`, the contact's details are copied and any recipient field given overrides them on this invoice only; without it, the details are exactly the ones given.
+}
