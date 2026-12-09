@@ -327,7 +327,7 @@ Every change that adds or changes personal data updates this page in the same pu
 
 | | |
 |---|---|
-| **Purpose** | Issue the association's accounting documents as numbered, unalterable PDFs (a receipt for every payment, a credit note for every refund or cancelled invoice, and the invoices below) and send them to the person concerned |
+| **Purpose** | Issue the association's accounting documents as numbered, unalterable PDFs (a receipt for every payment, a credit note for every refund or cancelled invoice, and the invoices and tax receipts below) and send them to the person concerned |
 | **Lawful basis** | Legal obligation to keep accounts and their supporting documents (art. 6(1)(c), Code de commerce L123-22) |
 | **People concerned** | Everyone who pays the association or is invoiced by it (members, donors, payers without an account, billing contacts), and the treasurers who recorded the payment or wrote the document |
 | **Data** | The document: type, number, fiscal year, status, the recipient's name and, for someone without an account, their email; the lines and amounts, dates (issued, paid, sent), the member's ID, who recorded it, and a snapshot of what the PDF prints (the recipient's name, the lines, the association's identity). The PDF itself, stored in the admin Nextcloud |
@@ -356,6 +356,23 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Erasure** | A contact is deleted on request (`DELETE /billing-contact/{id}`); issued invoices stay as the law requires, drafts can be deleted |
 | **Rectification** | Contacts and drafts are edited by the treasurers; an issued invoice is corrected by cancelling it (a credit note) and issuing a new one |
 | **Where** | `billing_contacts`, `documents` (type `invoice`) tables; `back/app/core/invoices.py`, `back/app/routes/invoices.py`, `back/app/routes/billing_contacts.py` |
+
+### Tax receipts for donations
+
+| | |
+|---|---|
+| **Purpose** | Give donors the tax receipt (reçu fiscal, CERFA 11580) that lets them deduct their gift, when the association is eligible and turns the feature on (off by default) |
+| **Lawful basis** | Performance of the donor's request (art. 6(1)(b)); the receipt itself is kept as an accounting document under a legal obligation (CGI art. 200, 238 bis, L102 E of the Livre des procédures fiscales) |
+| **People concerned** | Donors who ask for a tax receipt; the person who signs them (named in the settings) |
+| **Data** | The donor's name, postal address and email, whether they give as a company, the amount (in figures and in words), date, form, nature and method of the gift. In the settings: the signatory's name, role and signature image |
+| **Minimisation** | The address is asked only with the "je souhaite un reçu fiscal" box, and refused when tax receipts aren't offered. It waits in `donation_tax_requests` only until the receipt is issued, then lives only in the document |
+| **Recipients** | The donor receives the PDF by email; treasurers and admins see it. Only admins read the signature image. Members read the signatory's name and role in the settings, as the association's officers are public in its declaration |
+| **Processors** | The SMTP relay; Stripe for card donations (see Processors) |
+| **Retention** | The receipt: as an accounting document (see *Accounting documents*). The address of a donation never paid: 30 days by default (`payment_attempt_retention_days`, `purge_donation_tax_requests`), and with its payment if that goes first. The signature: until an admin replaces or removes it |
+| **Export** | Donors without an account ask the association. A member's tax receipts are in `documents` |
+| **Erasure** | Kept, detached from any account, as accounting documents. A refund issues a credit note telling the donor the receipt no longer applies |
+| **Rectification** | A tax receipt is never edited: a refund's credit note cancels it, and a treasurer can issue a new one for a new donation |
+| **Where** | `donation_tax_requests`, `documents` (type `tax_receipt`) tables; `back/app/core/tax_receipts.py`, `POST /public/donation/checkout`, `POST /document/payment/{id}/tax-receipt` |
 
 ### Inventory and equipment loans
 
@@ -414,7 +431,7 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Purpose** | Receive gifts from anyone, thank the donor, and let the treasurers follow them |
 | **Lawful basis** | Performance of the gift, at the donor's request (art. 6(1)(b)); the donation itself is an accounting record under *Payments* (legal obligation) |
 | **People concerned** | Donors, with or without an account |
-| **Data** | The donor's name and email and the amount, on the payment (see *Payments*). Optionally, a message they write. A donation is never linked to an account by matching emails |
+| **Data** | The donor's name and email and the amount, on the payment (see *Payments*). Optionally, a message they write, and their postal address when they ask for a tax receipt (see *Tax receipts for donations*). A donation is never linked to an account by matching emails |
 | **Recipients** | Treasurers and admins (`GET /payment/`, the message in `GET /payment/{id}`). The donor gets a thank-you email; the treasurers a notification with the amount, not the name |
 | **Processors** | Stripe, for the card payment; the SMTP relay, for the thank-you email (see Processors) |
 | **Retention** | The donation: as an accounting record (see *Payments*). The message: 12 months after it was given by default (`donation_message_retention_months`, `purge_donation_messages`), and with its payment if that goes first |
@@ -524,7 +541,7 @@ applies at the next daily purge; for the three Nextcloud periods, when Nextcloud
 | A donor's message (the donation stays) | 12 months after the donation | 1–120 months | `donation_message_retention_months` | `purge_donation_messages` |
 | Invoice drafts never issued | 12 months after they were created | 1–120 months | `invoice_draft_retention_months` | `purge_invoice_drafts_and_contacts` |
 | Billing contacts (their issued invoices stay) | 36 months after their last invoice | 1–120 months | `billing_contact_retention_months` | `purge_invoice_drafts_and_contacts` |
-| Payments never completed (failed, canceled, abandoned checkouts) | 30 days after they were started | 1–365 days | `payment_attempt_retention_days` | `purge_payments` |
+| Payments never completed (failed, canceled, abandoned checkouts), and the address a donor left for a tax receipt with one | 30 days after they were started | 1–365 days | `payment_attempt_retention_days` | `purge_payments`, `purge_donation_tax_requests` |
 | Payments, paid expenses and their receipts, accounting documents and their PDFs (accounting records, Code de commerce L123-22) | 10 years after the end of their fiscal year | 10–30 years | `accounting_retention_years` | `purge_payments`, `purge_expense_accounting_records`, `purge_documents` |
 
 A month is 30 days. `GET /settings/` returns the current values.
@@ -537,7 +554,7 @@ the fields each one needs.
 | Processor | Receives | For |
 |---|---|---|
 | Hosting provider of the server (filled in by the association deploying AssoCORE) | Everything AssoCORE stores, at rest and in transit | Running the service. Hosting inside the EU (or with art. 46 safeguards) is required |
-| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations, newsletter confirmations, dues reminders, donation thank-yous, receipts, invoices and credit notes as PDF attachments). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
+| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations, newsletter confirmations, dues reminders, donation thank-yous, receipts, invoices, tax receipts and credit notes as PDF attachments). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
 | Stripe (once the association's account exists, #282; until then nothing is sent) | The amount, the payment's label, the payer's email where Checkout prefills it or a subscriber's Customer needs one, and the card details the payer types into Stripe's own page | Card payments, subscriptions to dues, the Customer Portal and refunds. Stripe receives no other member data, and a deleted account's Customer is deleted at Stripe |
 
 In development, mail goes to Mailpit, a local container that catches it and sends nothing out.

@@ -70,13 +70,21 @@ ISSUED = ("issued", "paid", "canceled")
 # How often a delivery waiting for the association's identity looks again.
 IDENTITY_RETRY = timedelta(minutes=15)
 
-# What a document can't be printed without, per type. #316 adds its own.
+# What a document can't be printed without, per type.
 REQUIRED_IDENTITY: dict[str, tuple[str, ...]] = {
     "receipt": ("association_name", "association_address"),
     "credit_note": ("association_name", "association_address"),
     "invoice": ("association_name", "association_address", "invoice_payment_terms"),
-    "tax_receipt": ("association_name", "association_address"),
+    "tax_receipt": (
+        "association_name",
+        "association_address",
+        "tax_receipt_category",
+        "tax_receipt_purpose",
+        "tax_receipt_signatory_name",
+        "tax_receipt_signatory_role",
+    ),
 }
+# Copied into every document at issue.
 IDENTITY_KEYS = (
     "association_name",
     "association_address",
@@ -86,6 +94,10 @@ IDENTITY_KEYS = (
     "invoice_payment_terms",
     "bank_iban",
     "bank_bic",
+    "tax_receipt_category",
+    "tax_receipt_purpose",
+    "tax_receipt_signatory_name",
+    "tax_receipt_signatory_role",
 )
 
 
@@ -280,7 +292,7 @@ async def credit(
 # ---------------------------------------------------------------------------
 
 
-async def _payer(session: AsyncSession, payment: Payment) -> tuple[str, str | None]:
+async def payer_of(session: AsyncSession, payment: Payment) -> tuple[str, str | None]:
     """The payer's name, and their email when they have no account."""
     if payment.user_id is not None:
         user = await session.get(User, payment.user_id)
@@ -315,7 +327,7 @@ async def issue_receipt(session: AsyncSession, payment: Payment) -> Document | N
         )
     ):
         return None
-    name, email = await _payer(session, payment)
+    name, email = await payer_of(session, payment)
     receipt = Document(
         type="receipt",
         fiscal_year=payment.fiscal_year,
@@ -408,14 +420,17 @@ _env.filters["euros"] = euros
 _env.filters["date"] = _date
 
 
-def render_html(doc: Document, logo: str | None = None) -> str:
-    """The document's HTML, from its snapshot only."""
+def render_html(
+    doc: Document, logo: str | None = None, signature: str | None = None
+) -> str:
+    """The document's HTML, from its snapshot only (and the images, as data URIs)."""
     return _env.get_template(f"{doc.type}.html").render(
         doc=doc,
         title=TITLES[doc.type],
         s=doc.snapshot,
         a=doc.snapshot["association"],
         logo=logo,
+        signature=signature,
     )
 
 
@@ -450,8 +465,7 @@ def _fetcher():
     return OwnFiles(allowed_protocols={"file", "data"})
 
 
-async def _logo(settings: AppSettings) -> str | None:
-    path = settings.association_logo_path
+async def _image(path: str | None) -> str | None:
     if not path:
         return None
     data = await app_files.get(path)
@@ -460,7 +474,13 @@ async def _logo(settings: AppSettings) -> str | None:
 
 
 async def render_pdf(session: AsyncSession, doc: Document) -> bytes:
-    html = render_html(doc, await _logo(await load_settings(session)))
+    s = await load_settings(session)
+    signature = (
+        await _image(s.tax_receipt_signature_path)
+        if doc.type == "tax_receipt"
+        else None
+    )
+    html = render_html(doc, await _image(s.association_logo_path), signature)
     # In a thread: laying out a page takes a few hundred milliseconds.
     return await asyncio.to_thread(html_to_pdf, html)
 

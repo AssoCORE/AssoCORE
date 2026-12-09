@@ -258,6 +258,43 @@ class AppSettings(BaseModel):
         max_length=255,
         description="The association's logo, printed on its documents. Uploaded on its own route",
     )
+    # Tax receipts (reçus fiscaux, CERFA 11580). Off: issuing one when the
+    # association isn't eligible exposes it to a fine. `updated_by` records who
+    # turned them on.
+    tax_receipts_enabled: bool = Field(
+        False,
+        description="Issue tax receipts (reçus fiscaux) for donations. Only for associations of general interest (intérêt général) or of public utility: an ineligible association issuing them is fined",
+    )
+    tax_receipt_category: str | None = Field(
+        None,
+        min_length=1,
+        max_length=200,
+        description="The association's category as ticked on the CERFA, for example « Œuvre ou organisme d'intérêt général »",
+    )
+    tax_receipt_purpose: str | None = Field(
+        None,
+        min_length=1,
+        max_length=500,
+        description="The association's purpose (objet), printed on its tax receipts",
+    )
+    tax_receipt_signatory_name: str | None = Field(
+        None,
+        min_length=1,
+        max_length=200,
+        description="Who signs the tax receipts (usually the president or the treasurer)",
+    )
+    tax_receipt_signatory_role: str | None = Field(
+        None,
+        min_length=1,
+        max_length=100,
+        description="The signatory's role, for example « Président »",
+    )
+    # Set by POST/DELETE /settings/signature.
+    tax_receipt_signature_path: str | None = Field(
+        None,
+        max_length=255,
+        description="The signatory's signature, printed on tax receipts. Uploaded on its own route",
+    )
     invoice_draft_retention_months: int = Field(
         12,
         ge=1,
@@ -273,7 +310,7 @@ class AppSettings(BaseModel):
 
 
 # Keys the PUT body can't set: another route writes them.
-INTERNAL = frozenset({"association_logo_path"})
+INTERNAL = frozenset({"association_logo_path", "tax_receipt_signature_path"})
 
 
 def _bounds(name: str) -> tuple[Any, Any]:

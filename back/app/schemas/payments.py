@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.schemas.classes import BaseSchema
 from app.schemas.members import MemberCard
@@ -84,5 +84,24 @@ class DonationIn(BaseSchema):
     name: str = Field(..., min_length=1, max_length=255)
     email: EmailStr
     message: str | None = Field(None, max_length=1000)
+    # A tax receipt (F10), when the association offers them
+    # (`GET /public/donation/options`): the CERFA needs the donor's address.
+    tax_receipt: bool = False
+    address: str | None = Field(None, min_length=1, max_length=500)
+    # Companies deduct under CGI art. 238 bis, individuals under art. 200.
+    is_company: bool = False
 
-    _strip = field_validator("name", "message", mode="before")(_strip)
+    _strip = field_validator("name", "message", "address", mode="before")(_strip)
+
+    @model_validator(mode="after")
+    def _address_for_a_tax_receipt(self):
+        if self.tax_receipt and not self.address:
+            raise ValueError("A tax receipt needs the donor's postal address")
+        if not self.tax_receipt:
+            # Asked only for the receipt: never kept without it.
+            self.address, self.is_company = None, False
+        return self
+
+
+class DonationOptionsOut(BaseModel):
+    tax_receipts: bool
