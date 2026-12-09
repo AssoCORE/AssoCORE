@@ -36,10 +36,15 @@ class DocumentOut(BaseModel):
     recipient_siret: str | None
     total_cents: int
     payment_id: int | None
+    # Invoices: the billing contact it was drafted for, and its payment link.
+    contact_id: int | None
+    request_id: int | None
     issued_at: datetime | None
     due_at: date | None
     paid_at: datetime | None
     sent_at: datetime | None
+    # An issued invoice past its due date, unpaid.
+    overdue: bool
     # False until the worker has stored the PDF.
     has_pdf: bool
     lines: list[DocumentLineOut]

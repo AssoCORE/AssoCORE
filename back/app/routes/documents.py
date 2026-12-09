@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import app_files
 from app.core import documents as rules
 from app.core.dependencies import get_current_user, require_roles
+from app.core.invoices import is_overdue
 from app.core.pagination import limit_param, offset_param, paginate
 from app.core.rate_limit import limiter
 from app.core.roles import FINANCE_ROLES
@@ -101,10 +102,13 @@ async def document_out(
         recipient_siret=d.recipient_siret,
         total_cents=d.total_cents,
         payment_id=d.payment_id,
+        contact_id=d.contact_id,
+        request_id=d.request_id,
         issued_at=d.issued_at,
         due_at=d.due_at,
         paid_at=d.paid_at,
         sent_at=d.sent_at,
+        overdue=is_overdue(d),
         has_pdf=d.pdf_path is not None,
         lines=[
             DocumentLineOut(

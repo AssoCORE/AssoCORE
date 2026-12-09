@@ -140,19 +140,7 @@ def on_refund(hook: RefundHook) -> RefundHook:
     return hook
 
 
-# Donations register their kind in `core/donations.py`.
-
-
-async def _manual_invoice(session: AsyncSession, t: ManualTarget) -> Prepared:
-    if not t.payer_name:
-        raise PaymentError("An invoice payment needs the payer's name")
-    return Prepared(description=f"Facture — {t.payer_name}")
-
-
-# Any money from a third party (a sponsor's transfer, a paid invoice) is an
-# `invoice` payment, so the budget's income and the payments never disagree.
-# F10 (#316) links them to the invoices it issues.
-payment_kind("invoice", manual=_manual_invoice)
+# Donations register their kind in `core/donations.py`, invoices theirs in `core/invoices.py`.
 
 
 def check_free_amount(amount_cents: int | None) -> int:

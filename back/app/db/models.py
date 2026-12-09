@@ -1709,6 +1709,8 @@ class Document(Base):
     created_at = Column(
         DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
     )
+    # A draft's last edit: an invoice draft is purged counting from it.
+    updated_at = Column(DateTime, nullable=True)
     # What the PDF prints, frozen at issue: recipient, lines, association, mentions.
     snapshot = Column(JSON, nullable=True)
 
@@ -1779,3 +1781,25 @@ class DocumentDelivery(QueueRowMixin, Base):
     # Set while the association's identity is incomplete: the job waits for it,
     # and the admins are told once.
     waiting_since = Column(DateTime, nullable=True)
+
+
+class BillingContact(Base):
+    """A recipient of third-party invoices that isn't a user: a sponsor, a
+    partner, a client (#316). Invoices copy its details when drafted, so editing
+    or deleting it never changes an issued one."""
+
+    __tablename__ = "billing_contacts"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(255), nullable=False)
+    address = Column(String(500), nullable=False)
+    email = Column(String(255), nullable=True)
+    siret = Column(String(14), nullable=True)
+    vat_number = Column(String(20), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    # Its last invoice's issue: starts its retention.
+    last_invoiced_at = Column(DateTime, nullable=True)
+
