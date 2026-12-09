@@ -6,12 +6,13 @@ import {
   NewsletterEditor,
 } from "@/components/custom/newsletter-editor";
 import { apiJson, query } from "@/lib/api";
-import type { EventOut, Page } from "@/lib/types";
+import { BackendError } from "@/lib/backend";
+import type { EventOut, NewsletterOut, Page } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Rédiger la newsletter" };
 
 // Writers only, through the (manage) layout (#263, #264). The audience lists
-// upcoming events from the real API; the newsletter itself is mock data.
+// upcoming events.
 export default async function NewsletterEditPage({
   params,
 }: {
@@ -19,6 +20,12 @@ export default async function NewsletterEditPage({
 }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
+  const newsletter = await apiJson<NewsletterOut>(`/newsletter/${id}`).catch(
+    (err) => {
+      if (err instanceof BackendError && err.status === 404) notFound();
+      throw err;
+    }
+  );
   const events = await apiJson<Page<EventOut>>(
     `/event/${query({ upcoming: true, limit: 200 })}`
   ).catch(() => null);
@@ -29,5 +36,5 @@ export default async function NewsletterEditPage({
       start_date,
       registered_count,
     })) ?? null;
-  return <NewsletterEditor id={Number(id)} events={audienceEvents} />;
+  return <NewsletterEditor initial={newsletter} events={audienceEvents} />;
 }

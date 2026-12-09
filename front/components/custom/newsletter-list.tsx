@@ -8,18 +8,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
-import { NotWired } from "@/components/custom/not-wired";
 import { PageHeader } from "@/components/custom/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  mockCreateNewsletter,
-  mockListNewsletters,
-} from "@/lib/mock/newsletter";
+import { createNewsletter, listNewsletters } from "@/lib/actions/newsletter";
 import { hasRole, NEWSLETTER_SENDERS } from "@/lib/roles";
-import type { NewsletterOut, NewsletterStatus } from "@/lib/types";
+import type { NewsletterStatus, NewsletterSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const newsletterStatusLabel: Record<NewsletterStatus, string> = {
@@ -65,38 +61,43 @@ const FILTERS: { key: "all" | NewsletterStatus; label: string }[] = [
 const day = (iso: string) =>
   format(new Date(iso), "d MMM yyyy 'à' HH:mm", { locale: fr });
 
-function when(n: NewsletterOut) {
+function when(n: NewsletterSummary) {
   if (n.status === "scheduled" && n.scheduled_at)
     return `Envoi prévu le ${day(n.scheduled_at)}`;
   if (n.status === "sent" && n.finished_at)
     return `Envoyée le ${day(n.finished_at)}`;
-  if (n.status === "sending" && n.started_at)
-    return `Envoi lancé le ${day(n.started_at)}`;
-  return `Modifiée le ${day(n.updated_at)}`;
+  if (n.status === "sending") return "Envoi en cours";
+  return `Créée le ${day(n.created_at)}`;
 }
 
 /** `/newsletter` (#262): writers see every newsletter; senders also send. */
 export function NewsletterList() {
   const user = useAuth();
   const router = useRouter();
-  const [items, setItems] = useState<NewsletterOut[] | null>(null);
+  const [items, setItems] = useState<NewsletterSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
   const [creating, setCreating] = useState(false);
   const canSend = hasRole(user, ...NEWSLETTER_SENDERS);
 
   useEffect(() => {
-    mockListNewsletters().then(setItems);
+    listNewsletters().then((r) => {
+      if (r.ok) setItems(r.data.items);
+      else {
+        setItems([]);
+        setError(r.error);
+      }
+    });
   }, []);
 
   async function create() {
     setCreating(true);
-    const n = await mockCreateNewsletter({
-      id: user.id,
-      firstname: user.firstname,
-      name: user.name,
-      username: user.username,
-    });
-    router.push(`/newsletter/edit/${n.id}`);
+    const r = await createNewsletter();
+    if (!r.ok) {
+      setCreating(false);
+      return setError(r.error);
+    }
+    router.push(`/newsletter/edit/${r.data.id}`);
   }
 
   const shown =
@@ -105,11 +106,7 @@ export function NewsletterList() {
   return (
     <div className="flex flex-1 flex-col gap-4">
       <PageHeader
-        title={
-          <span className="inline-flex flex-wrap items-center gap-2">
-            Newsletter <NotWired issue={261} />
-          </span>
-        }
+        title="Newsletter"
         actions={
           <>
             {canSend && (
@@ -147,6 +144,11 @@ export function NewsletterList() {
           </Button>
         ))}
       </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {shown === null ? (
         <div className="grid gap-2">
           <Skeleton className="h-20" />
@@ -177,22 +179,12 @@ export function NewsletterList() {
                         </span>
                         <NewsletterStatusBadge status={n.status} />
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        {when(n)}
-                        {n.author &&
-                          ` · par ${n.author.firstname} ${n.author.name}`}
-                      </p>
+                      <p className="text-xs text-muted-foreground">{when(n)}</p>
                     </div>
-                    {(n.status === "sent" || n.status === "sending") && (
+                    {n.recipients_count !== null && (
                       <p className="text-sm text-muted-foreground tabular-nums">
-                        {n.sent_count} / {n.recipients_count} envoyés
-                        {n.failed_count > 0 && (
-                          <span className="text-destructive">
-                            {" "}
-                            · {n.failed_count} échec
-                            {n.failed_count > 1 ? "s" : ""}
-                          </span>
-                        )}
+                        {n.recipients_count} destinataire
+                        {n.recipients_count > 1 ? "s" : ""}
                       </p>
                     )}
                   </Link>

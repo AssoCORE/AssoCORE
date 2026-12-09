@@ -1,19 +1,18 @@
-import { format } from "date-fns";
-import { fr } from "date-fns/locale";
 import { ChevronLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { mockNewsletterWeb } from "@/lib/mock/newsletter";
+import { apiJson } from "@/lib/api";
+import { BackendError } from "@/lib/backend";
+import type { RenderedNewsletter } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Newsletter" };
 
 // Read-only view of a sent newsletter, opened from its feed card (#229).
-// Mock until #261 adds GET /newsletter/{id}/web (try /newsletter/1).
+// GET /newsletter/{id}/web answers 404 for one not sent yet.
 export default async function NewsletterReadPage({
   params,
 }: {
@@ -21,8 +20,12 @@ export default async function NewsletterReadPage({
 }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
-  const newsletter = await mockNewsletterWeb(Number(id));
-  if (!newsletter) notFound();
+  const newsletter = await apiJson<RenderedNewsletter>(
+    `/newsletter/${id}/web`
+  ).catch((err) => {
+    if (err instanceof BackendError && err.status === 404) notFound();
+    throw err;
+  });
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -34,11 +37,6 @@ export default async function NewsletterReadPage({
       </Button>
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">{newsletter.subject}</h1>
-        <NotWired issue={261} />
-        <p className="w-full text-sm text-muted-foreground">
-          Envoyée le{" "}
-          {format(new Date(newsletter.sent_at), "d MMMM yyyy", { locale: fr })}
-        </p>
       </header>
       <Card className="flex-1 overflow-hidden p-0">
         {/* Empty sandbox: no scripts, no same-origin access, no navigation of

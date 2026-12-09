@@ -166,17 +166,20 @@ export type MemberCard = {
   username: string;
 };
 
-// --- F5 newsletter (#260 / #261, not merged yet) ---
+// --- F5 newsletter (back/app/schemas/newsletter*.py) ---
 
-/** `GET /newsletter/subscription`: the caller's own consent (latest log row). */
+/** `GET /public/newsletter/wording`: the consent text and its version. */
+export type ConsentWording = { version: number; text: string };
+
+/** `GET /newsletter/subscription`: the caller's own consent. */
 export type NewsletterSubscription = {
   subscribed: boolean;
-  /** When the latest opt-in or opt-out was recorded; null if never asked. */
-  changed_at: string | null;
-  wording_version: number | null;
+  /** When the latest opt-in was recorded; null if not subscribed. */
+  since: string | null;
+  wording: ConsentWording;
 };
 
-/** One row of `GET /newsletter/subscribers?q=` (a `Page`), external only. */
+/** One row of `GET /newsletter/subscribers/?q=` (a `Page`), external only. */
 export type NewsletterSubscriberOut = {
   id: number;
   email: string;
@@ -201,32 +204,50 @@ export type NewsletterAudience = {
   external: boolean;
 };
 
-/** `GET /newsletter/{id}` (#261); the list returns the same rows in a `Page`. */
-export type NewsletterOut = {
-  id: number;
-  author: MemberCard | null;
-  subject: string;
-  body_md: string;
-  audience: NewsletterAudience;
-  status: NewsletterStatus;
-  scheduled_at: string | null;
-  sent_by: MemberCard | null;
-  started_at: string | null;
-  finished_at: string | null;
-  recipients_count: number;
-  sent_count: number;
-  failed_count: number;
-  created_at: string;
-  updated_at: string;
-};
-
-/** `POST /newsletter/{id}/images`: re-encoded, EXIF stripped; the body cites `asset:<id>`. */
+/** `POST /newsletter/{id}/images`: re-encoded, EXIF stripped. */
 export type NewsletterImageOut = {
   id: number;
   filename: string;
   content_type: string;
   size: number;
+  /** `![](asset:N)`, ready to insert in the body. */
+  markdown: string;
 };
+
+/** `GET /newsletter/{id}`. Author and sender are user IDs. */
+export type NewsletterOut = {
+  id: number;
+  author_id: number | null;
+  subject: string;
+  body_md: string;
+  audience: NewsletterAudience;
+  status: NewsletterStatus;
+  scheduled_at: string | null;
+  sent_by: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  recipients_count: number | null;
+  sent_count: number | null;
+  failed_count: number | null;
+  created_at: string;
+  updated_at: string | null;
+  images: NewsletterImageOut[];
+};
+
+/** One row of `GET /newsletter/` (a `Page`). */
+export type NewsletterSummary = Pick<
+  NewsletterOut,
+  | "id"
+  | "subject"
+  | "status"
+  | "scheduled_at"
+  | "finished_at"
+  | "recipients_count"
+  | "created_at"
+>;
+
+/** `POST /newsletter/{id}/preview` and `GET /newsletter/{id}/web`. */
+export type RenderedNewsletter = { subject: string; html: string };
 
 // --- F9 activity feed (#222, not merged yet) ---
 

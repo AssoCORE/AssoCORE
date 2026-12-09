@@ -15,12 +15,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
 import { MarkdownEditor } from "@/components/custom/markdown-editor";
 import { NewsletterStatusBadge } from "@/components/custom/newsletter-list";
-import { NotWired } from "@/components/custom/not-wired";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,24 +43,25 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
-  type AudienceEstimate,
-  mockCancelNewsletter,
-  mockDeleteNewsletter,
-  mockEstimateAudience,
-  mockGetNewsletter,
-  mockImage,
-  mockSaveNewsletter,
-  mockSchedule,
-  mockSendNow,
-  mockSendTest,
-  mockUploadImage,
-} from "@/lib/mock/newsletter";
-import { mockRenderPreview } from "@/lib/mock/newsletter-render";
+  cancelNewsletter,
+  deleteNewsletter,
+  getNewsletter,
+  previewNewsletter,
+  saveNewsletter,
+  scheduleNewsletter,
+  sendNewsletterNow,
+  sendTestNewsletter,
+  uploadNewsletterImage,
+} from "@/lib/actions/newsletter";
 import { ASSET_PREFIX, NEWSLETTER_MAX_EMAIL_BYTES } from "@/lib/newsletter";
 import { hasRole, NEWSLETTER_SENDERS } from "@/lib/roles";
-import type { EventOut, NewsletterAudience, NewsletterOut } from "@/lib/types";
+import type {
+  EventOut,
+  NewsletterAudience,
+  NewsletterImageOut,
+  NewsletterOut,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export type AudienceEvent = Pick<
@@ -76,27 +76,30 @@ const sizeLabel = (b: number) =>
     : `${(b / 1024 / 1024).toFixed(1).replace(".", ",")} Mo`;
 
 /**
- * What the mail weighs: the rendered HTML, a plain-text part about the size of
- * the Markdown, and each cited image inlined in base64 (4/3 of its size).
+ * About what the mail weighs: an HTML part and a plain-text part, each about
+ * the size of the Markdown, plus each cited image in base64 (4/3 of its size).
+ * The server measures the real mail and refuses (422) one over the limit.
  */
-function emailBytes(html: string, md: string) {
+function emailBytes(md: string, images: NewsletterImageOut[]) {
   const ids = new Set([...md.matchAll(ASSET_REF)].map((m) => Number(m[1])));
-  let images = 0;
-  for (const id of ids) images += mockImage(id)?.size ?? 0;
-  // The preview inlines images as data: URLs; the mail cites them as cid: parts.
-  const markup = html.replace(/src="data:[^"]*"/g, 'src="cid:x"');
-  return new Blob([markup]).size + new Blob([md]).size + (images * 4) / 3;
+  const cited = images
+    .filter((i) => ids.has(i.id))
+    .reduce((n, i) => n + i.size, 0);
+  return 2 * new Blob([md]).size + 4096 + (cited * 4) / 3;
 }
+
+/** A subject is one line: the backend refuses (422) a line break. */
+const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
 
 /**
  * `/newsletter/edit/[id]` (#263 editor, #264 audience and sending). Writers
  * edit, preview and test; senders also schedule, send and cancel.
  */
 export function NewsletterEditor({
-  id,
+  initial,
   events,
 }: {
-  id: number;
+  initial: NewsletterOut;
   /** Upcoming events for the audience; null when the API didn't answer. */
   events: AudienceEvent[] | null;
 }) {
@@ -105,15 +108,15 @@ export function NewsletterEditor({
   const canSend = hasRole(user, ...NEWSLETTER_SENDERS);
   const ids = { subject: useId(), when: useId() };
 
-  const [saved, setSaved] = useState<NewsletterOut | null | undefined>();
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
-  const [audience, setAudience] = useState<NewsletterAudience>({
-    members: true,
-    event_ids: [],
-    external: false,
-  });
-  const [estimate, setEstimate] = useState<AudienceEstimate | null>(null);
+  const id = initial.id;
+  const [saved, setSaved] = useState<NewsletterOut>(initial);
+  const [subject, setSubject] = useState(initial.subject);
+  const [body, setBody] = useState(initial.body_md);
+  const [audience, setAudience] = useState<NewsletterAudience>(
+    initial.audience
+  );
+  const [images, setImages] = useState(initial.images);
+  const [html, setHtml] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -124,60 +127,35 @@ export function NewsletterEditor({
   const [when, setWhen] = useState("");
 
   // Only state setters inside, so it never changes between renders.
-  const load = useCallback((n: NewsletterOut | null) => {
+  const load = useCallback((n: NewsletterOut) => {
     setSaved(n);
-    if (!n) return;
     setSubject(n.subject);
     setBody(n.body_md);
     setAudience(n.audience);
+    setImages(n.images);
   }, []);
 
-  useEffect(() => {
-    mockGetNewsletter(id).then(load);
-  }, [id, load]);
+  const editable = saved.status === "draft" || saved.status === "scheduled";
 
   // While the worker sends, follow its progress.
   useEffect(() => {
-    if (saved?.status !== "sending") return;
-    const t = setInterval(() => mockGetNewsletter(id).then(setSaved), 3000);
+    if (saved.status !== "sending") return;
+    const t = setInterval(async () => {
+      const r = await getNewsletter(id);
+      if (r.ok) setSaved(r.data);
+    }, 3000);
     return () => clearInterval(t);
-  }, [id, saved?.status]);
+  }, [id, saved.status]);
 
+  // Once it can't change, show what was sent, rendered by the server.
   useEffect(() => {
-    let live = true;
-    const t = setTimeout(() => {
-      mockEstimateAudience(audience, events ?? []).then(
-        (e) => live && setEstimate(e)
-      );
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [audience, events]);
+    if (editable) return;
+    previewNewsletter(id).then((r) => r.ok && setHtml(r.data.html));
+  }, [id, editable]);
 
-  const html = useMemo(() => mockRenderPreview(subject, body), [subject, body]);
-  const bytes = useMemo(() => emailBytes(html, body), [html, body]);
+  const bytes = emailBytes(body, images);
   const tooBig = bytes > NEWSLETTER_MAX_EMAIL_BYTES;
 
-  if (saved === undefined)
-    return (
-      <div className="grid gap-4">
-        <Skeleton className="h-12" />
-        <Skeleton className="h-64" />
-      </div>
-    );
-  if (saved === null)
-    return (
-      <p className="py-8 text-center text-sm text-muted-foreground">
-        Newsletter introuvable.{" "}
-        <Link href="/newsletter" className="underline underline-offset-2">
-          Retour à la liste
-        </Link>
-      </p>
-    );
-
-  const editable = saved.status === "draft" || saved.status === "scheduled";
   const dirty =
     subject !== saved.subject ||
     body !== saved.body_md ||
@@ -208,7 +186,7 @@ export function NewsletterEditor({
 
   const save = () =>
     run(async () => {
-      const r = await mockSaveNewsletter(id, {
+      const r = await saveNewsletter(id, {
         subject: subject.trim(),
         body_md: body,
         audience,
@@ -225,23 +203,26 @@ export function NewsletterEditor({
 
   const test = () =>
     run(async () => {
-      await mockSendTest();
+      const r = await sendTestNewsletter(id);
+      if (!r.ok) return r.error;
+      if (!r.data.sent)
+        return "Le test n’a pas pu partir, réessayez plus tard.";
       setNotice(`Test envoyé à ${user.mail}.`);
+      return null;
+    });
+
+  const openPreview = () =>
+    run(async () => {
+      const r = await previewNewsletter(id);
+      if (!r.ok) return r.error;
+      setHtml(r.data.html);
+      setPreview(true);
       return null;
     });
 
   const sendNow = () =>
     run(async () => {
-      const r = await mockSendNow(
-        id,
-        {
-          id: user.id,
-          firstname: user.firstname,
-          name: user.name,
-          username: user.username,
-        },
-        estimate?.total ?? 0
-      );
+      const r = await sendNewsletterNow(id);
       setConfirmSend(false);
       if (!r.ok) return r.error;
       load(r.data);
@@ -251,7 +232,7 @@ export function NewsletterEditor({
   const schedule = () =>
     run(async () => {
       if (!when) return "Choisissez une date et une heure.";
-      const r = await mockSchedule(id, new Date(when));
+      const r = await scheduleNewsletter(id, new Date(when).toISOString());
       if (!r.ok) return r.error;
       setScheduling(false);
       load(r.data);
@@ -260,7 +241,7 @@ export function NewsletterEditor({
 
   const cancel = () =>
     run(async () => {
-      const r = await mockCancelNewsletter(id);
+      const r = await cancelNewsletter(id);
       if (!r.ok) return r.error;
       load(r.data);
       return null;
@@ -268,24 +249,27 @@ export function NewsletterEditor({
 
   const remove = () =>
     run(async () => {
-      if (!(await mockDeleteNewsletter(id)))
-        return "Seul un brouillon peut être supprimé.";
+      const r = await deleteNewsletter(id);
+      if (!r.ok) return r.error;
       router.push("/newsletter");
       return null;
     });
 
   async function upload(file: File) {
-    const r = await mockUploadImage(file);
-    if (typeof r === "string") {
-      setError(r);
-      throw new Error(r);
+    const form = new FormData();
+    form.set("file", file);
+    const r = await uploadNewsletterImage(id, form);
+    if (!r.ok) {
+      setError(r.error);
+      throw new Error(r.error);
     }
-    return `${ASSET_PREFIX}${r.id}`;
+    setImages((cur) => [...cur, r.data]);
+    return `${ASSET_PREFIX}${r.data.id}`;
   }
 
   async function previewImage(src: string) {
     if (!src.startsWith(ASSET_PREFIX)) return "";
-    return mockImage(Number(src.slice(ASSET_PREFIX.length)))?.url ?? "";
+    return `/api/media/newsletter/image/${Number(src.slice(ASSET_PREFIX.length))}`;
   }
 
   function toggleEvent(eventId: number, on: boolean) {
@@ -311,7 +295,6 @@ export function NewsletterEditor({
           {saved.subject || "Nouvelle newsletter"}
         </h1>
         <NewsletterStatusBadge status={saved.status} />
-        <NotWired issue={261} />
       </header>
 
       {saved.status === "scheduled" && saved.scheduled_at && (
@@ -348,9 +331,12 @@ export function NewsletterEditor({
             )}
             {saved.status === "sent" && (
               <p>
-                Envoyée à {saved.sent_count} destinataire
-                {saved.sent_count > 1 ? "s" : ""} sur {saved.recipients_count}
-                {saved.failed_count > 0 && `, ${saved.failed_count} en échec`}.{" "}
+                Envoyée à {saved.sent_count ?? 0} destinataire
+                {(saved.sent_count ?? 0) > 1 ? "s" : ""} sur{" "}
+                {saved.recipients_count ?? 0}
+                {(saved.failed_count ?? 0) > 0 &&
+                  `, ${saved.failed_count} en échec`}
+                .{" "}
                 <Link
                   href={`/newsletter/${saved.id}`}
                   className="underline underline-offset-2"
@@ -383,7 +369,7 @@ export function NewsletterEditor({
                 value={subject}
                 maxLength={200}
                 disabled={!editable}
-                onChange={(e) => setSubject(e.target.value)}
+                onChange={(e) => setSubject(oneLine(e.target.value))}
                 placeholder="La lettre de décembre"
               />
             </div>
@@ -400,7 +386,7 @@ export function NewsletterEditor({
               ) : (
                 <iframe
                   title="Contenu envoyé"
-                  srcDoc={html}
+                  srcDoc={html ?? ""}
                   sandbox=""
                   referrerPolicy="no-referrer"
                   className="h-96 w-full rounded-md border bg-white"
@@ -451,7 +437,6 @@ export function NewsletterEditor({
                 onChange={(v) => setAudience((a) => ({ ...a, members: v }))}
                 label="Adhérents"
                 hint="Abonnés à jour de cotisation"
-                count={estimate?.members}
               />
               <AudienceOption
                 checked={audience.external}
@@ -459,7 +444,6 @@ export function NewsletterEditor({
                 onChange={(v) => setAudience((a) => ({ ...a, external: v }))}
                 label="Abonnés externes"
                 hint="Adresse confirmée"
-                count={estimate?.external}
               />
               <div className="grid gap-2">
                 <span className="font-medium">Inscrits à un évènement</span>
@@ -489,15 +473,9 @@ export function NewsletterEditor({
                   </ul>
                 )}
               </div>
-              <p className="border-t pt-3 text-sm">
-                <span className="font-semibold tabular-nums">
-                  ≈ {estimate?.total ?? "…"}
-                </span>{" "}
-                destinataire{(estimate?.total ?? 0) > 1 ? "s" : ""}
-                <span className="block text-xs text-muted-foreground">
-                  Seules les personnes abonnées reçoivent la newsletter, sans
-                  doublon. La liste est arrêtée au début de l’envoi.
-                </span>
+              <p className="border-t pt-3 text-xs text-muted-foreground">
+                Seules les personnes abonnées reçoivent la newsletter, sans
+                doublon. La liste est arrêtée au début de l’envoi.
               </p>
             </CardContent>
           </Card>
@@ -509,7 +487,12 @@ export function NewsletterEditor({
                   <Save />
                   Enregistrer
                 </Button>
-                <Button variant="outline" onClick={() => setPreview(true)}>
+                <Button
+                  variant="outline"
+                  onClick={openPreview}
+                  disabled={busy || dirty}
+                  title={dirty ? "Enregistrez d’abord" : undefined}
+                >
                   <Eye />
                   Aperçu
                 </Button>
@@ -533,7 +516,7 @@ export function NewsletterEditor({
                     </Button>
                     <Button
                       onClick={() => setConfirmSend(true)}
-                      disabled={busy || !!blocker || !estimate?.total}
+                      disabled={busy || !!blocker}
                     >
                       <Send />
                       Envoyer maintenant
@@ -578,7 +561,7 @@ export function NewsletterEditor({
               HTML holds. */}
           <iframe
             title="Aperçu de la newsletter"
-            srcDoc={html}
+            srcDoc={html ?? ""}
             sandbox=""
             referrerPolicy="no-referrer"
             className="h-[65vh] w-full rounded-md border bg-white"
@@ -625,9 +608,8 @@ export function NewsletterEditor({
           <AlertDialogHeader>
             <AlertDialogTitle>Envoyer maintenant ?</AlertDialogTitle>
             <AlertDialogDescription>
-              « {subject} » part vers environ {estimate?.total ?? 0}{" "}
-              destinataire{(estimate?.total ?? 0) > 1 ? "s" : ""}. Un envoi
-              lancé ne peut pas être rappelé.
+              « {subject} » part vers toutes les personnes abonnées de
+              l’audience choisie. Un envoi lancé ne peut pas être rappelé.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -665,14 +647,12 @@ function AudienceOption({
   onChange,
   label,
   hint,
-  count,
 }: {
   checked: boolean;
   disabled: boolean;
   onChange: (v: boolean) => void;
   label: string;
   hint: string;
-  count?: number;
 }) {
   const id = useId();
   return (
@@ -688,11 +668,6 @@ function AudienceOption({
         <span className="font-medium">{label}</span>
         <span className="text-xs text-muted-foreground">{hint}</span>
       </Label>
-      {checked && count !== undefined && (
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {count}
-        </span>
-      )}
     </div>
   );
 }

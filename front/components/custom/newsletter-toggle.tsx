@@ -4,13 +4,8 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { useId, useState, useTransition } from "react";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { Switch } from "@/components/ui/switch";
-import { mockSetSubscription } from "@/lib/mock/newsletter";
-import {
-  NEWSLETTER_CONSENT_VERSION,
-  NEWSLETTER_CONSENT_WORDING,
-} from "@/lib/newsletter";
+import { setNewsletterSubscription } from "@/lib/actions/newsletter";
 import type { NewsletterSubscription } from "@/lib/types";
 
 /** The member's own newsletter consent, in the profile (#265). */
@@ -21,11 +16,15 @@ export function NewsletterToggle({
 }) {
   const id = useId();
   const [sub, setSub] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function onChange(subscribed: boolean) {
     startTransition(async () => {
-      setSub(await mockSetSubscription(subscribed, NEWSLETTER_CONSENT_VERSION));
+      const res = await setNewsletterSubscription(subscribed);
+      if (!res.ok) return setError(res.error);
+      setError(null);
+      setSub(res.data);
     });
   }
 
@@ -33,7 +32,6 @@ export function NewsletterToggle({
     <section className="flex flex-col gap-2 border-t border-border pt-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">Newsletter</h2>
-        <NotWired issue={260} />
       </div>
       <div className="flex items-start gap-3">
         <Switch
@@ -44,13 +42,18 @@ export function NewsletterToggle({
           className="mt-0.5"
         />
         <label htmlFor={id} className="text-sm leading-snug">
-          {NEWSLETTER_CONSENT_WORDING[NEWSLETTER_CONSENT_VERSION]}
+          {sub.wording.text}
         </label>
       </div>
-      {sub.changed_at && (
+      {sub.subscribed && sub.since && (
         <p className="text-xs text-muted-foreground">
-          {sub.subscribed ? "Abonné" : "Désabonné"} depuis le{" "}
-          {format(new Date(sub.changed_at), "d MMMM yyyy", { locale: fr })}.
+          Abonné depuis le{" "}
+          {format(new Date(sub.since), "d MMMM yyyy", { locale: fr })}.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
         </p>
       )}
       <p className="text-xs text-muted-foreground">

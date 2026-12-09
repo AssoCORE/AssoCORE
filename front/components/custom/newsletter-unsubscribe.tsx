@@ -4,10 +4,9 @@ import { CircleCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { PublicCard } from "@/components/custom/public-card";
 import { Button } from "@/components/ui/button";
-import { mockTokenAction } from "@/lib/mock/newsletter";
+import { unsubscribeWithToken } from "@/lib/actions/newsletter";
 
 export function NewsletterUnsubscribe({ token }: { token: string | null }) {
   const [state, setState] = useState<"ask" | "busy" | "done" | "invalid">(
@@ -17,7 +16,7 @@ export function NewsletterUnsubscribe({ token }: { token: string | null }) {
   async function onConfirm() {
     if (!token) return;
     setState("busy");
-    setState((await mockTokenAction(token)) === "ok" ? "done" : "invalid");
+    setState((await unsubscribeWithToken(token)).ok ? "done" : "invalid");
   }
 
   if (state === "invalid") {
@@ -48,11 +47,7 @@ export function NewsletterUnsubscribe({ token }: { token: string | null }) {
 
   return (
     <PublicCard
-      title={
-        <>
-          Se désabonner <NotWired issue={260} />
-        </>
-      }
+      title="Se désabonner"
       description="Vous ne recevrez plus la newsletter de l’association."
     >
       <Button

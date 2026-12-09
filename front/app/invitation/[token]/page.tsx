@@ -12,7 +12,17 @@ import {
 } from "@/components/ui/card";
 import { readDetail } from "@/lib/api";
 import { BackendError, backendFetch } from "@/lib/backend";
-import type { PublicInvitationOut } from "@/lib/types";
+import type { ConsentWording, PublicInvitationOut } from "@/lib/types";
+
+/** The newsletter consent text the backend records with an opt-in. */
+async function consentWording(): Promise<string | null> {
+  try {
+    const res = await backendFetch("/public/newsletter/wording");
+    return res.ok ? ((await res.json()) as ConsentWording).text : null;
+  } catch {
+    return null;
+  }
+}
 
 export const metadata: Metadata = { title: "Invitation" };
 
@@ -36,7 +46,11 @@ export default async function InvitationPage({
   return (
     <div className="flex min-h-screen items-center justify-center p-6">
       {invitation ? (
-        <AcceptInvitationForm token={token} invitation={invitation} />
+        <AcceptInvitationForm
+          token={token}
+          invitation={invitation}
+          consentWording={await consentWording()}
+        />
       ) : (
         <Card className="w-full max-w-sm">
           <CardHeader>

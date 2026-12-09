@@ -12,9 +12,14 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Card, CardContent } from "@/components/ui/card";
 import { apiJson } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
-import { mockSubscription } from "@/lib/mock/newsletter";
 import { fullName, initialsOf, labelOf } from "@/lib/roles";
-import type { EventOut, NcLinkStatus, Page, ReminderOut } from "@/lib/types";
+import type {
+  EventOut,
+  NcLinkStatus,
+  NewsletterSubscription,
+  Page,
+  ReminderOut,
+} from "@/lib/types";
 
 export const metadata: Metadata = { title: "Profil" };
 
@@ -23,16 +28,22 @@ export default async function ProfilePage() {
   if (!user) redirect("/login");
 
   // Counts come from `total` with limit=1 — no dedicated stats endpoint exists.
-  const [registered, upcoming, reminders, ncLink] = await Promise.all([
-    apiJson<Page<EventOut>>("/event/?my_events=true&limit=1").catch(() => null),
-    apiJson<Page<EventOut>>(
-      "/event/?my_events=true&upcoming=true&limit=1"
-    ).catch(() => null),
-    apiJson<Page<ReminderOut>>("/user/reminder/?upcoming=true&limit=1").catch(
-      () => null
-    ),
-    apiJson<NcLinkStatus>("/nextcloud/link").catch(() => null),
-  ]);
+  const [registered, upcoming, reminders, ncLink, newsletter] =
+    await Promise.all([
+      apiJson<Page<EventOut>>("/event/?my_events=true&limit=1").catch(
+        () => null
+      ),
+      apiJson<Page<EventOut>>(
+        "/event/?my_events=true&upcoming=true&limit=1"
+      ).catch(() => null),
+      apiJson<Page<ReminderOut>>("/user/reminder/?upcoming=true&limit=1").catch(
+        () => null
+      ),
+      apiJson<NcLinkStatus>("/nextcloud/link").catch(() => null),
+      apiJson<NewsletterSubscription>("/newsletter/subscription").catch(
+        () => null
+      ),
+    ]);
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
@@ -59,7 +70,7 @@ export default async function ProfilePage() {
             </header>
 
             <ProfileForm user={user} />
-            <NewsletterToggle initial={mockSubscription} />
+            {newsletter && <NewsletterToggle initial={newsletter} />}
             <AccountSettings link={ncLink} />
           </CardContent>
         </Card>

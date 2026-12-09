@@ -5,12 +5,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { z } from "zod";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { PublicCard } from "@/components/custom/public-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { mockPublicSubscribe } from "@/lib/mock/newsletter";
+import { subscribeToNewsletter } from "@/lib/actions/newsletter";
 
 const emailSchema = z.email();
 
@@ -29,9 +28,9 @@ export function NewsletterSubscribeForm() {
     }
     setError(null);
     setBusy(true);
-    const status = await mockPublicSubscribe();
+    const res = await subscribeToNewsletter(email.trim(), name.trim() || null);
     setBusy(false);
-    if (status === 429) setError("Trop de demandes, réessayez plus tard.");
+    if (!res.ok) setError(res.error);
     else setSent(true);
   }
 
@@ -49,11 +48,7 @@ export function NewsletterSubscribeForm() {
 
   return (
     <PublicCard
-      title={
-        <>
-          Recevoir la newsletter <NotWired issue={260} />
-        </>
-      }
+      title="Recevoir la newsletter"
       description="Les nouvelles de l’association, sans compte. Nous vous enverrons un email pour confirmer votre adresse."
     >
       <form onSubmit={onSubmit} className="grid gap-4">

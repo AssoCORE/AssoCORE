@@ -30,10 +30,6 @@ import {
   type InvitationAcceptInput,
   invitationAcceptSchema,
 } from "@/lib/auth/schemas";
-import {
-  NEWSLETTER_CONSENT_VERSION,
-  NEWSLETTER_CONSENT_WORDING,
-} from "@/lib/newsletter";
 import type { InvitationAccept, PublicInvitationOut } from "@/lib/types";
 
 const textFields: {
@@ -81,9 +77,12 @@ function acceptError(status: number, body: { detail?: unknown } | null) {
 export function AcceptInvitationForm({
   token,
   invitation,
+  consentWording,
 }: {
   token: string;
   invitation: PublicInvitationOut;
+  /** The backend's current wording, the one it logs with the opt-in; null hides the box. */
+  consentWording: string | null;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -222,23 +221,25 @@ export function AcceptInvitationForm({
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name="newsletter_opt_in"
-              render={({ field }) => (
-                <FormItem className="flex items-start gap-2 sm:col-span-2">
-                  <FormControl>
-                    <Checkbox
-                      checked={field.value}
-                      onCheckedChange={(v) => field.onChange(v === true)}
-                    />
-                  </FormControl>
-                  <FormLabel className="font-normal leading-snug">
-                    {NEWSLETTER_CONSENT_WORDING[NEWSLETTER_CONSENT_VERSION]}
-                  </FormLabel>
-                </FormItem>
-              )}
-            />
+            {consentWording && (
+              <FormField
+                control={form.control}
+                name="newsletter_opt_in"
+                render={({ field }) => (
+                  <FormItem className="flex items-start gap-2 sm:col-span-2">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={(v) => field.onChange(v === true)}
+                      />
+                    </FormControl>
+                    <FormLabel className="font-normal leading-snug">
+                      {consentWording}
+                    </FormLabel>
+                  </FormItem>
+                )}
+              />
+            )}
 
             {/* Art. 13 notice, moved here from /register. */}
             <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground sm:col-span-2">
