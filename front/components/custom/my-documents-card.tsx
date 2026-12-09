@@ -4,38 +4,40 @@ import { format } from "date-fns";
 import { FileText } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
 import {
   DocumentDialog,
   documentState,
 } from "@/components/custom/document-view";
-import { NotWired } from "@/components/custom/not-wired";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getDocument, listMyDocuments } from "@/lib/actions/documents";
+import { docTypeLabel } from "@/lib/documents";
 import { formatCents } from "@/lib/finance";
-import {
-  docTypeLabel,
-  mockDocument,
-  mockDocuments,
-} from "@/lib/mock/documents";
-import { fullName } from "@/lib/roles";
 import type { DocumentOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** "Mes documents" (#317): receipts, tax receipts and credit notes. */
 export function MyDocumentsCard() {
-  const me = useAuth();
   const [docs, setDocs] = useState<DocumentOut[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<DocumentOut | null>(null);
 
   useEffect(() => {
     let live = true;
-    // Mock: matched by name; the real `GET /document/me` matches the account.
-    mockDocuments({ mineName: fullName(me) }).then((d) => live && setDocs(d));
+    listMyDocuments().then((res) => {
+      if (!live) return;
+      if (res.ok) setDocs(res.data.items);
+      else setError(res.error);
+    });
     return () => {
       live = false;
     };
-  }, [me]);
+  }, []);
+
+  async function openById(id: number) {
+    const res = await getDocument(id);
+    if (res.ok) setOpen(res.data);
+  }
 
   return (
     <Card>
@@ -43,9 +45,12 @@ export function MyDocumentsCard() {
         <header className="flex flex-wrap items-center gap-2">
           <FileText className="size-4 text-primary" />
           <h2 className="font-semibold">Mes documents</h2>
-          <NotWired issue={315} />
         </header>
-        {docs === null ? (
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : docs === null ? (
           <Skeleton className="h-12" />
         ) : docs.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -68,7 +73,7 @@ export function MyDocumentsCard() {
                   <span className="flex-1 truncate">
                     {docTypeLabel[d.type]} {d.number}
                   </span>
-                  {d.credited_cents > 0 && (
+                  {d.credit_state && (
                     <span
                       className={cn(
                         "rounded-full px-1.5 text-[10px]",
@@ -90,7 +95,7 @@ export function MyDocumentsCard() {
       <DocumentDialog
         doc={open}
         onOpenChange={(v) => !v && setOpen(null)}
-        onOpen={(id) => setOpen(mockDocument(id))}
+        onOpen={openById}
       />
     </Card>
   );

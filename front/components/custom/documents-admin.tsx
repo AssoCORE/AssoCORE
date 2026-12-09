@@ -14,14 +14,13 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 import {
   DocumentDialog,
   documentState,
 } from "@/components/custom/document-view";
 import { eurosToCents } from "@/components/custom/expense-sheet";
-import { NotWired } from "@/components/custom/not-wired";
 import { SearchBar } from "@/components/custom/search-bar";
 import {
   AlertDialog,
@@ -54,24 +53,26 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { formatCents } from "@/lib/finance";
 import {
-  docTypeLabel,
-  mockCancel,
-  mockContacts,
-  mockDeleteContact,
-  mockDeleteDraft,
-  mockDocument,
-  mockDocuments,
-  mockInvoicePaymentLink,
-  mockIssue,
-  mockMarkPaid,
-  mockSaveContact,
-  mockSaveDraft,
-} from "@/lib/mock/documents";
+  cancelInvoice,
+  deleteContact,
+  deleteInvoice,
+  getDocument,
+  invoicePaymentLink,
+  issueInvoice,
+  listContacts,
+  listDocuments,
+  markInvoicePaid,
+  saveContact,
+  saveInvoice,
+} from "@/lib/actions/documents";
+import type { ActionResult } from "@/lib/api";
+import { docTypeLabel, labelOfSetting } from "@/lib/documents";
+import { formatCents } from "@/lib/finance";
 import type {
+  BillingContactIn,
   BillingContactOut,
-  DocumentLine,
+  DocumentLineIn,
   DocumentOut,
   DocumentStatus,
   DocumentType,
@@ -80,6 +81,8 @@ import { cn } from "@/lib/utils";
 
 type Tab = "documents" | "invoices" | "contacts";
 
+const today = () => new Date().toISOString().slice(0, 10);
+
 /** /documents for finance roles (#318, #319, #320). */
 export function DocumentsAdmin() {
   const [tab, setTab] = useState<Tab>("documents");
@@ -87,7 +90,6 @@ export function DocumentsAdmin() {
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">Documents</h1>
-        <NotWired issue={316} />
         <div className="ml-auto flex gap-1" role="tablist">
           {(
             [
@@ -112,7 +114,7 @@ export function DocumentsAdmin() {
       {tab === "contacts" ? (
         <ContactsAdmin />
       ) : (
-        <DocumentsList invoicesOnly={tab === "invoices"} />
+        <DocumentsList key={tab} invoicesOnly={tab === "invoices"} />
       )}
     </div>
   );
@@ -123,13 +125,15 @@ function DocumentsList({ invoicesOnly }: { invoicesOnly: boolean }) {
   const [type, setType] = useState<DocumentType | "all">("all");
   const [status, setStatus] = useState<DocumentStatus | "all">("all");
   const [docs, setDocs] = useState<DocumentOut[] | null>(null);
+  const [total, setTotal] = useState(0);
   const [version, setVersion] = useState(0);
   const [open, setOpen] = useState<DocumentOut | null>(null);
   const [editing, setEditing] = useState<{ doc?: DocumentOut } | null>(null);
   const [confirm, setConfirm] = useState<{
     doc: DocumentOut;
-    action: "issue" | "cancel";
+    action: "issue" | "cancel" | "delete";
   } | null>(null);
+  const [paying, setPaying] = useState<DocumentOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const [link, setLink] = useState<string | null>(null);
@@ -137,30 +141,42 @@ function DocumentsList({ invoicesOnly }: { invoicesOnly: boolean }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger
   useEffect(() => {
     let live = true;
-    mockDocuments({
-      q,
+    listDocuments({
+      q: q || undefined,
       type: invoicesOnly ? "invoice" : type === "all" ? undefined : type,
       status: status === "all" ? undefined : status,
-    }).then((d) => live && setDocs(d));
+    }).then((res) => {
+      if (!live) return;
+      if (res.ok) {
+        setDocs(res.data.items);
+        setTotal(res.data.total);
+      } else {
+        setDocs([]);
+        setError(res.error);
+      }
+    });
     return () => {
       live = false;
     };
   }, [q, type, status, invoicesOnly, version]);
 
-  function done(
-    res:
-      | { ok: true; data: DocumentOut }
-      | { ok: false; error: string; missing?: string[] }
-  ) {
+  /** Shows the result of an action on one document and refreshes the list. */
+  function done(res: ActionResult<DocumentOut> | ActionResult<unknown>) {
     setVersion((v) => v + 1);
     if (res.ok) {
-      setOpen(res.data);
       setError(null);
       setMissing([]);
-    } else {
-      setError(res.error);
-      setMissing(res.missing ?? []);
+      return true;
     }
+    setError(res.error);
+    setMissing((res.missing ?? []).map(labelOfSetting));
+    return false;
+  }
+
+  async function openById(id: number) {
+    const res = await getDocument(id);
+    if (res.ok) setOpen(res.data);
+    else setError(res.error);
   }
 
   return (
@@ -238,66 +254,72 @@ function DocumentsList({ invoicesOnly }: { invoicesOnly: boolean }) {
           <Skeleton className="h-40" />
         ) : docs.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            Aucun document.
+            {invoicesOnly
+              ? "Aucune facture. Créez-en une pour un sponsor ou un partenaire."
+              : "Aucun document. Les reçus s’émettent à chaque paiement."}
           </p>
         ) : (
-          <ul className="divide-y">
-            {docs.map((d) => {
-              const state = documentState(d);
-              return (
-                <li
-                  key={d.id}
-                  className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:gap-3"
-                >
-                  <button
-                    type="button"
-                    className="flex min-w-0 flex-1 flex-col text-left"
-                    onClick={() => setOpen(d)}
+          <>
+            <ul className="divide-y">
+              {docs.map((d) => {
+                const state = documentState(d);
+                return (
+                  <li
+                    key={d.id}
+                    className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:gap-3"
                   >
-                    <span className="font-medium hover:underline">
-                      {docTypeLabel[d.type]} {d.number ?? "(brouillon)"}
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 flex-col text-left"
+                      onClick={() => setOpen(d)}
+                    >
+                      <span className="font-medium hover:underline">
+                        {docTypeLabel[d.type]} {d.number ?? "(brouillon)"}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {d.recipient_name}
+                        {d.issued_at &&
+                          ` · ${format(new Date(d.issued_at), "dd/MM/yyyy")}`}
+                        {d.corrects.length > 0 &&
+                          ` · corrige ${d.corrects.map((c) => c.number).join(", ")}`}
+                        {d.credit_notes.length > 0 &&
+                          ` · avoir(s) ${d.credit_notes.map((c) => c.number).join(", ")}`}
+                      </span>
+                    </button>
+                    <span
+                      className={cn(
+                        "w-fit rounded-full px-2 py-0.5 text-xs font-medium",
+                        state.className
+                      )}
+                    >
+                      {state.label}
                     </span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {d.recipient_name}
-                      {d.issued_at &&
-                        ` · ${format(new Date(d.issued_at), "dd/MM/yyyy")}`}
-                      {d.references && ` · corrige ${d.references.number}`}
-                      {d.credit_notes.length > 0 &&
-                        ` · avoir(s) ${d.credit_notes.map((c) => c.number).join(", ")}`}
+                    <span className="w-24 text-right font-semibold tabular-nums">
+                      {formatCents(d.total_cents)}
                     </span>
-                  </button>
-                  <span
-                    className={cn(
-                      "w-fit rounded-full px-2 py-0.5 text-xs font-medium",
-                      state.className
-                    )}
-                  >
-                    {state.label}
-                  </span>
-                  <span className="w-24 text-right font-semibold tabular-nums">
-                    {formatCents(d.total_cents)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+            {total > docs.length && (
+              <p className="text-xs text-muted-foreground">
+                {docs.length} sur {total} : affinez la recherche.
+              </p>
+            )}
+          </>
         )}
       </CardContent>
 
       <DocumentDialog
         doc={open}
         onOpenChange={(v) => !v && setOpen(null)}
-        onOpen={(id) => setOpen(mockDocument(id))}
+        onOpen={openById}
       >
         {open?.type === "invoice" && open.status === "draft" && (
           <>
             <Button
               variant="ghost"
-              onClick={async () => {
-                await mockDeleteDraft(open.id);
-                setOpen(null);
-                setVersion((v) => v + 1);
-              }}
+              onClick={() => setConfirm({ doc: open, action: "delete" })}
             >
               <Trash2 /> Supprimer le brouillon
             </Button>
@@ -326,13 +348,19 @@ function DocumentsList({ invoicesOnly }: { invoicesOnly: boolean }) {
             <Button
               variant="outline"
               onClick={async () => {
-                const url = await mockInvoicePaymentLink(open.id);
-                if (url) setLink(`${window.location.origin}${url}`);
+                const res = await invoicePaymentLink(open.id);
+                if (done(res) && res.ok) setLink(res.data.url);
+                else setOpen(null);
               }}
             >
               <Link2 /> Lien de paiement
             </Button>
-            <Button onClick={async () => done(await mockMarkPaid(open.id))}>
+            <Button
+              onClick={() => {
+                setPaying(open);
+                setOpen(null);
+              }}
+            >
               <Check /> Marquer payée
             </Button>
           </>
@@ -348,12 +376,16 @@ function DocumentsList({ invoicesOnly }: { invoicesOnly: boolean }) {
             <AlertDialogTitle>
               {confirm?.action === "issue"
                 ? "Émettre la facture ?"
-                : "Annuler la facture ?"}
+                : confirm?.action === "cancel"
+                  ? "Annuler la facture ?"
+                  : "Supprimer le brouillon ?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm?.action === "issue"
                 ? "C’est définitif : elle reçoit son numéro, ne pourra plus être modifiée ni supprimée, et part par email au destinataire."
-                : `Un avoir de ${confirm ? formatCents(confirm.doc.total_cents - confirm.doc.credited_cents) : ""} est émis. La facture et son numéro restent, marqués annulés.`}
+                : confirm?.action === "cancel"
+                  ? `Un avoir de ${formatCents(confirm.doc.total_cents - confirm.doc.credited_cents)} est émis. La facture et son numéro restent, marqués annulés.`
+                  : "Il n’a pas de numéro : rien n’en restera."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -364,20 +396,41 @@ function DocumentsList({ invoicesOnly }: { invoicesOnly: boolean }) {
                 const { doc, action } = confirm;
                 setConfirm(null);
                 setOpen(null);
-                done(
+                if (action === "delete")
+                  return done(await deleteInvoice(doc.id));
+                const res =
                   action === "issue"
-                    ? await mockIssue(doc.id)
-                    : await mockCancel(doc.id)
-                );
+                    ? await issueInvoice(doc.id)
+                    : await cancelInvoice(doc.id);
+                if (done(res) && res.ok) setOpen(res.data);
               }}
             >
               {confirm?.action === "issue"
                 ? "Émettre définitivement"
-                : "Annuler et émettre l’avoir"}
+                : confirm?.action === "cancel"
+                  ? "Annuler et émettre l’avoir"
+                  : "Supprimer"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog
+        open={paying !== null}
+        onOpenChange={(v) => !v && setPaying(null)}
+      >
+        <DialogContent>
+          {paying && (
+            <MarkPaidForm
+              doc={paying}
+              onDone={(res) => {
+                setPaying(null);
+                if (done(res) && res.ok) setOpen(res.data);
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={link !== null} onOpenChange={(v) => !v && setLink(null)}>
         <DialogContent>
@@ -422,6 +475,71 @@ function DocumentsList({ invoicesOnly }: { invoicesOnly: boolean }) {
   );
 }
 
+/** A payment received outside the app: cash, cheque or transfer. */
+function MarkPaidForm({
+  doc,
+  onDone,
+}: {
+  doc: DocumentOut;
+  onDone: (res: ActionResult<DocumentOut>) => void;
+}) {
+  const dateId = useId();
+  const [method, setMethod] = useState<"cash" | "cheque" | "transfer">(
+    "transfer"
+  );
+  const [paidAt, setPaidAt] = useState(today);
+  const [pending, setPending] = useState(false);
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Marquer {doc.number} payée</DialogTitle>
+        <DialogDescription>
+          {formatCents(doc.total_cents)} reçus de {doc.recipient_name}.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <span className="text-sm font-medium">Moyen</span>
+          <Select
+            value={method}
+            onValueChange={(v) => setMethod(v as typeof method)}
+          >
+            <SelectTrigger aria-label="Moyen de paiement">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="transfer">Virement</SelectItem>
+              <SelectItem value="cheque">Chèque</SelectItem>
+              <SelectItem value="cash">Espèces</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={dateId}>Reçu le</Label>
+          <Input
+            id={dateId}
+            type="date"
+            max={today()}
+            value={paidAt}
+            onChange={(e) => setPaidAt(e.target.value)}
+          />
+        </div>
+      </div>
+      <DialogFooter>
+        <Button
+          disabled={pending || !paidAt}
+          onClick={async () => {
+            setPending(true);
+            onDone(await markInvoicePaid(doc.id, { method, paid_at: paidAt }));
+          }}
+        >
+          Enregistrer le paiement
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
 /** Draft invoice: contact, lines with totals, due date (#320). */
 function InvoiceEditor({
   doc,
@@ -431,9 +549,9 @@ function InvoiceEditor({
   onSaved: (d: DocumentOut) => void;
 }) {
   const dueId = useId();
-  const contacts = mockContacts();
+  const [contacts, setContacts] = useState<BillingContactOut[] | null>(null);
   const [contactId, setContactId] = useState(
-    String(doc?.contact_id ?? contacts[0]?.id ?? "")
+    doc?.contact_id ? String(doc.contact_id) : ""
   );
   const [lines, setLines] = useState<
     { label: string; quantity: string; unit: string }[]
@@ -450,8 +568,17 @@ function InvoiceEditor({
       new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)
   );
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
 
-  const parsed: (DocumentLine | null)[] = lines.map((l) => {
+  useEffect(() => {
+    listContacts().then((res) => {
+      if (!res.ok) return setError(res.error);
+      setContacts(res.data.items);
+      setContactId((cur) => cur || String(res.data.items[0]?.id ?? ""));
+    });
+  }, []);
+
+  const parsed: (DocumentLineIn | null)[] = lines.map((l) => {
     const unit = eurosToCents(l.unit);
     const qty = Number(l.quantity);
     return l.label.trim() && unit !== null && Number.isInteger(qty) && qty > 0
@@ -464,19 +591,20 @@ function InvoiceEditor({
   );
 
   async function save() {
-    const contact = contacts.find((c) => String(c.id) === contactId);
-    if (!contact)
+    if (!contactId)
       return setError("Choisissez un destinataire (onglet Contacts).");
     if (parsed.some((l) => l === null))
       return setError(
         "Chaque ligne a besoin d’un libellé, d’une quantité et d’un prix."
       );
-    const res = await mockSaveDraft({
-      id: doc?.id,
-      contact,
-      lines: parsed as DocumentLine[],
-      due_at: due ? new Date(due).toISOString() : null,
+    if (!due) return setError("Une facture a besoin d’une date d’échéance.");
+    setPending(true);
+    const res = await saveInvoice(doc?.id, {
+      contact_id: Number(contactId),
+      lines: parsed as DocumentLineIn[],
+      due_at: due,
     });
+    setPending(false);
     if (res.ok) onSaved(res.data);
     else setError(res.error);
   }
@@ -494,24 +622,33 @@ function InvoiceEditor({
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <span className="text-sm font-medium">Destinataire</span>
-          <Select value={contactId} onValueChange={setContactId}>
-            <SelectTrigger aria-label="Destinataire">
-              <SelectValue placeholder="Choisir un contact" />
-            </SelectTrigger>
-            <SelectContent>
-              {contacts.map((c) => (
-                <SelectItem key={c.id} value={String(c.id)}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {contacts === null ? (
+            <Skeleton className="h-9" />
+          ) : contacts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Aucun contact : ajoutez-en un dans l’onglet Contacts.
+            </p>
+          ) : (
+            <Select value={contactId} onValueChange={setContactId}>
+              <SelectTrigger aria-label="Destinataire">
+                <SelectValue placeholder="Choisir un contact" />
+              </SelectTrigger>
+              <SelectContent>
+                {contacts.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor={dueId}>Échéance</Label>
           <Input
             id={dueId}
             type="date"
+            required
             value={due}
             onChange={(e) => setDue(e.target.value)}
           />
@@ -605,17 +742,47 @@ function InvoiceEditor({
         </p>
       )}
       <DialogFooter>
-        <Button onClick={save}>Enregistrer le brouillon</Button>
+        <Button onClick={save} disabled={pending}>
+          Enregistrer le brouillon
+        </Button>
       </DialogFooter>
     </>
   );
 }
 
+const emptyContact: BillingContactIn = {
+  name: "",
+  address: "",
+  email: null,
+  siret: null,
+  vat_number: null,
+  notes: null,
+};
+
 /** Third-party recipients (#319). */
 function ContactsAdmin() {
-  const [contacts, setContacts] = useState(mockContacts);
-  const [editing, setEditing] = useState<BillingContactOut | null>(null);
+  const [contacts, setContacts] = useState<BillingContactOut[] | null>(null);
+  const [editing, setEditing] = useState<{
+    id?: number;
+    contact: BillingContactIn;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const apply = useCallback((res: Awaited<ReturnType<typeof listContacts>>) => {
+    if (res.ok) setContacts(res.data.items);
+    else {
+      setContacts([]);
+      setError(res.error);
+    }
+  }, []);
+  const reload = useCallback(async () => apply(await listContacts()), [apply]);
+  useEffect(() => {
+    let live = true;
+    listContacts().then((res) => live && apply(res));
+    return () => {
+      live = false;
+    };
+  }, [apply]);
 
   return (
     <Card>
@@ -626,17 +793,7 @@ function ContactsAdmin() {
           </p>
           <Button
             size="sm"
-            onClick={() =>
-              setEditing({
-                id: 0,
-                name: "",
-                address: "",
-                email: null,
-                siret: null,
-                vat_number: null,
-                notes: null,
-              })
-            }
+            onClick={() => setEditing({ contact: { ...emptyContact } })}
           >
             <Plus /> Nouveau contact
           </Button>
@@ -646,42 +803,50 @@ function ContactsAdmin() {
             {error}
           </p>
         )}
-        <ul className="divide-y">
-          {contacts.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 py-2">
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="font-medium">{c.name}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {c.address}
-                  {c.siret && ` · SIRET ${c.siret}`}
-                  {c.email && ` · ${c.email}`}
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Modifier ${c.name}`}
-                onClick={() => setEditing(c)}
-              >
-                <Pencil />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-destructive hover:text-destructive"
-                aria-label={`Supprimer ${c.name}`}
-                onClick={async () => {
-                  const res = await mockDeleteContact(c.id);
-                  if (!res.ok) return setError(res.error);
-                  setError(null);
-                  setContacts((cur) => cur.filter((x) => x.id !== c.id));
-                }}
-              >
-                <Trash2 />
-              </Button>
-            </li>
-          ))}
-        </ul>
+        {contacts === null ? (
+          <Skeleton className="h-24" />
+        ) : contacts.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            Aucun contact.
+          </p>
+        ) : (
+          <ul className="divide-y">
+            {contacts.map((c) => (
+              <li key={c.id} className="flex items-center gap-3 py-2">
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium">{c.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {c.address}
+                    {c.siret && ` · SIRET ${c.siret}`}
+                    {c.email && ` · ${c.email}`}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Modifier ${c.name}`}
+                  onClick={() => setEditing({ id: c.id, contact: c })}
+                >
+                  <Pencil />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-destructive hover:text-destructive"
+                  aria-label={`Supprimer ${c.name}`}
+                  onClick={async () => {
+                    const res = await deleteContact(c.id);
+                    if (!res.ok) return setError(res.error);
+                    setError(null);
+                    reload();
+                  }}
+                >
+                  <Trash2 />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
       </CardContent>
       <Dialog
         open={editing !== null}
@@ -690,15 +855,12 @@ function ContactsAdmin() {
         <DialogContent>
           {editing && (
             <ContactForm
-              key={editing.id}
-              contact={editing}
-              onSaved={(saved) => {
-                setContacts((cur) =>
-                  cur.some((x) => x.id === saved.id)
-                    ? cur.map((x) => (x.id === saved.id ? saved : x))
-                    : [...cur, saved]
-                );
+              key={editing.id ?? "new"}
+              id={editing.id}
+              contact={editing.contact}
+              onSaved={() => {
                 setEditing(null);
+                reload();
               }}
             />
           )}
@@ -709,11 +871,13 @@ function ContactsAdmin() {
 }
 
 function ContactForm({
+  id,
   contact,
   onSaved,
 }: {
-  contact: BillingContactOut;
-  onSaved: (c: BillingContactOut) => void;
+  id?: number;
+  contact: BillingContactIn;
+  onSaved: () => void;
 }) {
   const ids = {
     name: useId(),
@@ -723,26 +887,39 @@ function ContactForm({
     vat: useId(),
     notes: useId(),
   };
-  const [c, setC] = useState(contact);
+  const [c, setC] = useState<BillingContactIn>({
+    name: contact.name,
+    address: contact.address,
+    email: contact.email,
+    siret: contact.siret,
+    vat_number: contact.vat_number,
+    notes: contact.notes,
+  });
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const field =
-    (k: keyof BillingContactOut) =>
+    (k: keyof BillingContactIn) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setC({ ...c, [k]: e.target.value || null });
 
   async function save() {
     if (!c.name?.trim() || !c.address?.trim())
       return setError("Nom et adresse sont obligatoires sur une facture.");
-    if (c.siret && !/^\d{14}$/.test(c.siret.replace(/\s/g, "")))
+    const siret = c.siret?.replace(/\s/g, "") || null;
+    if (siret && !/^\d{14}$/.test(siret))
       return setError("Un SIRET compte 14 chiffres.");
-    onSaved(await mockSaveContact(c));
+    setPending(true);
+    const res = await saveContact(id, { ...c, siret });
+    setPending(false);
+    if (res.ok) onSaved();
+    else setError(res.error);
   }
 
   return (
     <>
       <DialogHeader>
         <DialogTitle>
-          {contact.id ? "Modifier le contact" : "Nouveau contact"}
+          {id ? "Modifier le contact" : "Nouveau contact"}
         </DialogTitle>
         <DialogDescription>
           Ces informations sont recopiées sur chaque facture émise.
@@ -751,14 +928,14 @@ function ContactForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5 sm:col-span-2">
           <Label htmlFor={ids.name}>Nom</Label>
-          <Input id={ids.name} value={c.name} onChange={field("name")} />
+          <Input id={ids.name} value={c.name ?? ""} onChange={field("name")} />
         </div>
         <div className="grid gap-1.5 sm:col-span-2">
           <Label htmlFor={ids.addr}>Adresse</Label>
           <Textarea
             id={ids.addr}
             rows={2}
-            value={c.address}
+            value={c.address ?? ""}
             onChange={field("address")}
           />
         </div>
@@ -803,7 +980,9 @@ function ContactForm({
         </p>
       )}
       <DialogFooter>
-        <Button onClick={save}>Enregistrer</Button>
+        <Button onClick={save} disabled={pending}>
+          Enregistrer
+        </Button>
       </DialogFooter>
     </>
   );

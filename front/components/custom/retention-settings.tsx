@@ -3,10 +3,10 @@
 import { RotateCcw, Scale } from "lucide-react";
 import { useState, useTransition } from "react";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { updateSettings } from "@/lib/actions/settings";
 import { formatDuration } from "@/lib/format";
 import type { RetentionRule } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -18,14 +18,11 @@ export function RetentionSettings({
   initialRules,
   title = "Données personnelles",
   description = "Durée de conservation de chaque donnée. Passé ce délai, elle est supprimée automatiquement chaque nuit. La politique de confidentialité affiche ces valeurs.",
-  issue = 199,
   children,
 }: {
   initialRules: RetentionRule[];
   title?: string;
   description?: string;
-  /** The backend issue the section waits for. */
-  issue?: number;
   /** Extra rows above the retention list (e.g. storage quotas). */
   children?: React.ReactNode;
 }) {
@@ -33,7 +30,9 @@ export function RetentionSettings({
   const [draft, setDraft] = useState<Record<string, string>>(() =>
     Object.fromEntries(initialRules.map((r) => [r.key, String(r.value)]))
   );
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
+    null
+  );
   const [pending, startTransition] = useTransition();
 
   // The API refuses values outside [min, max]; check the same bounds here.
@@ -55,14 +54,17 @@ export function RetentionSettings({
   function onSave() {
     setMessage(null);
     startTransition(async () => {
-      // Mock until #199's settings API: PUT the changed keys.
-      await new Promise((r) => setTimeout(r, 400));
+      const res = await updateSettings(
+        Object.fromEntries(changed.map((r) => [r.key, Number(draft[r.key])]))
+      );
+      if (!res.ok) return setMessage({ ok: false, text: res.error });
       setSaved((rules) =>
         rules.map((r) => ({ ...r, value: Number(draft[r.key]) }))
       );
-      setMessage(
-        `${changed.length} durée${changed.length > 1 ? "s" : ""} enregistrée${changed.length > 1 ? "s" : ""}, appliquée${changed.length > 1 ? "s" : ""} à la prochaine purge.`
-      );
+      setMessage({
+        ok: true,
+        text: `${changed.length} durée${changed.length > 1 ? "s" : ""} enregistrée${changed.length > 1 ? "s" : ""}, appliquée${changed.length > 1 ? "s" : ""} à la prochaine purge.`,
+      });
     });
   }
 
@@ -72,7 +74,6 @@ export function RetentionSettings({
         <header className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">{title}</h2>
-            <NotWired issue={issue} />
           </div>
           <p className="text-sm text-muted-foreground">{description}</p>
         </header>
@@ -158,7 +159,14 @@ export function RetentionSettings({
             {pending ? "Enregistrement…" : "Enregistrer"}
           </Button>
           {message && (
-            <output className="text-sm text-primary">{message}</output>
+            <output
+              className={cn(
+                "text-sm",
+                message.ok ? "text-primary" : "text-destructive"
+              )}
+            >
+              {message.text}
+            </output>
           )}
         </div>
       </CardContent>

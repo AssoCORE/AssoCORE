@@ -5,7 +5,6 @@ import { fr } from "date-fns/locale";
 import { Info } from "lucide-react";
 import { useState, useTransition } from "react";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -15,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { updateSettings } from "@/lib/actions/settings";
 import { fiscalYearLabel, fiscalYearOf } from "@/lib/finance";
 
 const months = Array.from({ length: 12 }, (_, i) =>
@@ -26,13 +26,7 @@ const months = Array.from({ length: 12 }, (_, i) =>
  * document was issued in the current fiscal year: French law requires gap-free
  * numbering, and a mid-year change would make two sequences overlap.
  */
-export function FiscalYearSettings({
-  initialMonth,
-  documentsIssuedThisYear,
-}: {
-  initialMonth: number;
-  documentsIssuedThisYear: boolean;
-}) {
+export function FiscalYearSettings({ initialMonth }: { initialMonth: number }) {
   const [saved, setSaved] = useState(initialMonth);
   const [month, setMonth] = useState(initialMonth);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
@@ -45,12 +39,13 @@ export function FiscalYearSettings({
   function onSave() {
     setMessage(null);
     startTransition(async () => {
-      // Mock until #270's PUT /settings/.
-      await new Promise((r) => setTimeout(r, 400));
-      if (documentsIssuedThisYear) {
+      const res = await updateSettings({ fiscal_year_start_month: month });
+      if (!res.ok) {
         setMessage({
           ok: false,
-          text: "Refusé : un document a déjà été émis cet exercice. Changez le mois de début après la clôture.",
+          text: !/fiscal year/i.test(res.error)
+            ? res.error
+            : "Refusé : un document a déjà été émis cet exercice. Changez le mois de début après la clôture.",
         });
         return;
       }
@@ -65,7 +60,6 @@ export function FiscalYearSettings({
         <header className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold">Exercice comptable</h2>
-            <NotWired issue={270} />
           </div>
           <p className="text-sm text-muted-foreground">
             Mois où commence l’exercice. Les budgets et la numérotation des

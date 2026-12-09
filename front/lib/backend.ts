@@ -45,7 +45,9 @@ async function currentForwardingHeaders(): Promise<Record<string, string>> {
 export class BackendError extends Error {
   constructor(
     public status: number,
-    public detail: string
+    public detail: string,
+    /** Setting keys a 409 says are missing (documents' identity check). */
+    public missing?: string[]
   ) {
     super(detail);
   }

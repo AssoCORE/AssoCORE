@@ -659,7 +659,7 @@ export type PaymentRequestOut = {
   collected_cents: number;
 };
 
-// --- F10 documents (#315 / #316, not merged yet) ---
+// --- F10 documents (#315 / #316 / #318-#322) ---
 
 export type DocumentType =
   | "receipt"
@@ -668,10 +668,20 @@ export type DocumentType =
   | "credit_note";
 export type DocumentStatus = "draft" | "issued" | "paid" | "canceled";
 
-export type DocumentLine = {
+/** What an invoice draft sends: `LineIn`. */
+export type DocumentLineIn = {
   label: string;
   quantity: number;
   unit_cents: number;
+};
+export type DocumentLine = DocumentLineIn & { total_cents: number };
+
+/** Another document, as a document points at it: `DocumentLinkOut`. */
+export type DocumentLink = {
+  id: number;
+  type: DocumentType;
+  number: string | null;
+  total_cents: number;
 };
 
 /** `GET /document/` (finance) and `GET /document/me`, a `Page`. */
@@ -680,27 +690,45 @@ export type DocumentOut = {
   type: DocumentType;
   /** Null for drafts: a number is assigned only when issuing. */
   number: string | null;
-  status: DocumentStatus;
   fiscal_year: number | null;
+  status: DocumentStatus;
+  recipient_user_id: number | null;
   recipient_name: string;
-  recipient_email: string | null;
   recipient_address: string | null;
-  contact_id: number | null;
-  lines: DocumentLine[];
+  recipient_email: string | null;
+  recipient_siret: string | null;
   total_cents: number;
+  payment_id: number | null;
+  contact_id: number | null;
+  request_id: number | null;
   issued_at: string | null;
   due_at: string | null;
   paid_at: string | null;
-  /** Credit notes point at the document they correct. */
-  references: { id: number; number: string } | null;
-  credit_notes: { id: number; number: string; total_cents: number }[];
-  /** Sum of the credit notes: the document reads "partiellement remboursé" or "remboursé / annulé". */
-  credited_cents: number;
   sent_at: string | null;
+  overdue: boolean;
+  /** `/pdf` answers 409 until the worker has rendered it. */
+  has_pdf: boolean;
+  lines: DocumentLine[];
+  credited_cents: number;
+  credit_state: "partial" | "full" | null;
+  credit_notes: DocumentLink[];
+  /** A credit note's corrected documents: a donation's corrects its receipt and tax receipt. */
+  corrects: DocumentLink[];
 };
 
-export type BillingContactOut = {
-  id: number;
+/** `InvoiceIn`: a contact, or a recipient typed in. */
+export type InvoiceInput = {
+  contact_id?: number | null;
+  recipient_name?: string | null;
+  recipient_address?: string | null;
+  recipient_email?: string | null;
+  recipient_siret?: string | null;
+  /** `YYYY-MM-DD`; issuing answers 409 without it (L441-9). */
+  due_at: string | null;
+  lines: DocumentLineIn[];
+};
+
+export type BillingContactIn = {
   name: string;
   address: string;
   email: string | null;
@@ -708,26 +736,51 @@ export type BillingContactOut = {
   vat_number: string | null;
   notes: string | null;
 };
-
-/** Association identity and legal mentions, from the settings table (#321). */
-export type AssociationSettings = {
-  association_name: string;
-  association_address: string;
-  association_rna: string;
-  association_siret: string;
-  association_logo_url: string | null;
-  legal_vat_mention: string;
-  invoice_payment_terms: string;
-  bank_iban: string;
-  bank_bic: string;
+export type BillingContactOut = BillingContactIn & {
+  id: number;
+  created_at: string;
+  last_invoiced_at: string | null;
 };
 
-/** Reçus fiscaux (#322): off by default, eligibility is the association's responsibility. */
-export type TaxReceiptSettings = {
+// --- Settings (`GET /settings/`, admin) ---
+
+/** `AppSettings`: every key the backend knows. Text keys may be null. */
+export type AppSettings = {
+  [key: string]: number | boolean | string | null;
+  association_name: string | null;
+  association_address: string | null;
+  association_rna: string | null;
+  association_siret: string | null;
+  legal_vat_mention: string | null;
+  invoice_payment_terms: string | null;
+  bank_iban: string | null;
+  bank_bic: string | null;
+  association_logo_path: string | null;
   tax_receipts_enabled: boolean;
-  organisation_category: string;
-  purpose: string;
-  signatory_name: string;
-  signatory_role: string;
-  signature_url: string | null;
+  tax_receipt_category: string | null;
+  tax_receipt_purpose: string | null;
+  tax_receipt_signatory_name: string | null;
+  tax_receipt_signatory_role: string | null;
+  tax_receipt_signature_path: string | null;
+  fiscal_year_start_month: number;
 };
+
+/** Per key: default, bounds and meaning. `read_only` keys have their own route. */
+export type SettingInfo = {
+  default: number | boolean | string | null;
+  min: number | null;
+  max: number | null;
+  max_length: number | null;
+  description: string;
+  read_only: boolean;
+};
+
+export type SettingsOut = {
+  values: AppSettings;
+  info: Record<string, SettingInfo>;
+};
+
+/** `PUT /settings/`: a key left out is unchanged, `null` resets it to its default. */
+export type SettingsUpdate = Partial<
+  Record<string, number | boolean | string | null>
+>;

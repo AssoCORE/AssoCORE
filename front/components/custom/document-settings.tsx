@@ -1,9 +1,8 @@
 "use client";
 
-import { Info } from "lucide-react";
-import { useId, useState, useTransition } from "react";
-
-import { NotWired } from "@/components/custom/not-wired";
+import { ImageUp, Info, Trash2 } from "lucide-react";
+import { useId, useRef, useState, useTransition } from "react";
+import { UserImage } from "@/components/custom/user-image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,21 +10,42 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  ASSOCIATION_FIELD_LABELS,
-  association,
-  missingIdentity,
-  mockSaveAssociation,
-  mockSaveTaxReceipts,
-  taxReceipts,
-} from "@/lib/mock/documents";
-import type { AssociationSettings, TaxReceiptSettings } from "@/lib/types";
+  deleteSettingsImage,
+  updateSettings,
+  uploadSettingsImage,
+} from "@/lib/actions/settings";
+import { IDENTITY_LABELS, missingIdentity } from "@/lib/documents";
+import type { AppSettings } from "@/lib/types";
 
 type Message = { ok: boolean; text: string } | null;
 
+const IDENTITY_KEYS = [
+  "association_name",
+  "association_address",
+  "association_rna",
+  "association_siret",
+  "legal_vat_mention",
+  "invoice_payment_terms",
+  "bank_iban",
+  "bank_bic",
+] as const;
+type IdentityKey = (typeof IDENTITY_KEYS)[number];
+
+const TAX_KEYS = [
+  "tax_receipt_category",
+  "tax_receipt_purpose",
+  "tax_receipt_signatory_name",
+  "tax_receipt_signatory_role",
+] as const;
+type TaxKey = (typeof TAX_KEYS)[number];
+
 const compact = (s: string) => s.replace(/\s/g, "").toUpperCase();
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+/** An emptied field is sent as null: the backend then holds no value. */
+const orNull = (s: string) => s.trim() || null;
 
 /** Returns the first format error, or null. Empty fields are left to the 409 on issue. */
-function checkAssociation(s: AssociationSettings): string | null {
+function checkAssociation(s: Record<IdentityKey, string>): string | null {
   if (s.association_siret && !/^\d{14}$/.test(compact(s.association_siret)))
     return "Un SIRET compte 14 chiffres.";
   if (s.association_rna && !/^W\d{9}$/.test(compact(s.association_rna)))
@@ -70,16 +90,114 @@ function SaveRow({
   );
 }
 
-/** The association's legal identity, printed on every document (#321). */
-export function AssociationIdentitySettings() {
-  const id = useId();
-  const [s, setS] = useState<AssociationSettings>(() => ({ ...association }));
-  const [missing, setMissing] = useState(missingIdentity);
-  const [message, setMessage] = useState<Message>(null);
+/** An image of the settings, uploaded on its own route: the logo or the signature. */
+function SettingsImage({
+  kind,
+  label,
+  present,
+  onChange,
+}: {
+  kind: "logo" | "signature";
+  label: string;
+  present: boolean;
+  onChange: (values: AppSettings) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [version, setVersion] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  function upload(file: File) {
+    const form = new FormData();
+    form.set("file", file);
+    startTransition(async () => {
+      const res = await uploadSettingsImage(kind, form);
+      if (!res.ok) return setError(res.error);
+      setError(null);
+      setVersion((v) => v + 1);
+      onChange(res.data.values);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-2 sm:col-span-2">
+      <span className="text-sm font-medium">{label}</span>
+      <div className="flex flex-wrap items-center gap-3">
+        {present ? (
+          <UserImage
+            src={`/api/media/settings/${kind}?v=${version}`}
+            alt={label}
+            className="h-16 max-w-48 rounded border bg-white object-contain p-1"
+          />
+        ) : (
+          <span className="text-sm text-muted-foreground">Aucun.</span>
+        )}
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) upload(file);
+            e.target.value = "";
+          }}
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          onClick={() => input.current?.click()}
+        >
+          <ImageUp /> {present ? "Remplacer" : "Ajouter"}
+        </Button>
+        {present && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              startTransition(async () => {
+                const res = await deleteSettingsImage(kind);
+                if (!res.ok) return setError(res.error);
+                setError(null);
+                onChange(res.data.values);
+              })
+            }
+          >
+            <Trash2 /> Retirer
+          </Button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The association's legal identity, printed on every document (#321). */
+export function AssociationIdentitySettings({
+  initial,
+}: {
+  initial: AppSettings;
+}) {
+  const id = useId();
+  const [values, setValues] = useState(initial);
+  const [s, setS] = useState<Record<IdentityKey, string>>(
+    () =>
+      Object.fromEntries(
+        IDENTITY_KEYS.map((k) => [k, text(initial[k])])
+      ) as Record<IdentityKey, string>
+  );
+  const [message, setMessage] = useState<Message>(null);
+  const [pending, startTransition] = useTransition();
+  const missing = missingIdentity(values, "invoice");
+
   const field =
-    (k: keyof AssociationSettings) =>
+    (k: IdentityKey) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setS({ ...s, [k]: e.target.value });
 
@@ -88,24 +206,25 @@ export function AssociationIdentitySettings() {
     if (error) return setMessage({ ok: false, text: error });
     setMessage(null);
     startTransition(async () => {
-      await mockSaveAssociation({
-        ...s,
-        association_siret: compact(s.association_siret),
-        association_rna: compact(s.association_rna),
-        bank_iban: compact(s.bank_iban),
-        bank_bic: compact(s.bank_bic),
+      const res = await updateSettings({
+        association_name: orNull(s.association_name),
+        association_address: orNull(s.association_address),
+        association_rna: orNull(compact(s.association_rna)),
+        association_siret: orNull(compact(s.association_siret)),
+        legal_vat_mention: orNull(s.legal_vat_mention),
+        invoice_payment_terms: orNull(s.invoice_payment_terms),
+        bank_iban: orNull(compact(s.bank_iban)),
+        bank_bic: orNull(compact(s.bank_bic)),
       });
-      setMissing(missingIdentity());
+      if (!res.ok) return setMessage({ ok: false, text: res.error });
+      setValues(res.data.values);
       setMessage({ ok: true, text: "Identité enregistrée." });
     });
   }
 
-  const input = (
-    k: Exclude<keyof AssociationSettings, "association_logo_url">,
-    className?: string
-  ) => (
+  const input = (k: IdentityKey, className?: string) => (
     <div className={`grid gap-1.5 ${className ?? ""}`}>
-      <Label htmlFor={`${id}-${k}`}>{ASSOCIATION_FIELD_LABELS[k]}</Label>
+      <Label htmlFor={`${id}-${k}`}>{IDENTITY_LABELS[k]}</Label>
       <Input id={`${id}-${k}`} value={s[k]} onChange={field(k)} />
     </div>
   );
@@ -114,10 +233,7 @@ export function AssociationIdentitySettings() {
     <Card id="identity">
       <CardContent className="flex flex-col gap-4 p-6">
         <header className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold">Identité de l’association</h2>
-            <NotWired issue={316} />
-          </div>
+          <h2 className="text-lg font-semibold">Identité de l’association</h2>
           <p className="text-sm text-muted-foreground">
             Mentions obligatoires recopiées sur chaque reçu et facture. Un
             document émis garde celles du jour de son émission.
@@ -135,7 +251,7 @@ export function AssociationIdentitySettings() {
           {input("association_name", "sm:col-span-2")}
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor={`${id}-address`}>
-              {ASSOCIATION_FIELD_LABELS.association_address}
+              {IDENTITY_LABELS.association_address}
             </Label>
             <Textarea
               id={`${id}-address`}
@@ -151,7 +267,7 @@ export function AssociationIdentitySettings() {
           {input("legal_vat_mention", "sm:col-span-2")}
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor={`${id}-terms`}>
-              {ASSOCIATION_FIELD_LABELS.invoice_payment_terms}
+              {IDENTITY_LABELS.invoice_payment_terms}
             </Label>
             <Textarea
               id={`${id}-terms`}
@@ -160,6 +276,12 @@ export function AssociationIdentitySettings() {
               onChange={field("invoice_payment_terms")}
             />
           </div>
+          <SettingsImage
+            kind="logo"
+            label="Logo"
+            present={Boolean(values.association_logo_path)}
+            onChange={setValues}
+          />
         </div>
 
         <SaveRow onSave={onSave} pending={pending} message={message} />
@@ -169,51 +291,66 @@ export function AssociationIdentitySettings() {
 }
 
 /** Reçus fiscaux (#322): off by default, eligibility is the association's call. */
-export function TaxReceiptSettingsCard() {
+export function TaxReceiptSettingsCard({ initial }: { initial: AppSettings }) {
   const id = useId();
-  const [s, setS] = useState<TaxReceiptSettings>(() => ({ ...taxReceipts }));
+  const [values, setValues] = useState(initial);
+  const [enabled, setEnabled] = useState(initial.tax_receipts_enabled);
+  const [s, setS] = useState<Record<TaxKey, string>>(
+    () =>
+      Object.fromEntries(TAX_KEYS.map((k) => [k, text(initial[k])])) as Record<
+        TaxKey,
+        string
+      >
+  );
   const [message, setMessage] = useState<Message>(null);
   const [pending, startTransition] = useTransition();
 
   const field =
-    (k: keyof TaxReceiptSettings) =>
+    (k: TaxKey) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setS({ ...s, [k]: e.target.value });
 
   function onSave() {
-    if (
-      s.tax_receipts_enabled &&
-      !(s.purpose.trim() && s.signatory_name.trim() && s.signatory_role.trim())
-    )
+    if (enabled && TAX_KEYS.some((k) => !s[k].trim()))
       return setMessage({
         ok: false,
-        text: "Objet, signataire et qualité sont obligatoires pour émettre des reçus fiscaux.",
+        text: "Catégorie, objet, signataire et qualité sont obligatoires pour émettre des reçus fiscaux.",
       });
     setMessage(null);
     startTransition(async () => {
-      await mockSaveTaxReceipts(s);
+      const res = await updateSettings({
+        tax_receipts_enabled: enabled,
+        ...Object.fromEntries(TAX_KEYS.map((k) => [k, orNull(s[k])])),
+      });
+      if (!res.ok) return setMessage({ ok: false, text: res.error });
+      setValues(res.data.values);
       setMessage({ ok: true, text: "Réglages enregistrés." });
     });
   }
+
+  const input = (k: TaxKey, label: string, className?: string) => (
+    <div className={`grid gap-1.5 ${className ?? ""}`}>
+      <Label htmlFor={`${id}-${k}`}>{label}</Label>
+      <Input id={`${id}-${k}`} value={s[k]} onChange={field(k)} />
+    </div>
+  );
 
   return (
     <Card id="tax-receipts">
       <CardContent className="flex flex-col gap-4 p-6">
         <header className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold">Reçus fiscaux</h2>
-            <NotWired issue={322} />
-          </div>
+          <h2 className="text-lg font-semibold">Reçus fiscaux</h2>
           <p className="text-sm text-muted-foreground">
-            Un reçu fiscal (Cerfa 11580) part avec chaque don une fois activé.
+            Un reçu fiscal (Cerfa 11580) peut être émis pour chaque don une fois
+            activé.
           </p>
         </header>
 
         <div className="flex items-center gap-3">
           <Switch
             id={`${id}-enabled`}
-            checked={s.tax_receipts_enabled}
-            onCheckedChange={(v) => setS({ ...s, tax_receipts_enabled: v })}
+            checked={enabled}
+            onCheckedChange={setEnabled}
           />
           <Label htmlFor={`${id}-enabled`}>Émettre des reçus fiscaux</Label>
         </div>
@@ -226,41 +363,30 @@ export function TaxReceiptSettingsCard() {
           CGI).
         </p>
 
-        {s.tax_receipts_enabled && (
+        {enabled && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor={`${id}-category`}>Catégorie d’organisme</Label>
-              <Input
-                id={`${id}-category`}
-                value={s.organisation_category}
-                onChange={field("organisation_category")}
-              />
-            </div>
+            {input(
+              "tax_receipt_category",
+              "Catégorie d’organisme",
+              "sm:col-span-2"
+            )}
             <div className="grid gap-1.5 sm:col-span-2">
               <Label htmlFor={`${id}-purpose`}>Objet de l’association</Label>
               <Textarea
                 id={`${id}-purpose`}
                 rows={2}
-                value={s.purpose}
-                onChange={field("purpose")}
+                value={s.tax_receipt_purpose}
+                onChange={field("tax_receipt_purpose")}
               />
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-signatory`}>Signataire</Label>
-              <Input
-                id={`${id}-signatory`}
-                value={s.signatory_name}
-                onChange={field("signatory_name")}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-role`}>Qualité</Label>
-              <Input
-                id={`${id}-role`}
-                value={s.signatory_role}
-                onChange={field("signatory_role")}
-              />
-            </div>
+            {input("tax_receipt_signatory_name", "Signataire")}
+            {input("tax_receipt_signatory_role", "Qualité")}
+            <SettingsImage
+              kind="signature"
+              label="Signature"
+              present={Boolean(values.tax_receipt_signature_path)}
+              onChange={setValues}
+            />
           </div>
         )}
 

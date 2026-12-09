@@ -6,16 +6,16 @@ import {
 import { FiscalYearSettings } from "@/components/custom/fiscal-year-settings";
 import { QuotaSettings } from "@/components/custom/quota-settings";
 import { RetentionSettings } from "@/components/custom/retention-settings";
-import { DEFAULT_FISCAL_YEAR_START_MONTH } from "@/lib/finance";
-import { retentionRules } from "@/lib/mock/retention";
-import { mockRoleQuotas } from "@/lib/mock/storage";
+import { apiJson } from "@/lib/api";
+import { isStorageKey, quotasOf, retentionRulesOf } from "@/lib/settings";
+import type { SettingsOut } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Paramètres" };
 
-const isStorage = (key: string) => key.startsWith("nextcloud_");
-
-// Admin "Paramètres". Each later story adds its own section here.
-export default function SettingsPage() {
+// Admin "Paramètres": every section reads and writes `/settings/`.
+export default async function SettingsPage() {
+  const settings = await apiJson<SettingsOut>("/settings/");
+  const rules = retentionRulesOf(settings);
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <header>
@@ -24,24 +24,21 @@ export default function SettingsPage() {
           Réglages de l’association, réservés aux admins.
         </p>
       </header>
+      <AssociationIdentitySettings initial={settings.values} />
+      <TaxReceiptSettingsCard initial={settings.values} />
+      <FiscalYearSettings
+        initialMonth={settings.values.fiscal_year_start_month}
+      />
       <RetentionSettings
-        initialRules={retentionRules.filter((r) => !isStorage(r.key))}
+        initialRules={rules.filter((r) => !isStorageKey(r.key))}
       />
       <RetentionSettings
         title="Stockage"
         description="Espace personnel de chaque rôle, et durée de conservation de la corbeille, des versions et de l’activité de Nextcloud."
-        issue={250}
-        initialRules={retentionRules.filter((r) => isStorage(r.key))}
+        initialRules={rules.filter((r) => isStorageKey(r.key))}
       >
-        <QuotaSettings initial={mockRoleQuotas} />
+        <QuotaSettings initial={quotasOf(settings)} />
       </RetentionSettings>
-      {/* Mock until #270; F10 (#315) tells whether a document was issued. */}
-      <FiscalYearSettings
-        initialMonth={DEFAULT_FISCAL_YEAR_START_MONTH}
-        documentsIssuedThisYear={false}
-      />
-      <AssociationIdentitySettings />
-      <TaxReceiptSettingsCard />
     </div>
   );
 }

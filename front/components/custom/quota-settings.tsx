@@ -4,18 +4,21 @@ import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { updateSettings } from "@/lib/actions/settings";
 import { labelOf, roleToneClass } from "@/lib/roles";
 
-const GB = 1024 ** 3;
+/** The settings hold MB; the page shows GB. */
+const GB = 1024;
 
 /**
- * Personal space per role (`nc_quota_<role>`, #250 / #258). A user gets the
+ * Personal space per role (`nc_quota_<role>_mb`, #250 / #258). A user gets the
  * largest quota among their roles; lowering one never deletes files, it only
  * blocks new uploads above it.
  */
 export function QuotaSettings({
   initial,
 }: {
+  /** MB per role name. */
   initial: Record<string, number>;
 }) {
   const [saved, setSaved] = useState(initial);
@@ -24,7 +27,9 @@ export function QuotaSettings({
       Object.entries(initial).map(([r, b]) => [r, String(b / GB)])
     )
   );
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
+    null
+  );
   const [pending, startTransition] = useTransition();
 
   const invalid = Object.values(draft).some((v) => !/^\d+(\.\d+)?$/.test(v));
@@ -35,15 +40,24 @@ export function QuotaSettings({
 
   function onSave() {
     startTransition(async () => {
-      await new Promise((r) => setTimeout(r, 400));
-      setSaved(
+      const res = await updateSettings(
         Object.fromEntries(
-          Object.entries(draft).map(([r, v]) => [r, Number(v) * GB])
+          changed.map((r) => [
+            `nc_quota_${r}_mb`,
+            Math.round(Number(draft[r]) * GB),
+          ])
         )
       );
-      setMessage(
-        "Quotas enregistrés : ils s’appliquent à chacun dans les minutes qui suivent."
+      if (!res.ok) return setMessage({ ok: false, text: res.error });
+      setSaved(
+        Object.fromEntries(
+          Object.entries(draft).map(([r, v]) => [r, Math.round(Number(v) * GB)])
+        )
       );
+      setMessage({
+        ok: true,
+        text: "Quotas enregistrés : ils s’appliquent à chacun dans les minutes qui suivent.",
+      });
     });
   }
 
@@ -91,7 +105,15 @@ export function QuotaSettings({
         >
           {pending ? "Enregistrement…" : "Enregistrer les quotas"}
         </Button>
-        {message && <output className="text-xs text-primary">{message}</output>}
+        {message && (
+          <output
+            className={
+              message.ok ? "text-xs text-primary" : "text-xs text-destructive"
+            }
+          >
+            {message.text}
+          </output>
+        )}
       </div>
     </div>
   );

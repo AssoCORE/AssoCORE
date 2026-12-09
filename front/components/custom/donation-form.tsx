@@ -2,26 +2,23 @@
 
 import { HeartHandshake } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { z } from "zod";
 
 import { eurosToCents } from "@/components/custom/expense-sheet";
-import { NotWired } from "@/components/custom/not-wired";
 import { PublicCard } from "@/components/custom/public-card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { donate } from "@/lib/actions/public-payments";
 import { formatCents } from "@/lib/finance";
-import { taxReceipts } from "@/lib/mock/documents";
 import {
-  mockCheckoutUrl,
-  mockRecordPayment,
+  goToCheckout,
   PAYMENT_MAX_CENTS,
   PAYMENT_MIN_CENTS,
-} from "@/lib/mock/payments";
+} from "@/lib/payments";
 import { cn } from "@/lib/utils";
 
 const PRESETS = [1000, 2000, 5000, 10000];
@@ -36,8 +33,15 @@ const emailSchema = z.email();
  * donor's postal address, which the CERFA 11580 needs. The address is only
  * asked for, and only sent, when the donor ticks the box.
  */
-export function DonationForm() {
-  const router = useRouter();
+export function DonationForm({
+  taxEnabled,
+  thanked,
+}: {
+  /** `GET /public/donation/options`: whether tax receipts are on. */
+  taxEnabled: boolean;
+  /** Back from Stripe Checkout (`/don?merci=1`). */
+  thanked: boolean;
+}) {
   const ids = {
     amount: useId(),
     name: useId(),
@@ -48,8 +52,6 @@ export function DonationForm() {
     zip: useId(),
     city: useId(),
   };
-  // Mock until #316: the public page reads whether tax receipts are on.
-  const taxEnabled = taxReceipts.tax_receipts_enabled;
   const [wantsTax, setWantsTax] = useState(false);
   const [street, setStreet] = useState("");
   const [zip, setZip] = useState("");
@@ -64,7 +66,7 @@ export function DonationForm() {
 
   const cents = preset ?? (custom ? eurosToCents(custom) : null);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (
       cents === null ||
@@ -82,35 +84,37 @@ export function DonationForm() {
       return setError("Le reçu fiscal demande votre adresse postale complète.");
     setError(null);
     setBusy(true);
-    // Mock until #307: the server creates the pending donation and returns
-    // the Stripe Checkout URL.
-    mockRecordPayment({
-      kind: "donation",
-      method: "stripe",
-      status: "pending",
+    const res = await donate({
       amount_cents: cents,
-      refunded_cents: 0,
-      user: null,
-      payer_name: name.trim(),
-      description: "Don",
-      recorded_by: null,
-      note: message.trim() || null,
-      created_at: new Date().toISOString(),
-      paid_at: null,
+      name: name.trim(),
+      email: email.trim(),
+      message: message.trim() || null,
+      tax_receipt: taxReceipt,
+      address: taxReceipt
+        ? `${street.trim()}
+${zip.trim()} ${city.trim()}`
+        : null,
+      is_company: false,
     });
-    router.push(mockCheckoutUrl(`Votre don de ${formatCents(cents)}`));
+    if (!res.ok) {
+      setBusy(false);
+      return setError(res.error);
+    }
+    goToCheckout(res.data.url);
   }
 
   return (
     <PublicCard
       icon={<HeartHandshake className="mx-auto size-10 text-primary" />}
-      title={
-        <>
-          Soutenir l’association <NotWired issue={307} />
-        </>
-      }
+      title="Soutenir l’association"
       description="Votre don finance nos activités. Paiement sécurisé par carte."
     >
+      {thanked && (
+        <output className="mb-4 block rounded-md bg-primary/10 px-3 py-2 text-sm text-primary">
+          Merci pour votre don ! Un reçu part par email dès que le paiement est
+          confirmé.
+        </output>
+      )}
       <form onSubmit={submit} className="grid gap-4">
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">Montant</legend>
