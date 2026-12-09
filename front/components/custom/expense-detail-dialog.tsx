@@ -28,11 +28,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { type Decision, decideExpense } from "@/lib/actions/expenses";
+import { receiptUrl } from "@/lib/expenses";
 import { formatCents } from "@/lib/finance";
 import { formatBytes } from "@/lib/format";
-import { mockDecide, mockOverrun } from "@/lib/mock/expenses";
 import { FINANCE_ROLES, fullName, hasRole } from "@/lib/roles";
-import type { ExpenseOut, ExpenseStatus } from "@/lib/types";
+import type { BudgetSummaryOut, ExpenseOut, ExpenseStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const statusInfo: Record<
@@ -69,11 +70,14 @@ type Mode = "view" | "approve" | "reject" | "pay";
 /** Receipts, then approve / reject / mark paid for finance roles (#278). */
 export function ExpenseDetailDialog({
   expense,
+  summary,
   onOpenChange,
   onChanged,
   onEdit,
 }: {
   expense: ExpenseOut | null;
+  /** The budget shown on the page, to warn before an over-budget approval. */
+  summary: BudgetSummaryOut | null;
   onOpenChange: (open: boolean) => void;
   onChanged: (expense: ExpenseOut) => void;
   onEdit: (expense: ExpenseOut) => void;
@@ -85,6 +89,7 @@ export function ExpenseDetailDialog({
           <Detail
             key={`${expense.id}-${expense.status}`}
             expense={expense}
+            summary={summary}
             onChanged={onChanged}
             onEdit={onEdit}
           />
@@ -96,10 +101,12 @@ export function ExpenseDetailDialog({
 
 function Detail({
   expense: e,
+  summary,
   onChanged,
   onEdit,
 }: {
   expense: ExpenseOut;
+  summary: BudgetSummaryOut | null;
   onChanged: (expense: ExpenseOut) => void;
   onEdit: (expense: ExpenseOut) => void;
 }) {
@@ -113,22 +120,22 @@ function Detail({
   const [paidAt, setPaidAt] = useState(new Date().toISOString().slice(0, 10));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const overrun = e.status === "pending" ? mockOverrun(e) : 0;
-  const viewer = {
-    id: me.id,
-    finance,
-    card: {
-      id: me.id,
-      firstname: me.firstname,
-      name: me.name,
-      username: me.username,
-    },
-  };
+  // What approving would take past the category's remaining budget; the
+  // backend asks for a note then, this only warns ahead.
+  const remaining =
+    summary?.fiscal_year === e.fiscal_year
+      ? summary.categories.find((c) => c.category_id === e.category_id)
+          ?.remaining_cents
+      : undefined;
+  const overrun =
+    e.status === "pending" && remaining !== undefined
+      ? Math.max(0, e.amount_cents - remaining)
+      : 0;
 
-  async function run(d: Parameters<typeof mockDecide>[2]) {
+  async function run(d: Decision) {
     setBusy(true);
     setError(null);
-    const res = await mockDecide(viewer, e.id, d);
+    const res = await decideExpense(e.id, d);
     setBusy(false);
     if (res.ok) onChanged(res.data);
     else setError(res.error);
@@ -173,7 +180,13 @@ function Detail({
             {format(new Date(e.spent_on), "d MMM yyyy", { locale: fr })}
           </Field>
         )}
-        {e.event && <Field label="Évènement">{e.event.title}</Field>}
+        {e.event_id && (
+          <Field label="Évènement">
+            <a className="underline" href={`/event/${e.event_id}`}>
+              Voir l’évènement
+            </a>
+          </Field>
+        )}
         {e.reason && (
           <div className="sm:col-span-3">
             <Field label="Motif">{e.reason}</Field>
@@ -217,16 +230,20 @@ function Detail({
               <li key={r.id} className="overflow-hidden rounded-md border">
                 {INLINE.test(r.content_type) &&
                 r.content_type !== "application/pdf" ? (
-                  <a href={r.url} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={receiptUrl(r.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     <UserImage
-                      src={r.url}
+                      src={receiptUrl(r.id)}
                       alt={r.filename}
                       className="aspect-[3/4] w-full bg-white object-contain"
                     />
                   </a>
                 ) : (
                   <a
-                    href={r.url}
+                    href={receiptUrl(r.id)}
                     download={r.filename}
                     className="flex aspect-[3/4] flex-col items-center justify-center gap-1 bg-muted/40 p-2 text-center text-xs hover:bg-muted"
                   >
@@ -367,7 +384,7 @@ function Detail({
           </>
         ) : (
           <>
-            {own && e.status === "pending" && (
+            {e.can_edit && (
               <>
                 <Button
                   variant="ghost"
@@ -381,7 +398,7 @@ function Detail({
                 </Button>
               </>
             )}
-            {finance && !own && e.status === "pending" && (
+            {e.can_decide && e.status === "pending" && (
               <>
                 <Button variant="outline" onClick={() => setMode("reject")}>
                   <X /> Refuser
@@ -391,7 +408,7 @@ function Detail({
                 </Button>
               </>
             )}
-            {finance && !own && e.status === "approved" && (
+            {e.can_decide && e.status === "approved" && (
               <Button onClick={() => setMode("pay")}>
                 <Wallet /> {e.kind === "reimbursement" ? "Rembourser" : "Payer"}
               </Button>

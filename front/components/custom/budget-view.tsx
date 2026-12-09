@@ -16,7 +16,6 @@ import {
   statusLabel,
 } from "@/components/custom/expense-detail-dialog";
 import { ExpenseSheet } from "@/components/custom/expense-sheet";
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -27,18 +26,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fiscalYearLabel, formatCents } from "@/lib/finance";
 import {
-  currentFiscalYear,
-  mockCategories,
-  mockExpenses,
-  mockExportCsv,
-  mockSummary,
-} from "@/lib/mock/expenses";
+  budgetSummary,
+  listCategories,
+  listExpenses,
+} from "@/lib/actions/expenses";
+import { fiscalYearLabel, formatCents } from "@/lib/finance";
 import { FINANCE_ROLES, fullName, hasRole } from "@/lib/roles";
 import type {
   BudgetLine,
   BudgetSummaryOut,
+  ExpenseCategoryOut,
   ExpenseKind,
   ExpenseOut,
   ExpenseStatus,
@@ -46,18 +44,26 @@ import type {
 import { cn } from "@/lib/utils";
 
 const PAGE = 8;
-const START_MONTH = 9;
 type Tab = "todo" | "history" | "mine";
 
 /**
  * /budget (#276, #279, #281): submitters plan with the summary and follow
  * "Mes demandes"; finance roles also decide, see income and the balance, and
- * export for the accountant. Mock data until #274 / #275 merge.
+ * export for the accountant.
  */
-export function BudgetView() {
+export function BudgetView({
+  currentYear,
+  startMonth,
+}: {
+  /** The fiscal year today, from `GET /finance/fiscal-year`. */
+  currentYear: number;
+  startMonth: number;
+}) {
   const me = useAuth();
   const finance = hasRole(me, ...FINANCE_ROLES);
-  const [fy, setFy] = useState(currentFiscalYear);
+  const [fy, setFy] = useState(currentYear);
+  const [categories, setCategories] = useState<ExpenseCategoryOut[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<BudgetSummaryOut | null>(null);
   const [scope, setScope] = useState<string>("total");
   const [tab, setTab] = useState<Tab>(finance ? "todo" : "mine");
@@ -79,58 +85,46 @@ export function BudgetView() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger
   useEffect(() => {
     let live = true;
-    mockSummary(fy, finance).then((s) => live && setSummary(s));
+    budgetSummary(fy).then((res) => {
+      if (!live) return;
+      if (res.ok) setSummary(res.data);
+      else setError(res.error);
+    });
+    listCategories().then((res) => live && res.ok && setCategories(res.data));
     return () => {
       live = false;
     };
-  }, [fy, finance, version]);
+  }, [fy, version]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger
   useEffect(() => {
     let live = true;
-    mockExpenses(
-      {
-        id: me.id,
-        finance,
-        card: {
-          id: me.id,
-          firstname: me.firstname,
-          name: me.name,
-          username: me.username,
-        },
-      },
-      {
-        fiscalYear: fy,
-        status: tab === "todo" ? "open" : filters.status,
-        kind: filters.kind,
-        categoryId: filters.category,
-        mine: tab === "mine",
-        offset,
-        limit: PAGE,
+    listExpenses({
+      fiscalYear: fy,
+      status: tab === "todo" ? "pending" : filters.status,
+      kind: filters.kind,
+      categoryId: filters.category,
+      mine: tab === "mine",
+      offset,
+      limit: PAGE,
+    }).then((res) => {
+      if (!live) return;
+      if (res.ok) setRows(res.data);
+      else {
+        setRows({ items: [], total: 0 });
+        setError(res.error);
       }
-    ).then((r) => live && setRows(r));
+    });
     return () => {
       live = false;
     };
-  }, [fy, tab, filters, offset, version, me, finance]);
+  }, [fy, tab, filters, offset, version]);
 
   const refresh = () => setVersion((v) => v + 1);
   const line: BudgetLine | undefined =
     scope === "total"
       ? summary?.total
       : summary?.categories.find((c) => String(c.category_id) === scope);
-
-  function exportCsv() {
-    const blob = new Blob([`﻿${mockExportCsv(fy)}`], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `depenses-${fiscalYearLabel(fy, START_MONTH)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
 
   const columns: DataTableColumn<ExpenseOut>[] = [
     {
@@ -201,11 +195,15 @@ export function BudgetView() {
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <Card>
         <CardContent className="flex flex-col gap-4 p-4 md:p-6">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-lg font-semibold">Budget</h1>
-            <NotWired issue={274} />
             <Select
               value={String(fy)}
               onValueChange={(v) => {
@@ -218,10 +216,10 @@ export function BudgetView() {
               </SelectTrigger>
               <SelectContent>
                 {[0, 1, 2].map((n) => {
-                  const y = currentFiscalYear() - n;
+                  const y = currentYear - n;
                   return (
                     <SelectItem key={y} value={String(y)}>
-                      {fiscalYearLabel(y, START_MONTH)}
+                      {fiscalYearLabel(y, startMonth)}
                     </SelectItem>
                   );
                 })}
@@ -272,8 +270,10 @@ export function BudgetView() {
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
             <CardTitle className="text-base">Recettes et solde</CardTitle>
-            <Button variant="outline" size="sm" onClick={exportCsv}>
-              <FileSpreadsheet /> Export comptable (CSV)
+            <Button variant="outline" size="sm" asChild>
+              <a href={`/api/expense/export?fiscal_year=${fy}`} download>
+                <FileSpreadsheet /> Export comptable (CSV)
+              </a>
             </Button>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -369,7 +369,7 @@ export function BudgetView() {
                   value={
                     filters.category ? String(filters.category) : undefined
                   }
-                  options={mockCategories().map((c) => [String(c.id), c.name])}
+                  options={categories.map((c) => [String(c.id), c.name])}
                   onChange={(v) => {
                     setFilters((f) => ({
                       ...f,
@@ -428,6 +428,7 @@ export function BudgetView() {
 
       <ExpenseDetailDialog
         expense={selected}
+        summary={summary}
         onOpenChange={(v) => !v && setSelected(null)}
         onChanged={(e) => {
           setSelected(e);
@@ -439,6 +440,7 @@ export function BudgetView() {
         }}
       />
       <ExpenseSheet
+        categories={categories}
         open={sheet !== null}
         onOpenChange={(v) => !v && setSheet(null)}
         expense={sheet?.expense}

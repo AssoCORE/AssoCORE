@@ -478,7 +478,7 @@ export type SharedFolderIn = {
   roles: SharedFolderGrant[];
 };
 
-// --- F12 expenses and budget (#274 / #275, not merged yet) ---
+// --- F12 expenses and budget (back/app/schemas/expenses.py, budget.py) ---
 
 export type ExpenseKind = "purchase" | "reimbursement";
 export type ExpenseStatus =
@@ -488,13 +488,13 @@ export type ExpenseStatus =
   | "paid"
   | "canceled";
 
-/** Through the BFF: `GET /expense/receipt/{id}` checks access. */
+/** Served by `GET /expense/receipt/{id}`, which checks access. */
 export type ReceiptOut = {
   id: number;
   filename: string;
   content_type: string;
   size: number;
-  url: string;
+  created_at: string;
 };
 
 /** One row of `GET /expense/` (a `Page`). Money is integer cents, EUR. */
@@ -510,7 +510,7 @@ export type ExpenseOut = {
   reason: string;
   amount_cents: number;
   spent_on: string | null;
-  event: { id: number; title: string } | null;
+  event_id: number | null;
   fiscal_year: number;
   status: ExpenseStatus;
   decided_by: MemberCard | null;
@@ -520,6 +520,11 @@ export type ExpenseOut = {
   payment_reference: string | null;
   receipts: ReceiptOut[];
   created_at: string;
+  updated_at: string;
+  /** The requester, while it's pending. */
+  can_edit: boolean;
+  /** A finance role, never on one's own request. */
+  can_decide: boolean;
 };
 
 /** `POST /expense/` and `PUT /expense/{id}`; receipts are uploaded separately. */
@@ -547,7 +552,10 @@ export type BudgetLine = {
   remaining_cents: number;
 };
 
-/** `GET /budget/summary?fiscal_year=`; `income` and `balance` for finance roles only. */
+/**
+ * `GET /budget/summary?fiscal_year=` as the page shows it (the action renames
+ * the backend's fields); `income` and `balance` for finance roles only.
+ */
 export type BudgetSummaryOut = {
   fiscal_year: number;
   categories: ({ category_id: number; name: string } & BudgetLine)[];

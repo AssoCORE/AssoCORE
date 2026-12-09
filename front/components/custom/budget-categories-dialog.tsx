@@ -1,7 +1,7 @@
 "use client";
 
 import { Archive, ArchiveRestore, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { eurosToCents } from "@/components/custom/expense-sheet";
 import { Button } from "@/components/ui/button";
@@ -14,12 +14,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
-  mockAllocation,
-  mockCategories,
-  mockDeleteCategory,
-  mockSaveCategory,
-  mockSetAllocation,
-} from "@/lib/mock/expenses";
+  budgetSummary,
+  deleteCategory,
+  listCategories,
+  saveCategory,
+  setAllocation,
+} from "@/lib/actions/expenses";
 import type { ExpenseCategoryOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -60,26 +60,43 @@ function Editor({
   fiscalYear: number;
   onChanged: () => void;
 }) {
-  const [categories, setCategories] =
-    useState<ExpenseCategoryOut[]>(mockCategories);
-  const [amounts, setAmounts] = useState<Record<number, string>>(() =>
-    Object.fromEntries(
-      mockCategories().map((c) => [
-        c.id,
-        toEuros(mockAllocation(c.id, fiscalYear)),
-      ])
-    )
-  );
-  const [names, setNames] = useState<Record<number, string>>(() =>
-    Object.fromEntries(mockCategories().map((c) => [c.id, c.name]))
-  );
+  const [categories, setCategories] = useState<ExpenseCategoryOut[]>([]);
+  const [amounts, setAmounts] = useState<Record<number, string>>({});
+  const [names, setNames] = useState<Record<number, string>>({});
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  // Every category, archived ones too, with this year's allocations.
+  useEffect(() => {
+    let live = true;
+    Promise.all([listCategories(true), budgetSummary(fiscalYear)]).then(
+      ([cats, summary]) => {
+        if (!live) return;
+        if (!cats.ok) return setError(cats.error);
+        const allocated = new Map(
+          (summary.ok ? summary.data.categories : []).map((c) => [
+            c.category_id,
+            c.allocated_cents,
+          ])
+        );
+        setCategories(cats.data);
+        setNames(Object.fromEntries(cats.data.map((c) => [c.id, c.name])));
+        setAmounts(
+          Object.fromEntries(
+            cats.data.map((c) => [c.id, toEuros(allocated.get(c.id) ?? 0)])
+          )
+        );
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [fiscalYear]);
 
   async function rename(c: ExpenseCategoryOut) {
     const name = names[c.id]?.trim();
     if (!name || name === c.name) return;
-    const res = await mockSaveCategory({ id: c.id, name });
+    const res = await saveCategory({ id: c.id, name });
     if (!res.ok) {
       setError(res.error);
       setNames((n) => ({ ...n, [c.id]: c.name }));
@@ -93,30 +110,27 @@ function Editor({
     const cents = eurosToCents(amounts[c.id] ?? "");
     if (cents === null) return setError(`Montant invalide pour « ${c.name} ».`);
     setError(null);
-    await mockSetAllocation(c.id, fiscalYear, cents);
+    const res = await setAllocation(c.id, fiscalYear, cents);
+    if (!res.ok) return setError(res.error);
     onChanged();
   }
 
   async function toggleArchive(c: ExpenseCategoryOut) {
-    const res = await mockSaveCategory({
-      id: c.id,
-      name: c.name,
-      archived: !c.archived,
-    });
-    if (res.ok)
-      setCategories((cur) => cur.map((x) => (x.id === c.id ? res.data : x)));
+    const res = await saveCategory({ id: c.id, archived: !c.archived });
+    if (!res.ok) return setError(res.error);
+    setCategories((cur) => cur.map((x) => (x.id === c.id ? res.data : x)));
     onChanged();
   }
 
   async function remove(c: ExpenseCategoryOut) {
-    const res = await mockDeleteCategory(c.id);
+    const res = await deleteCategory(c.id);
     if (!res.ok) return setError(res.error);
     setCategories((cur) => cur.filter((x) => x.id !== c.id));
     onChanged();
   }
 
   async function add() {
-    const res = await mockSaveCategory({ name: newName.trim() });
+    const res = await saveCategory({ name: newName.trim() });
     if (!res.ok) return setError(res.error);
     setCategories((cur) => [...cur, res.data]);
     setNames((n) => ({ ...n, [res.data.id]: res.data.name }));

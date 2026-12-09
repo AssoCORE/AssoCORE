@@ -3,7 +3,6 @@
 import { Paperclip, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,15 +22,24 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { formatBytes } from "@/lib/format";
 import {
-  mockCategories,
-  mockSaveExpense,
-  RECEIPT_MAX_BYTES,
-  RECEIPTS_MAX,
-} from "@/lib/mock/expenses";
-import { FINANCE_ROLES, hasRole } from "@/lib/roles";
-import type { ExpenseKind, ExpenseOut, ReceiptOut } from "@/lib/types";
+  deleteReceipt,
+  getExpense,
+  saveExpense,
+  uploadReceipt,
+} from "@/lib/actions/expenses";
+import { RECEIPT_MAX_BYTES, RECEIPTS_MAX } from "@/lib/expenses";
+import { formatBytes } from "@/lib/format";
+import type {
+  ExpenseCategoryOut,
+  ExpenseKind,
+  ExpenseOut,
+  ReceiptOut,
+} from "@/lib/types";
+
+/** A receipt already on the request, or a file picked here and sent on save. */
+type DraftReceipt = Omit<ReceiptOut, "created_at"> & { file?: File };
+
 import { cn } from "@/lib/utils";
 
 const kindInfo: Record<ExpenseKind, { label: string; help: string }> = {
@@ -54,11 +62,13 @@ export function eurosToCents(raw: string) {
 
 /** New request or edit of a pending one (#277). */
 export function ExpenseSheet({
+  categories,
   open,
   onOpenChange,
   expense,
   onSaved,
 }: {
+  categories: ExpenseCategoryOut[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   expense?: ExpenseOut;
@@ -78,6 +88,7 @@ export function ExpenseSheet({
         </SheetHeader>
         {open && (
           <ExpenseForm
+            allCategories={categories}
             expense={expense}
             onSaved={onSaved}
             onCancel={() => onOpenChange(false)}
@@ -89,15 +100,16 @@ export function ExpenseSheet({
 }
 
 function ExpenseForm({
+  allCategories,
   expense,
   onSaved,
   onCancel,
 }: {
+  allCategories: ExpenseCategoryOut[];
   expense?: ExpenseOut;
   onSaved: (expense: ExpenseOut) => void;
   onCancel: () => void;
 }) {
-  const me = useAuth();
   const ids = {
     title: useId(),
     reason: useId(),
@@ -106,7 +118,7 @@ function ExpenseForm({
     event: useId(),
   };
   const fileInput = useRef<HTMLInputElement>(null);
-  const categories = mockCategories().filter(
+  const categories = allCategories.filter(
     (c) => !c.archived || c.id === expense?.category_id
   );
   const [kind, setKind] = useState<ExpenseKind>(expense?.kind ?? "purchase");
@@ -120,9 +132,9 @@ function ExpenseForm({
   );
   const [spentOn, setSpentOn] = useState(expense?.spent_on ?? "");
   const [eventId, setEventId] = useState(
-    expense?.event ? String(expense.event.id) : ""
+    expense?.event_id ? String(expense.event_id) : ""
   );
-  const [receipts, setReceipts] = useState<ReceiptOut[]>(
+  const [receipts, setReceipts] = useState<DraftReceipt[]>(
     expense?.receipts ?? []
   );
   const [error, setError] = useState<string | null>(null);
@@ -131,7 +143,7 @@ function ExpenseForm({
   function addFiles(files: FileList | null) {
     if (!files) return;
     const rejected: string[] = [];
-    const added: ReceiptOut[] = [];
+    const added: DraftReceipt[] = [];
     for (const file of Array.from(files)) {
       if (!/^(application\/pdf|image\/(png|jpeg|webp|heic))$/.test(file.type))
         rejected.push(`${file.name} (PDF ou photo uniquement)`);
@@ -143,7 +155,7 @@ function ExpenseForm({
           filename: file.name,
           content_type: file.type,
           size: file.size,
-          url: URL.createObjectURL(file),
+          file,
         });
     }
     const room = RECEIPTS_MAX - receipts.length;
@@ -164,17 +176,7 @@ function ExpenseForm({
       return setError("Une note de frais doit avoir au moins un justificatif.");
     setError(null);
     setBusy(true);
-    const res = await mockSaveExpense(
-      {
-        id: me.id,
-        finance: hasRole(me, ...FINANCE_ROLES),
-        card: {
-          id: me.id,
-          firstname: me.firstname,
-          name: me.name,
-          username: me.username,
-        },
-      },
+    const res = await saveExpense(
       {
         kind,
         category_id: Number(categoryId),
@@ -184,12 +186,34 @@ function ExpenseForm({
         spent_on: spentOn || null,
         event_id: eventId ? Number(eventId) : null,
       },
-      receipts,
       expense?.id
     );
+    if (!res.ok) {
+      setBusy(false);
+      return setError(res.error);
+    }
+    // Receipts go once the request exists: removed ones first, then new files.
+    const kept = new Set(receipts.map((r) => r.id));
+    const problems: string[] = [];
+    for (const old of expense?.receipts ?? [])
+      if (!kept.has(old.id)) {
+        const del = await deleteReceipt(old.id);
+        if (!del.ok) problems.push(`${old.filename} : ${del.error}`);
+      }
+    for (const r of receipts)
+      if (r.file) {
+        const form = new FormData();
+        form.append("file", r.file);
+        const up = await uploadReceipt(res.data.id, form);
+        if (!up.ok) problems.push(`${r.filename} : ${up.error}`);
+      }
+    const fresh = await getExpense(res.data.id);
     setBusy(false);
-    if (res.ok) onSaved(res.data);
-    else setError(res.error);
+    if (problems.length) {
+      setError(`Demande enregistrée, mais : ${problems.join(" ; ")}`);
+      return;
+    }
+    onSaved(fresh.ok ? fresh.data : res.data);
   }
 
   return (
