@@ -12,10 +12,11 @@ purge at each run), so a change applies at the next run without a restart.
 
 import logging
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, get_args
 
-from annotated_types import Ge, Le
+from annotated_types import Ge, Le, MaxLen
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
+from pydantic.fields import FieldInfo
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -205,6 +206,62 @@ class AppSettings(BaseModel):
         le=30,
         description="Accounting records (payments, paid expenses and their receipts) are deleted this many years after the end of their fiscal year. The law requires at least 10",
     )
+    # The association's identity, printed on every document (F10) and copied into
+    # it when it is issued: changing them never changes an issued document.
+    association_name: str | None = Field(
+        None,
+        min_length=1,
+        max_length=200,
+        description="The association's legal name, printed on its receipts and invoices",
+    )
+    association_address: str | None = Field(
+        None,
+        min_length=1,
+        max_length=500,
+        description="The association's postal address (its registered office), printed on its documents",
+    )
+    association_rna: str | None = Field(
+        None,
+        pattern=r"^W\d{9}$",
+        description="The association's RNA number (W followed by 9 digits), from its declaration at the prefecture",
+    )
+    association_siret: str | None = Field(
+        None,
+        pattern=r"^\d{14}$",
+        description="The association's SIRET (14 digits), if it has one",
+    )
+    legal_vat_mention: str | None = Field(
+        "TVA non applicable, art. 293 B du CGI",
+        min_length=1,
+        max_length=300,
+        description="The VAT mention printed on documents: no VAT is computed. Ask the accountant which one applies",
+    )
+    invoice_payment_terms: str | None = Field(
+        None,
+        min_length=1,
+        max_length=1000,
+        description="Payment terms printed on invoices: between businesses, the late-payment penalty rate and the 40 € fixed recovery indemnity are mandatory",
+    )
+    bank_iban: str | None = Field(
+        None,
+        pattern=r"^[A-Z]{2}\d{2}[A-Z0-9 ]{10,40}$",
+        description="The association's IBAN, printed on invoices for bank transfers",
+    )
+    bank_bic: str | None = Field(
+        None,
+        pattern=r"^[A-Z0-9]{8}([A-Z0-9]{3})?$",
+        description="The association's BIC, printed on invoices next to the IBAN",
+    )
+    # Set by POST/DELETE /settings/logo, never by PUT (INTERNAL below).
+    association_logo_path: str | None = Field(
+        None,
+        max_length=255,
+        description="The association's logo, printed on its documents. Uploaded on its own route",
+    )
+
+
+# Keys the PUT body can't set: another route writes them.
+INTERNAL = frozenset({"association_logo_path"})
 
 
 def _bounds(name: str) -> tuple[Any, Any]:
@@ -221,17 +278,36 @@ class SettingInfo(BaseModel):
     default: Any
     min: Any
     max: Any
+    # For text: the longest value accepted.
+    max_length: int | None = None
     description: str
+    # Set on its own route, not by PUT /settings/.
+    read_only: bool = False
 
 
 def settings_info() -> dict[str, SettingInfo]:
     info = {}
     for name, field in AppSettings.model_fields.items():
         lo, hi = _bounds(name)
+        max_length = next(
+            (m.max_length for m in field.metadata if isinstance(m, MaxLen)), None
+        )
         info[name] = SettingInfo(
-            default=field.default, min=lo, max=hi, description=field.description or ""
+            default=field.default,
+            min=lo,
+            max=hi,
+            max_length=max_length,
+            description=field.description or "",
+            read_only=name in INTERNAL,
         )
     return info
+
+
+def _optional(field: FieldInfo) -> tuple[Any, FieldInfo]:
+    """The field, defaulting to None and accepting it, with all its constraints."""
+    copy = FieldInfo.merge_field_infos(field, default=None)
+    annotation = field.annotation
+    return (annotation if type(None) in get_args(annotation) else annotation | None), copy
 
 
 # The PUT body: every key optional. A key left out is unchanged; `null` resets
@@ -240,16 +316,9 @@ SettingsUpdate = create_model(
     "SettingsUpdate",
     __config__=ConfigDict(extra="forbid", strict=True),
     **{
-        name: (
-            field.annotation | None,
-            Field(
-                None,
-                ge=_bounds(name)[0],
-                le=_bounds(name)[1],
-                description=field.description,
-            ),
-        )
+        name: _optional(field)
         for name, field in AppSettings.model_fields.items()
+        if name not in INTERNAL
     },
 )
 
