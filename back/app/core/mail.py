@@ -17,6 +17,7 @@ enumeration safety.
 
 import logging
 import os
+from dataclasses import dataclass
 from email.message import EmailMessage
 
 log = logging.getLogger(__name__)
@@ -32,6 +33,13 @@ MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME", "AssoCORE")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
 
 
+@dataclass(frozen=True)
+class Attachment:
+    filename: str
+    data: bytes
+    content_type: str = "application/octet-stream"
+
+
 async def send_mail(
     to: str,
     subject: str,
@@ -39,6 +47,7 @@ async def send_mail(
     html: str | None = None,
     *,
     purpose: str = "mail",
+    attachments: list[Attachment] | None = None,
 ) -> bool:
     """Send an email. Returns True on success, False otherwise. Never raises.
 
@@ -55,6 +64,11 @@ async def send_mail(
     msg.set_content(body)
     if html:
         msg.add_alternative(html, subtype="html")
+    for a in attachments or ():
+        maintype, _, subtype = a.content_type.partition("/")
+        msg.add_attachment(
+            a.data, maintype=maintype, subtype=subtype or "octet-stream", filename=a.filename
+        )
 
     try:
         import aiosmtplib
