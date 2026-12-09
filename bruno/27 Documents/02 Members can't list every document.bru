@@ -1,0 +1,25 @@
+meta {
+  name: Members can't list every document
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/document/
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  The full list, filterable by type, status, fiscal year and number or name, is for the treasurer and admins.
+}

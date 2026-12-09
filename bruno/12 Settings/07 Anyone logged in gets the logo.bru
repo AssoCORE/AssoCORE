@@ -1,0 +1,26 @@
+meta {
+  name: Anyone logged in gets the logo
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/settings/logo
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("the image", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-type"]).to.match(/^image\/(jpeg|png)/);
+  });
+}
+
+docs {
+  For the app's header and the document previews.
+}
