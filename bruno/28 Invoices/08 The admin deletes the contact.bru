@@ -1,0 +1,21 @@
+meta {
+  name: The admin deletes the contact
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/billing-contact/{{contactId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  Invoices already issued to a contact keep its details.
+}

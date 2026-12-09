@@ -1,0 +1,26 @@
+meta {
+  name: The admin uploads the tax receipts' signature
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/settings/signature
+  body: multipartForm
+  auth: inherit
+}
+
+body:multipart-form {
+  file: @file(fixtures/photo-with-gps.jpg)
+}
+
+tests {
+  test("stored as JPEG or PNG", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.values.tax_receipt_signature_path).to.match(/\.(jpg|png)$/);
+  });
+}
+
+docs {
+  Printed on tax receipts. Re-encoded without metadata and stored in the admin Nextcloud (needs Nextcloud).
+}

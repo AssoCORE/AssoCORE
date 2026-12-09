@@ -1,0 +1,28 @@
+meta {
+  name: A tax receipt needs a recorded donation
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/document/payment/2147483647/tax-receipt
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "address": "1 rue du Don\n75001 Paris",
+    "is_company": false
+  }
+}
+
+tests {
+  test("answers 404", function () {
+    expect(res.status).to.equal(404);
+  });
+}
+
+docs {
+  Treasurers issue a donation's tax receipt (reçu fiscal, CERFA 11580) by hand when `tax_receipts_enabled` is on; a donor who asked for one on the form gets it automatically. One per donation: a second answers 409.
+}
