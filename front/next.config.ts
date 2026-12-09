@@ -2,9 +2,17 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone", // Enable standalone output for Docker deployment
-  // Where the backend sends a payer back from Stripe Checkout, or links a member
-  // to (back/app/core/dues.py LINK, payment_requests.link): both live on the
-  // profile. The query (`?paid=1`) passes through.
+  turbopack: {
+    resolveAlias: {
+      // swagger-ui-react's browser build imports swagger-client's ES modules,
+      // which import apidom's. Turbopack resolves apidom's re-exported elements
+      // straight to their files and skips the module that attaches `refract`
+      // (listed in its sideEffects), so an OpenAPI 3.1 spec, FastAPI's, crashes
+      // with "OpenApi3_1Element.refract is not a function". The CommonJS build
+      // requires apidom whole, registration included.
+      "swagger-client/es/*": "swagger-client/lib/*",
+    },
+  },
   async redirects() {
     return [
       { source: "/membership", destination: "/profile", permanent: false },

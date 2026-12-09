@@ -19,7 +19,7 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, shadcn/ui. `@/` is the
 - The layout guards, `(protected)/layout.tsx` and `(protected)/(admin)/layout.tsx`, are UX only: the backend
   enforces access by itself.
 - `lib/auth/schemas.ts` mirrors the backend's password, phone and email validation exactly, so zod errors match
-  the server's 422s. `lib/roles.ts` mirrors its role names: add a role there once.
+  the server's 422s. `lib/auth/roles.ts` mirrors its role names.
 
 ## Tooling
 
