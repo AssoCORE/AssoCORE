@@ -93,6 +93,15 @@ async def test_defaults_without_rows(client):
         "payment_request_retention_months": 12,
         "donation_message_retention_months": 12,
         "accounting_retention_years": 10,
+        "association_name": None,
+        "association_address": None,
+        "association_rna": None,
+        "association_siret": None,
+        "legal_vat_mention": "TVA non applicable, art. 293 B du CGI",
+        "invoice_payment_terms": None,
+        "bank_iban": None,
+        "bank_bic": None,
+        "association_logo_path": None,
     }
     info = body["info"]["reminder_retention_days"]
     assert (info["default"], info["min"], info["max"]) == (30, 1, 3650)
@@ -160,6 +169,11 @@ async def test_member_cannot_change_settings(client, db_session):
         {"reminder_retention_days": True},
         {"reminder_retention_days": 7.5},
         {"unknown_key": 1},
+        {"association_siret": "1234"},  # 14 digits
+        {"association_rna": "123456789"},  # W and 9 digits
+        {"association_name": "x" * 201},  # max_length carries over to PUT
+        {"association_name": ""},
+        {"association_logo_path": "AssoCORE/x.png"},  # set by /settings/logo only
     ],
 )
 async def test_out_of_bounds_and_unknown_values_are_refused(client, db_session, body):
@@ -406,3 +420,110 @@ async def test_nextcloud_retention_is_bounded(client, db_session):
             headers=_auth(tokens),
         )
         assert resp.status_code == 422, value
+
+
+# --- the association's identity (F10) ---
+
+
+async def test_identity_is_set_and_reset(client, db_session):
+    _, tokens = await _admin(client, db_session, "set_identity")
+    body = {
+        "association_name": "Les Amis",
+        "association_address": "1 rue de la Paix\n75002 Paris",
+        "association_rna": "W751234567",
+        "association_siret": "12345678901234",
+        "bank_iban": "FR76 3000 6000 0112 3456 7890 189",
+        "bank_bic": "AGRIFRPP",
+        "legal_vat_mention": "TVA non applicable",
+    }
+    resp = await client.put("/settings/", json=body, headers=_auth(tokens))
+    assert resp.status_code == 200, resp.text
+    values = resp.json()["values"]
+    assert {k: values[k] for k in body} == body
+    info = resp.json()["info"]
+    assert info["association_name"]["max_length"] == 200
+    assert info["association_logo_path"]["read_only"] is True
+
+    resp = await client.put(
+        "/settings/", json={"legal_vat_mention": None}, headers=_auth(tokens)
+    )
+    assert resp.json()["values"]["legal_vat_mention"] == (
+        "TVA non applicable, art. 293 B du CGI"
+    )
+
+
+@pytest.fixture
+def files(monkeypatch):
+    from app.core import app_files
+
+    store: dict[str, bytes] = {}
+
+    async def put(path, data):
+        store[path] = data
+
+    async def get(path):
+        return store[path]
+
+    async def remove(path):
+        store.pop(path, None)
+
+    for name, fn in (("put", put), ("get", get), ("remove", remove)):
+        monkeypatch.setattr(app_files, name, fn)
+    return store
+
+
+def _png(color="red") -> bytes:
+    import io
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (40, 20), color).save(out, "PNG")
+    return out.getvalue()
+
+
+async def test_the_logo_is_uploaded_replaced_and_removed(client, db_session, files):
+    _, tokens = await _admin(client, db_session, "set_logo")
+    _, member = await _register_and_login(client, "set_logo_member")
+    assert (await client.get("/settings/logo", headers=_auth(member))).status_code == 404
+
+    resp = await client.post(
+        "/settings/logo",
+        files={"file": ("logo.png", _png(), "image/png")},
+        headers=_auth(tokens),
+    )
+    assert resp.status_code == 200, resp.text
+    first = resp.json()["values"]["association_logo_path"]
+    assert first.startswith("AssoCORE/Branding/") and list(files) == [first]
+    got = await client.get("/settings/logo", headers=_auth(member))
+    assert got.status_code == 200 and got.content == files[first]
+
+    resp = await client.post(
+        "/settings/logo",
+        files={"file": ("logo.png", _png("blue"), "image/png")},
+        headers=_auth(tokens),
+    )
+    second = resp.json()["values"]["association_logo_path"]
+    assert list(files) == [second] != [first]
+
+    resp = await client.delete("/settings/logo", headers=_auth(tokens))
+    assert resp.json()["values"]["association_logo_path"] is None
+    assert files == {}
+
+
+async def test_only_admins_upload_a_logo_and_only_images(client, db_session, files):
+    _, member = await _register_and_login(client, "set_logo_m2")
+    resp = await client.post(
+        "/settings/logo",
+        files={"file": ("logo.png", _png(), "image/png")},
+        headers=_auth(member),
+    )
+    assert resp.status_code == 403
+    _, tokens = await _admin(client, db_session, "set_logo_a2")
+    resp = await client.post(
+        "/settings/logo",
+        files={"file": ("logo.png", b"not an image", "image/png")},
+        headers=_auth(tokens),
+    )
+    assert resp.status_code == 422
+    assert files == {}
