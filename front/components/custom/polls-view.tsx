@@ -4,18 +4,18 @@ import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
-import { NotWired } from "@/components/custom/not-wired";
 import { PageHeader } from "@/components/custom/page-header";
 import { PollCard } from "@/components/custom/poll-card";
 import { PollFormSheet } from "@/components/custom/poll-form-sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  mockClosePoll,
-  mockDeletePoll,
-  mockListPolls,
-  mockSavePoll,
-} from "@/lib/mock/polls";
+  closePoll,
+  deletePoll,
+  listPolls,
+  savePoll,
+} from "@/lib/actions/polls";
+import { setRealtimeTopics } from "@/lib/realtime";
 import {
   hasRole,
   ROLE_ADMIN,
@@ -34,14 +34,15 @@ export function PollsView({ highlight }: { highlight: number | null }) {
   const [polls, setPolls] = useState<PollOut[] | null>(null);
   const [version, setVersion] = useState(0);
   const [form, setForm] = useState<{ poll?: PollOut } | null>(null);
-  const viewer = { id: me.id, privileged: canCreate };
+  const [error, setError] = useState<string | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger
   useEffect(() => {
     let live = true;
-    mockListPolls(tab, { id: me.id, privileged: canCreate }).then((list) => {
+    listPolls(tab).then((res) => {
       if (!live) return;
-      setPolls(list);
+      setPolls(res.ok ? res.data : []);
+      setError(res.ok ? null : res.error);
       if (highlight)
         requestAnimationFrame(() =>
           document
@@ -52,7 +53,17 @@ export function PollsView({ highlight }: { highlight: number | null }) {
     return () => {
       live = false;
     };
-  }, [tab, version, highlight, me.id, canCreate]);
+  }, [tab, version, highlight]);
+
+  // Live results: each open poll shown is a topic of the stream.
+  const openIds = (polls ?? [])
+    .filter((p) => p.is_open)
+    .map((p) => `poll:${p.id}`)
+    .join(",");
+  useEffect(() => {
+    setRealtimeTopics("polls", openIds ? openIds.split(",") : []);
+    return () => setRealtimeTopics("polls", []);
+  }, [openIds]);
 
   const refresh = () => setVersion((v) => v + 1);
 
@@ -61,7 +72,7 @@ export function PollsView({ highlight }: { highlight: number | null }) {
       <PageHeader
         title={
           <span className="inline-flex flex-wrap items-center gap-2">
-            Sondages <NotWired issue={231} />
+            Sondages
           </span>
         }
         actions={
@@ -92,6 +103,11 @@ export function PollsView({ highlight }: { highlight: number | null }) {
         ))}
       </div>
 
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {polls === null ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Skeleton className="h-56" />
@@ -108,7 +124,6 @@ export function PollsView({ highlight }: { highlight: number | null }) {
               key={`${p.id}-${version}`}
               initial={p}
               highlighted={p.id === highlight}
-              canManage={canCreate}
               onEdit={(poll) => setForm({ poll })}
               onClose={async (poll) => {
                 if (
@@ -117,13 +132,15 @@ export function PollsView({ highlight }: { highlight: number | null }) {
                   )
                 )
                   return;
-                await mockClosePoll(poll.id, viewer);
+                const res = await closePoll(poll.id);
+                if (!res.ok) setError(res.error);
                 refresh();
               }}
               onDelete={async (poll) => {
                 if (!window.confirm("Supprimer ce sondage et tous ses votes ?"))
                   return;
-                await mockDeletePoll(poll.id);
+                const res = await deletePoll(poll.id);
+                if (!res.ok) setError(res.error);
                 refresh();
               }}
             />
@@ -136,22 +153,12 @@ export function PollsView({ highlight }: { highlight: number | null }) {
         onOpenChange={(v) => !v && setForm(null)}
         poll={form?.poll}
         onSubmit={async (body) => {
-          await mockSavePoll(
-            body,
-            {
-              ...viewer,
-              card: {
-                id: me.id,
-                firstname: me.firstname,
-                name: me.name,
-                username: me.username,
-              },
-            },
-            form?.poll?.id
-          );
+          const res = await savePoll(body, form?.poll?.id);
+          if (!res.ok) return res.error;
           setForm(null);
           setTab("open");
           refresh();
+          return null;
         }}
       />
     </div>

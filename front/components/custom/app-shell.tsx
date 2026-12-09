@@ -31,7 +31,7 @@ export function AppShell({
   const roleKey = me.roles.map((r) => r.name).join(",");
   useEffect(() => {
     const roles = roleKey.split(",").filter(Boolean);
-    setRealtimeTopics(["feed:all", ...roles.map((r) => `feed:${r}`)]);
+    setRealtimeTopics("feed", ["feed:all", ...roles.map((r) => `feed:${r}`)]);
   }, [roleKey]);
   useNotificationToasts();
   return (

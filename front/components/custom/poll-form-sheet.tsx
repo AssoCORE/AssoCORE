@@ -75,7 +75,8 @@ export function PollFormSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   poll?: PollOut;
-  onSubmit: (body: PollCreate) => Promise<void>;
+  /** Resolves to an error to show, or null once saved. */
+  onSubmit: (body: PollCreate) => Promise<string | null>;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -107,7 +108,8 @@ function PollForm({
   onCancel,
 }: {
   poll?: PollOut;
-  onSubmit: (body: PollCreate) => Promise<void>;
+  /** Resolves to an error to show, or null once saved. */
+  onSubmit: (body: PollCreate) => Promise<string | null>;
   onCancel: () => void;
 }) {
   const ids = { q: useId(), d: useId(), max: useId(), close: useId() };
@@ -146,7 +148,7 @@ function PollForm({
       return setError("La date de clôture doit être dans le futur.");
     setError(null);
     setBusy(true);
-    await onSubmit({
+    const failed = await onSubmit({
       question: question.trim(),
       description: description.trim() || null,
       mode,
@@ -159,6 +161,7 @@ function PollForm({
       options: filled,
     });
     setBusy(false);
+    setError(failed);
   }
 
   return (

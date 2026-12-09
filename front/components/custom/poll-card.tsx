@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { useState, useTransition } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,7 +39,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useRealtime } from "@/hooks/use-realtime";
-import { mockGetPoll, mockVote } from "@/lib/mock/polls";
+import { getPoll, vote } from "@/lib/actions/polls";
 import { fullName, labelOf } from "@/lib/roles";
 import type { PollMode, PollOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -71,51 +70,48 @@ export const modeInfo: Record<
 export function PollCard({
   initial,
   highlighted,
-  canManage,
   onEdit,
   onClose,
   onDelete,
 }: {
   initial: PollOut;
   highlighted?: boolean;
-  /** Creator, staff, communication, admin. */
-  canManage: boolean;
   onEdit: (poll: PollOut) => void;
   onClose: (poll: PollOut) => void;
   onDelete: (poll: PollOut) => void;
 }) {
-  const me = useAuth();
-  const viewer = { id: me.id, privileged: canManage };
   const [poll, setPoll] = useState(initial);
-  const [choice, setChoice] = useState<number[]>(initial.my_votes ?? []);
+  const canManage = poll.can_manage;
+  const [choice, setChoice] = useState<number[]>(initial.my_votes);
   const [changing, setChanging] = useState(false);
   const [confirmFinal, setConfirmFinal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const closed = poll.closed_at !== null;
+  const closed = !poll.is_open;
   const anonymous = poll.mode === "anonymous";
-  const canVote = !closed && (!poll.has_voted || (changing && !anonymous));
+  const canVote =
+    poll.can_vote && (!poll.has_voted || (changing && !anonymous));
+  // Options can't change once someone voted (the server answers 409).
+  const locked = (poll.voters_count ?? 0) > 0;
   const single = poll.max_choices === 1;
   const total = poll.options.reduce((s, o) => s + (o.count ?? 0), 0);
   const Mode = modeInfo[poll.mode];
 
   // `poll.updated` is only an invalidation: refetch and let the rules apply.
   // Anonymous polls publish nothing per vote, only `poll.closed`.
+  const refetch = () =>
+    startTransition(async () => {
+      const fresh = await getPoll(poll.id);
+      if (fresh.ok) setPoll(fresh.data);
+    });
   useRealtime(
     ["poll"],
     (e) => {
-      if ((e.data as { id?: number })?.id !== poll.id) return;
-      startTransition(async () => {
-        const fresh = await mockGetPoll(poll.id, viewer);
-        if (fresh) setPoll(fresh);
-      });
+      if ((e.data as { poll_id?: number })?.poll_id !== poll.id) return;
+      if (e.name !== "poll.deleted") refetch();
     },
-    () =>
-      startTransition(async () => {
-        const fresh = await mockGetPoll(poll.id, viewer);
-        if (fresh) setPoll(fresh);
-      })
+    refetch
   );
 
   function toggle(id: number, on: boolean) {
@@ -130,12 +126,12 @@ export function PollCard({
   function submit() {
     setConfirmFinal(false);
     startTransition(async () => {
-      const res = await mockVote(poll.id, choice, viewer);
+      const res = await vote(poll.id, choice);
       if (!res.ok) {
         setError(res.error);
         return;
       }
-      setPoll(res.poll);
+      setPoll(res.data);
       setChanging(false);
     });
   }
@@ -195,11 +191,11 @@ export function PollCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem
-                disabled={poll.locked || closed}
+                disabled={locked || closed}
                 onSelect={() => onEdit(poll)}
               >
                 <Pencil />
-                {poll.locked
+                {locked
                   ? "Modification impossible (déjà des votes)"
                   : "Modifier"}
               </DropdownMenuItem>
@@ -280,7 +276,7 @@ export function PollCard({
                 variant="ghost"
                 onClick={() => {
                   setChanging(false);
-                  setChoice(poll.my_votes ?? []);
+                  setChoice(poll.my_votes);
                 }}
               >
                 Annuler
@@ -293,10 +289,12 @@ export function PollCard({
       )}
 
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span>
-          {poll.participation_count} participant
-          {poll.participation_count > 1 ? "s" : ""}
-        </span>
+        {poll.voters_count !== null && (
+          <span>
+            {poll.voters_count} participant
+            {poll.voters_count > 1 ? "s" : ""}
+          </span>
+        )}
         {poll.has_voted && (
           <span className="font-medium text-primary">✓ Vous avez voté</span>
         )}
@@ -358,7 +356,7 @@ function Results({ poll, total }: { poll: PollOut; total: number }) {
   return (
     <ul className="flex flex-col gap-2">
       {poll.options.map((o) => {
-        const mine = poll.my_votes?.includes(o.id);
+        const mine = poll.my_votes.includes(o.id);
         const pct =
           o.count !== null && total > 0
             ? Math.round((o.count / total) * 100)

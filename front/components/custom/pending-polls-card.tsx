@@ -6,26 +6,24 @@ import { ChevronRight, Vote } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
 import { SectionCard } from "@/components/custom/section-card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { mockListPolls } from "@/lib/mock/polls";
+import { listPolls } from "@/lib/actions/polls";
 import type { PollOut } from "@/lib/types";
 
 /** Home page card (#235): open polls the user hasn't voted in yet. */
 export function PendingPollsCard({ className }: { className?: string }) {
-  const me = useAuth();
   const [polls, setPolls] = useState<PollOut[] | null>(null);
 
   useEffect(() => {
     let live = true;
-    mockListPolls("open", { id: me.id, privileged: false }).then((list) => {
-      if (live) setPolls(list.filter((p) => !p.has_voted));
+    listPolls("open").then((res) => {
+      if (live) setPolls(res.ok ? res.data.filter((p) => p.can_vote) : []);
     });
     return () => {
       live = false;
     };
-  }, [me.id]);
+  }, []);
 
   return (
     <SectionCard

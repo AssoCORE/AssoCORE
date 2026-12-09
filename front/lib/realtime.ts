@@ -33,13 +33,18 @@ export const REALTIME_TYPES = Object.keys(EVENTS);
 
 // --- Topics ------------------------------------------------------------------
 
-// Your own channel needs no topic; the feed's do (`feed:all`, `feed:<role>`),
-// so the app shell sets them from the signed-in member's roles.
+// Your own channel needs no topic; the feed's do (`feed:all`, `feed:<role>`,
+// set by the app shell) and so do polls (`poll:<id>`, set by the polls page).
+// Each caller owns a named set; the stream follows their union (20 at most).
+const topicSets = new Map<string, string[]>();
 let topics: string[] = [];
 
-/** Sets the topics the stream follows; reconnects if they changed. */
-export function setRealtimeTopics(next: string[]) {
-  const sorted = [...new Set(next)].sort();
+/** Sets the topics of one set (`feed`, `polls`…); reconnects if the union changed. */
+export function setRealtimeTopics(set: string, next: string[]) {
+  topicSets.set(set, next);
+  const sorted = [...new Set([...topicSets.values()].flat())]
+    .sort()
+    .slice(0, 20);
   if (sorted.join(",") === topics.join(",")) return;
   topics = sorted;
   if (close) {

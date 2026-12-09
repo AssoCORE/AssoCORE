@@ -337,7 +337,7 @@ export type CommentOut = {
 
 export type RevisionOut = { body: string; created_at: string };
 
-// --- F8 polls (#231, not merged yet) ---
+// --- F8 polls (back/app/schemas/polls.py) ---
 
 export type PollMode = "public" | "hidden" | "anonymous";
 export type PollResultsVisibility = "always" | "after_vote" | "after_close";
@@ -360,20 +360,24 @@ export type PollOut = {
   options: {
     id: number;
     label: string;
+    position: number;
     /** Null while the caller may not see counts. */
     count: number | null;
     /** `public` polls only, once results are visible. */
     voters: MemberCard[] | null;
   }[];
-  /** The caller's choices; null for an anonymous poll (unknowable by design). */
-  my_votes: number[] | null;
+  is_open: boolean;
+  can_vote: boolean;
+  /** Creator, staff, communication or admin: edit, close, delete. */
+  can_manage: boolean;
+  /** The caller's choices; empty for an anonymous poll (unknowable by design). */
+  my_votes: number[];
   has_voted: boolean;
-  participation_count: number;
+  /** Null while the caller may not see it. */
+  voters_count: number | null;
   results_visible: boolean;
-  /** Anonymous poll closed with fewer than POLL_ANONYMOUS_MIN_VOTERS voters. */
+  /** Anonymous poll closed with too few voters to publish its results. */
   too_few_voters: boolean;
-  /** Options can't be edited once someone voted. */
-  locked: boolean;
 };
 
 /** `POST /poll/` and `PUT /poll/{id}`. */
