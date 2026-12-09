@@ -258,14 +258,29 @@ export type NewsletterSummary = Pick<
 /** `POST /newsletter/{id}/preview` and `GET /newsletter/{id}/web`. */
 export type RenderedNewsletter = { subject: string; html: string };
 
-// --- F9 activity feed (#222, not merged yet) ---
+// --- F9 activity feed (back/app/schemas/feed.py) ---
 
-export const REACTION_EMOJIS = ["👍", "❤️", "🎉", "😂", "😮"] as const;
-export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
+/** The fixed set, glyph → the key the backend stores and counts by. */
+export const REACTIONS = {
+  "👍": "thumbs_up",
+  "❤️": "heart",
+  "🎉": "party",
+  "😂": "laugh",
+  "😮": "wow",
+} as const;
+export type ReactionEmoji = keyof typeof REACTIONS;
+export const REACTION_EMOJIS = Object.keys(REACTIONS) as ReactionEmoji[];
 
 export type PostKind = "post" | "event" | "poll" | "newsletter";
 
-export type PostImageOut = { id: number; url: string; alt: string };
+/** Served by `GET /feed/image/{id}`, which checks the post's audience. */
+export type PostImageOut = {
+  id: number;
+  position: number;
+  filename: string;
+  content_type: string;
+  size: number;
+};
 
 /** One row of `GET /feed/` (a `Page`, pinned first, then newest). */
 export type PostOut = {
@@ -279,19 +294,23 @@ export type PostOut = {
   audience_roles: string[];
   pinned: boolean;
   comments_enabled: boolean;
-  event: { id: number; title: string; start_date: string } | null;
-  poll: { id: number; question: string; closes_at: string | null } | null;
-  newsletter: { id: number; subject: string } | null;
+  event_id: number | null;
+  poll_id: number | null;
+  newsletter_id: number | null;
   images: PostImageOut[];
-  reactions: {
-    emoji: ReactionEmoji;
-    count: number;
-    mine: boolean;
-    names: string[];
-  }[];
+  /** Count per reaction key (`thumbs_up`…). */
+  reactions: Record<string, number>;
+  my_reactions: string[];
   comment_count: number;
   created_at: string;
+  updated_at: string;
   edited_at: string | null;
+};
+
+/** A post as the feed shows it: an automatic entry gets what it links to. */
+export type FeedPost = PostOut & {
+  event: { id: number; title: string; start_date: string } | null;
+  poll: { id: number; question: string; closes_at: string | null } | null;
 };
 
 /** `POST /feed/` and `PUT /feed/{id}`. */
@@ -301,17 +320,19 @@ export type PostCreate = {
   audience: "all" | "roles";
   audience_roles: string[];
   comments_enabled: boolean;
+  image_ids?: number[];
 };
 
-/** `GET /feed/{id}/comments` (a `Page`). Shared shape with F6 messages. */
+/** `GET /feed/{id}/comments` (a `Page`). */
 export type CommentOut = {
   id: number;
+  post_id: number;
   author: MemberCard | null;
   /** Null when deleted, except for moderators (admin, communication). */
   body: string | null;
+  deleted: boolean;
   created_at: string;
   edited_at: string | null;
-  deleted_at: string | null;
 };
 
 export type RevisionOut = { body: string; created_at: string };

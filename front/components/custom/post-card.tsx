@@ -23,7 +23,10 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { fullName, initialsOf, labelOf } from "@/lib/roles";
-import type { PostOut, ReactionEmoji } from "@/lib/types";
+import type { FeedPost, PostOut, ReactionEmoji } from "@/lib/types";
+
+const imageUrl = (id: number) => `/api/media/feed/image/${id}`;
+
 import { cn } from "@/lib/utils";
 
 const kindVerb: Record<PostOut["kind"], string> = {
@@ -42,7 +45,7 @@ export function PostCard({
   onTogglePin,
   onDelete,
 }: {
-  post: PostOut;
+  post: FeedPost;
   canEdit: boolean;
   canModerate: boolean;
   onReact: (emoji: ReactionEmoji) => void;
@@ -136,11 +139,11 @@ export function PostCard({
           }
         />
       )}
-      {post.newsletter && (
+      {post.newsletter_id && (
         <AutoCard
-          href={`/newsletter/${post.newsletter.id}`}
+          href={`/newsletter/${post.newsletter_id}`}
           icon={<Mail className="size-5" />}
-          title={post.newsletter.subject}
+          title="Newsletter"
           subtitle="Lire la newsletter"
         />
       )}
@@ -162,8 +165,8 @@ export function PostCard({
               className="overflow-hidden rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <UserImage
-                src={img.url}
-                alt={img.alt}
+                src={imageUrl(img.id)}
+                alt={img.filename}
                 className="aspect-video w-full object-cover transition-transform hover:scale-105"
               />
             </button>
@@ -172,7 +175,7 @@ export function PostCard({
       )}
 
       <footer className="flex flex-wrap items-center justify-between gap-2">
-        <ReactionBar reactions={post.reactions} onToggle={onReact} />
+        <ReactionBar post={post} onToggle={onReact} />
         <Button
           variant="ghost"
           size="sm"
@@ -201,12 +204,12 @@ export function PostCard({
       >
         <DialogContent className="max-w-3xl p-2 sm:max-w-3xl">
           <DialogTitle className="sr-only">
-            {zoomed !== null ? post.images[zoomed]?.alt : "Image"}
+            {zoomed !== null ? post.images[zoomed]?.filename : "Image"}
           </DialogTitle>
           {zoomed !== null && (
             <UserImage
-              src={post.images[zoomed]?.url}
-              alt={post.images[zoomed]?.alt}
+              src={post.images[zoomed] ? imageUrl(post.images[zoomed].id) : ""}
+              alt={post.images[zoomed]?.filename ?? ""}
               className="max-h-[80vh] w-full rounded object-contain"
             />
           )}

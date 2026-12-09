@@ -17,7 +17,13 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { mockCommentsPage, mockRevisionsOf, mockSave } from "@/lib/mock/feed";
+import {
+  addComment,
+  commentRevisions,
+  deleteComment,
+  editComment,
+  listComments,
+} from "@/lib/actions/feed";
 import { fullName, initialsOf } from "@/lib/roles";
 import type { CommentOut, RevisionOut } from "@/lib/types";
 
@@ -49,11 +55,19 @@ export function CommentsPanel({
     null
   );
   const [history, setHistory] = useState<RevisionOut[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
     let live = true;
-    mockCommentsPage(postId).then((c) => live && setComments(c));
+    listComments(postId).then((res) => {
+      if (!live) return;
+      if (res.ok) setComments(res.data);
+      else {
+        setComments([]);
+        setError(res.error);
+      }
+    });
     return () => {
       live = false;
     };
@@ -63,19 +77,10 @@ export function CommentsPanel({
     const body = draft.trim();
     if (!body) return;
     startTransition(async () => {
-      const created = await mockSave<CommentOut>({
-        id: -Date.now(),
-        author: {
-          id: me.id,
-          firstname: me.firstname,
-          name: me.name,
-          username: me.username,
-        },
-        body,
-        created_at: new Date().toISOString(),
-        edited_at: null,
-        deleted_at: null,
-      });
+      const res = await addComment(postId, body);
+      if (!res.ok) return setError(res.error);
+      setError(null);
+      const created = res.data;
       setComments((c) => [...(c ?? []), created]);
       setDraft("");
       onCountChange(1);
@@ -86,14 +91,11 @@ export function CommentsPanel({
     if (!editing) return;
     const { id, body } = editing;
     startTransition(async () => {
-      await mockSave(null);
-      setComments((c) =>
-        (c ?? []).map((x) =>
-          x.id === id
-            ? { ...x, body: body.trim(), edited_at: new Date().toISOString() }
-            : x
-        )
-      );
+      const res = await editComment(id, body.trim());
+      if (!res.ok) return setError(res.error);
+      setError(null);
+      const saved = res.data;
+      setComments((c) => (c ?? []).map((x) => (x.id === id ? saved : x)));
       setEditing(null);
     });
   }
@@ -101,19 +103,24 @@ export function CommentsPanel({
   function remove(comment: CommentOut) {
     if (!window.confirm("Supprimer ce commentaire ?")) return;
     startTransition(async () => {
-      await mockSave(null);
+      const res = await deleteComment(comment.id);
+      if (!res.ok) return setError(res.error);
+      setError(null);
       setComments((c) =>
         (c ?? []).map((x) =>
           x.id === comment.id
-            ? { ...x, deleted_at: new Date().toISOString() }
+            ? { ...x, deleted: true, body: canModerate ? x.body : null }
             : x
         )
       );
+      onCountChange(-1);
     });
   }
 
   async function openHistory(id: number) {
-    setHistory(await mockRevisionsOf(id));
+    const res = await commentRevisions(id);
+    if (res.ok) setHistory(res.data);
+    else setError(res.error);
   }
 
   return (
@@ -126,7 +133,7 @@ export function CommentsPanel({
         <ul className="flex flex-col gap-3">
           {comments.map((c) => {
             const mine = c.author?.id === me.id;
-            const deleted = c.deleted_at !== null;
+            const deleted = c.deleted;
             return (
               <li key={c.id} className="group flex gap-2">
                 <Avatar className="size-7">
@@ -234,6 +241,11 @@ export function CommentsPanel({
         </ul>
       )}
 
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
       {enabled ? (
         <div className="flex flex-col gap-1.5">
           <Textarea

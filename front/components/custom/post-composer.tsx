@@ -27,7 +27,7 @@ import {
   ROLE_TREASURER,
   roleToneClass,
 } from "@/lib/roles";
-import type { PostCreate, PostImageOut, PostOut } from "@/lib/types";
+import type { PostCreate, PostOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // #222's limits; the backend re-encodes (stripping EXIF/GPS) and enforces them.
@@ -42,8 +42,11 @@ const audienceRoles = [
   ROLE_ADMIN,
 ];
 
-/** Images as the composer holds them: uploaded (`id`) or picked locally. */
-type DraftImage = PostImageOut & { file?: File };
+/**
+ * Images as the composer holds them: already on the post (positive `id`), or
+ * picked locally (`file`, uploaded by the parent on submit).
+ */
+export type DraftImage = { id: number; url: string; alt: string; file?: File };
 
 /**
  * New post or edit (#224, #225). Stays open on submit until `onSubmit` resolves;
@@ -59,7 +62,8 @@ export function PostComposer({
   onOpenChange: (open: boolean) => void;
   /** Set to edit an existing post. */
   post?: PostOut;
-  onSubmit: (body: PostCreate, images: DraftImage[]) => Promise<void>;
+  /** Resolves to an error to show, or null once saved. */
+  onSubmit: (body: PostCreate, images: DraftImage[]) => Promise<string | null>;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -91,7 +95,7 @@ function ComposerForm({
   onCancel,
 }: {
   post?: PostOut;
-  onSubmit: (body: PostCreate, images: DraftImage[]) => Promise<void>;
+  onSubmit: (body: PostCreate, images: DraftImage[]) => Promise<string | null>;
   onCancel: () => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -103,7 +107,13 @@ function ComposerForm({
   );
   const [roles, setRoles] = useState<string[]>(post?.audience_roles ?? []);
   const [commentsOn, setCommentsOn] = useState(post?.comments_enabled ?? true);
-  const [images, setImages] = useState<DraftImage[]>(post?.images ?? []);
+  const [images, setImages] = useState<DraftImage[]>(
+    (post?.images ?? []).map((i) => ({
+      id: i.id,
+      url: `/api/media/feed/image/${i.id}`,
+      alt: i.filename,
+    }))
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -152,7 +162,7 @@ function ComposerForm({
       return;
     }
     setBusy(true);
-    await onSubmit(
+    const failed = await onSubmit(
       {
         title: title.trim() || null,
         body_md: body,
@@ -163,6 +173,7 @@ function ComposerForm({
       images
     );
     setBusy(false);
+    setError(failed);
   }
 
   return (
