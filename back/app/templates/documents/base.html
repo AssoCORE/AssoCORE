@@ -49,11 +49,13 @@
   {% block meta %}{% endblock %}
 </div>
 
+{% block recipient %}
 <div class="recipient">
   <strong>{{ s.recipient.name }}</strong>
   {% if s.recipient.address %}<br><span class="pre">{{ s.recipient.address }}</span>{% endif %}
   {% if s.recipient.siret %}<br>SIRET : {{ s.recipient.siret }}{% endif %}
 </div>
+{% endblock %}
 
 {% block body %}
 <table>

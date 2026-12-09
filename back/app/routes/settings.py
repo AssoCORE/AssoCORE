@@ -34,10 +34,10 @@ from app.schemas.settings import SettingsOut
 
 log = logging.getLogger(__name__)
 
-LOGO_FOLDER = f"{app_files.ROOT}/Branding"
-LOGO_MAX_BYTES = 1024 * 1024
-LOGO_RAW_MAX_BYTES = 10 * 1024 * 1024
-LOGO_TYPES = {"jpg": "image/jpeg", "png": "image/png"}
+IMAGE_FOLDER = f"{app_files.ROOT}/Branding"
+IMAGE_MAX_BYTES = 1024 * 1024
+IMAGE_RAW_MAX_BYTES = 10 * 1024 * 1024
+IMAGE_TYPES = {"jpg": "image/jpeg", "png": "image/png"}
 
 router = APIRouter(
     prefix="/settings", tags=["settings"], dependencies=[Depends(get_current_user)]
@@ -82,7 +82,7 @@ async def put_settings(
 
 
 # ---------------------------------------------------------------------------
-# The logo printed on documents (F10)
+# Images printed on documents (F10): the logo, and the tax receipts' signature
 # ---------------------------------------------------------------------------
 
 
@@ -92,17 +92,60 @@ def _storage_unavailable() -> HTTPException:
     )
 
 
-async def _replace_logo(
-    session: AsyncSession, path: str | None, admin: User
+async def _replace_image(
+    session: AsyncSession, key: str, path: str | None, admin: User
 ) -> SettingsOut:
-    old = (await load_settings(session)).association_logo_path
-    values = await save_settings(session, {"association_logo_path": path}, admin.id)
+    old = getattr(await load_settings(session), key)
+    values = await save_settings(session, {key: path}, admin.id)
     if old and old != path:
         try:
             await app_files.remove(old)
         except Exception:
-            log.warning("Could not remove the previous logo", exc_info=True)
+            log.warning("Could not remove the previous %s", key, exc_info=True)
     return SettingsOut(values=values, info=settings_info())
+
+
+async def _store_image(
+    session: AsyncSession, file: UploadFile, key: str, stem: str, admin: User
+) -> SettingsOut:
+    raw = await file.read(IMAGE_RAW_MAX_BYTES + 1)
+    if len(raw) > IMAGE_RAW_MAX_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="Image too large")
+    try:
+        # JPEG or PNG: what every PDF renderer reads. No metadata survives.
+        image = await asyncio.to_thread(reencode, raw, IMAGE_MAX_BYTES, mail_safe=True)
+    except InvalidImage as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
+    # A new name each time: documents rendered meanwhile read either one whole.
+    path = posixpath.join(IMAGE_FOLDER, f"{stem}-{uuid.uuid4().hex}.{image.extension}")
+    try:
+        await app_files.put(path, image.data)
+    except Exception:
+        log.warning("Could not store the %s", key, exc_info=True)
+        raise _storage_unavailable()
+    return await _replace_image(session, key, path, admin)
+
+
+async def _serve_image(session: AsyncSession, key: str) -> Response:
+    path = getattr(await load_settings(session), key)
+    if not path:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No image")
+    try:
+        data = await app_files.get(path)
+    except Exception:
+        log.warning("Could not read the %s", key, exc_info=True)
+        raise _storage_unavailable()
+    return Response(
+        content=data,
+        media_type=IMAGE_TYPES.get(posixpath.splitext(path)[1][1:], "image/png"),
+        headers={
+            "Cache-Control": "private, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+_IMAGE_RESPONSES = {200: {"content": {"image/png": {}, "image/jpeg": {}}}}
 
 
 @router.post(
@@ -115,22 +158,7 @@ async def upload_logo(
     admin: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> SettingsOut:
-    raw = await file.read(LOGO_RAW_MAX_BYTES + 1)
-    if len(raw) > LOGO_RAW_MAX_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="Image too large")
-    try:
-        # JPEG or PNG: what every PDF renderer reads. No metadata survives.
-        image = await asyncio.to_thread(reencode, raw, LOGO_MAX_BYTES, mail_safe=True)
-    except InvalidImage as e:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
-    # A new name each time: documents rendered meanwhile read either one whole.
-    path = posixpath.join(LOGO_FOLDER, f"logo-{uuid.uuid4().hex}.{image.extension}")
-    try:
-        await app_files.put(path, image.data)
-    except Exception:
-        log.warning("Could not store the logo", exc_info=True)
-        raise _storage_unavailable()
-    return await _replace_logo(session, path, admin)
+    return await _store_image(session, file, "association_logo_path", "logo", admin)
 
 
 @router.delete(
@@ -142,28 +170,46 @@ async def delete_logo(
     admin: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> SettingsOut:
-    return await _replace_logo(session, None, admin)
+    return await _replace_image(session, "association_logo_path", None, admin)
+
+
+@router.get("/logo", summary="The association's logo", responses=_IMAGE_RESPONSES)
+async def get_logo(session: AsyncSession = Depends(get_session)) -> Response:
+    return await _serve_image(session, "association_logo_path")
+
+
+@router.post(
+    "/signature",
+    response_model=SettingsOut,
+    summary="Upload the signature printed on tax receipts (admins only)",
+)
+async def upload_signature(
+    file: UploadFile = File(...),
+    admin: User = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> SettingsOut:
+    return await _store_image(
+        session, file, "tax_receipt_signature_path", "signature", admin
+    )
+
+
+@router.delete(
+    "/signature",
+    response_model=SettingsOut,
+    summary="Remove the tax receipts' signature (admins only)",
+)
+async def delete_signature(
+    admin: User = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> SettingsOut:
+    return await _replace_image(session, "tax_receipt_signature_path", None, admin)
 
 
 @router.get(
-    "/logo",
-    summary="The association's logo",
-    responses={200: {"content": {"image/png": {}, "image/jpeg": {}}}},
+    "/signature",
+    summary="The tax receipts' signature (admins only: it is a person's)",
+    responses=_IMAGE_RESPONSES,
+    dependencies=[Depends(require_admin)],
 )
-async def get_logo(session: AsyncSession = Depends(get_session)) -> Response:
-    path = (await load_settings(session)).association_logo_path
-    if not path:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No logo")
-    try:
-        data = await app_files.get(path)
-    except Exception:
-        log.warning("Could not read the logo", exc_info=True)
-        raise _storage_unavailable()
-    return Response(
-        content=data,
-        media_type=LOGO_TYPES.get(posixpath.splitext(path)[1][1:], "image/png"),
-        headers={
-            "Cache-Control": "private, max-age=300",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+async def get_signature(session: AsyncSession = Depends(get_session)) -> Response:
+    return await _serve_image(session, "tax_receipt_signature_path")

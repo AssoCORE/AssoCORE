@@ -1803,3 +1803,20 @@ class BillingContact(Base):
     # Its last invoice's issue: starts its retention.
     last_invoiced_at = Column(DateTime, nullable=True)
 
+
+class DonationTaxRequest(Base):
+    """A donor asked for a tax receipt with their donation (#316): the postal
+    address the CERFA needs, kept only until the receipt is issued (it then
+    lives in the document) or the payment is abandoned."""
+
+    __tablename__ = "donation_tax_requests"
+
+    payment_id = Column(
+        Integer, ForeignKey("payments.id", ondelete="CASCADE"), primary_key=True
+    )
+    address = Column(String(500), nullable=False)
+    # Companies deduct under CGI art. 238 bis, individuals under art. 200.
+    is_company = Column(Boolean, nullable=False, default=False)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True
+    )

@@ -102,6 +102,12 @@ async def test_defaults_without_rows(client):
         "bank_iban": None,
         "bank_bic": None,
         "association_logo_path": None,
+        "tax_receipts_enabled": False,
+        "tax_receipt_category": None,
+        "tax_receipt_purpose": None,
+        "tax_receipt_signatory_name": None,
+        "tax_receipt_signatory_role": None,
+        "tax_receipt_signature_path": None,
         "invoice_draft_retention_months": 12,
         "billing_contact_retention_months": 36,
     }

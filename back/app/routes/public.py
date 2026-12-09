@@ -21,7 +21,7 @@ from fastapi import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import donations, payment_requests, payments
+from app.core import donations, payment_requests, payments, tax_receipts
 from app.core.accounts import EmailTaken, UsernameTaken, add_account, finish_account
 from app.core.invitations import find_usable
 from app.core.newsletter import (
@@ -44,7 +44,7 @@ from app.routes.user import AUTH_BACKEND_DOWN, _issue_pair, _user_q
 from app.schemas.classes import Token
 from app.schemas.dues import RedirectOut
 from app.schemas.payment_requests import PublicCheckoutIn, PublicRequestOut
-from app.schemas.payments import DonationIn
+from app.schemas.payments import DonationIn, DonationOptionsOut
 from app.schemas.invitations import InvitationAccept, PublicInvitationOut
 from app.schemas.newsletter import ConsentWording, SubscribeRequest, UnsubscribeResult
 from app.schemas.settings import NextcloudRetention
@@ -316,6 +316,20 @@ async def public_request_checkout(
     return RedirectOut(url=url)
 
 
+@router.get(
+    "/donation/options",
+    response_model=DonationOptionsOut,
+    summary="What the donation form offers: a tax receipt or not",
+)
+@limiter.limit("30/minute")
+async def donation_options(
+    request: Request, session: AsyncSession = Depends(get_session)
+) -> DonationOptionsOut:
+    return DonationOptionsOut(
+        tax_receipts=tax_receipts.offered(await load_settings(session))
+    )
+
+
 @router.post(
     "/donation/checkout",
     response_model=RedirectOut,
@@ -329,7 +343,13 @@ async def donation_checkout(
 ):
     try:
         url = await donations.start_checkout(
-            session, body.amount_cents, body.name, str(body.email), body.message
+            session,
+            body.amount_cents,
+            body.name,
+            str(body.email),
+            body.message,
+            body.address,
+            body.is_company,
         )
     except payments.PaymentError as e:
         await session.rollback()

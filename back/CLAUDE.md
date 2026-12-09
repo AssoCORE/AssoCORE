@@ -153,7 +153,7 @@ public `GET /public/nextcloud/retention` every 5 minutes (`docker/nextcloud/hook
   their delivery waits for it. Documents issued by hand pass `strict=True` and answer 409 with the missing keys.
 - Invoices (`core/invoices.py`) are the only documents with drafts and the only ones edited (`PUT /document/{id}`,
   drafts only). They are paid through the `invoice` payment kind or a payment request's link, both by an
-  `on_fulfil` hook.
+  `on_fulfil` hook. Tax receipts (`core/tax_receipts.py`) are off until `tax_receipts_enabled`.
 - The worker renders (WeasyPrint, `app/templates/documents/`, the font ships there), stores the PDF once under
   `AssoCORE/Documents/` and mails it. Tests replace `documents.html_to_pdf`; the one real rendering test is
   skipped without pango (`docker/backend.Dockerfile` installs it).

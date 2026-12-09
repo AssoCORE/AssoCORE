@@ -6,7 +6,8 @@ donation is never linked to an account by matching emails. Once paid, the donor
 gets a thank-you email and the treasurers a notification. Treasurers also record
 donations by hand (`POST /payment/manual`), which send neither.
 
-Whether a donor gets a tax receipt (reçu fiscal, CERFA 11580) is F10's question.
+A donor asks for a tax receipt (reçu fiscal, CERFA 11580) with their address,
+when the association offers them: `core/tax_receipts.py` (F10).
 """
 
 import logging
@@ -21,7 +22,7 @@ from app.core.export import export_section
 from app.core.mail import send_mail
 from app.core.notifications import notify_many
 from app.core.worker import poller, utcnow
-from app.db.models import DonationMessage, Payment, User
+from app.db.models import DonationMessage, DonationTaxRequest, Payment, User
 
 log = logging.getLogger(__name__)
 
@@ -36,10 +37,19 @@ async def start_checkout(
     name: str,
     email: str,
     message: str | None,
+    tax_address: str | None = None,
+    is_company: bool = False,
 ) -> str:
-    """A pending donation and its Checkout URL. Raises PaymentError (amount) or
-    StripeUnavailable."""
+    """A pending donation and its Checkout URL. `tax_address` asks for a tax
+    receipt (F10), once paid. Raises PaymentError (amount, or a tax receipt
+    the association doesn't offer) or StripeUnavailable."""
     amount = payments.check_free_amount(amount_cents)
+    if tax_address is not None:
+        from app.core import tax_receipts
+        from app.core.settings import load_settings
+
+        if not tax_receipts.offered(await load_settings(session)):
+            raise payments.PaymentError("The association doesn't issue tax receipts")
     payment = Payment(
         kind="donation",
         method="stripe",
@@ -54,6 +64,12 @@ async def start_checkout(
     await session.flush()
     if message:
         session.add(DonationMessage(payment_id=payment.id, message=message))
+    if tax_address is not None:
+        session.add(
+            DonationTaxRequest(
+                payment_id=payment.id, address=tax_address, is_company=is_company
+            )
+        )
     return await payments.start_checkout(
         session,
         payment,

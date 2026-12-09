@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block meta %}
+  — Reçu au titre des dons à certains organismes d'intérêt général (articles 200, 238 bis et 978 du code général des impôts, modèle CERFA n° 11580)
+{% endblock %}
+{# The donor has their own section below. #}
+{% block recipient %}{% endblock %}
+{% block body %}
+<h2 style="font-size: 12pt; margin-top: 4mm;">Bénéficiaire des versements</h2>
+<p>
+  <strong>{{ a.association_name }}</strong><br>
+  <span class="pre">{{ a.association_address }}</span><br>
+  Objet : {{ a.tax_receipt_purpose }}<br>
+  {{ a.tax_receipt_category }}
+</p>
+
+<h2 style="font-size: 12pt; margin-top: 6mm;">Donateur</h2>
+<p>
+  <strong>{{ s.recipient.name }}</strong><br>
+  <span class="pre">{{ s.recipient.address }}</span>
+</p>
+
+<h2 style="font-size: 12pt; margin-top: 6mm;">Don</h2>
+<p>
+  Le bénéficiaire reconnaît avoir reçu au titre des dons et versements ouvrant droit à réduction d'impôt la somme de
+  <strong>{{ doc.total_cents | euros }}</strong><br>
+  Somme en toutes lettres : <strong>{{ s.donation.amount_words }}</strong><br>
+  Date du versement ou du don : {{ s.donation.date | date }}
+</p>
+<table>
+  <tbody>
+    <tr><td>Forme du don</td><td>{{ s.donation.form }}</td></tr>
+    <tr><td>Nature du don</td><td>{{ s.donation.nature }}</td></tr>
+    <tr><td>Mode de versement</td><td>{{ s.donation.method }}</td></tr>
+    <tr><td>Réduction d'impôt</td><td>Article {{ s.donation.article }} du code général des impôts{% if s.donation.is_company %} (entreprises){% else %} (particuliers){% endif %}</td></tr>
+  </tbody>
+</table>
+{% endblock %}
+{% block note %}
+<div class="note" style="margin-top: 10mm; margin-left: 95mm;">
+  Fait le {{ doc.issued_at | date }}<br>
+  {{ a.tax_receipt_signatory_name }}, {{ a.tax_receipt_signatory_role }}<br>
+  {% if signature %}<img src="{{ signature }}" alt="" style="max-height: 25mm; max-width: 60mm; margin-top: 2mm;">{% endif %}
+</div>
+{% endblock %}
+{% block legal %}{% endblock %}

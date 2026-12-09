@@ -1,4 +1,4 @@
-"""Schemas for third-party invoices and billing contacts (F10, #316)."""
+"""Schemas for third-party invoices, billing contacts and tax receipts (F10, #316)."""
 
 from datetime import date, datetime
 from typing import Literal
@@ -88,3 +88,9 @@ class PaymentLinkOut(BaseModel):
     request_id: int
     url: str
 
+
+class TaxReceiptIn(BaseSchema):
+    address: str = Field(..., min_length=1, max_length=500)
+    is_company: bool = False
+
+    _strip = field_validator("address", mode="before")(_strip)

@@ -1,5 +1,6 @@
-"""Third-party invoices (F10, #316), all for treasurers and admins. The rules
-are in `core/invoices.py`; reading documents is in `routes/documents.py`.
+"""Third-party invoices and tax receipts issued by hand (F10, #316), all for
+treasurers and admins. The rules are in `core/invoices.py` and
+`core/tax_receipts.py`; reading documents is in `routes/documents.py`.
 """
 
 import logging
@@ -8,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import documents, invoices
+from app.core import documents, invoices, payments, tax_receipts
 from app.core.dependencies import get_current_user, require_roles
 from app.core.payments import manual_paid_at
 from app.core.worker import utcnow
@@ -18,7 +19,7 @@ from app.db.models import BillingContact, Document, User
 from app.routes.documents import document_out
 from app.routes.payment_requests import public_url
 from app.schemas.documents import DocumentOut
-from app.schemas.invoices import InvoiceIn, MarkPaidIn, PaymentLinkOut
+from app.schemas.invoices import InvoiceIn, MarkPaidIn, PaymentLinkOut, TaxReceiptIn
 
 log = logging.getLogger(__name__)
 
@@ -217,3 +218,29 @@ async def cancel_invoice(
     await session.commit()
     return await document_out(session, doc)
 
+
+@router.post(
+    "/payment/{payment_id}/tax-receipt",
+    response_model=DocumentOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Issue the tax receipt of a donation (treasurer or admin), when tax receipts are on",
+)
+async def issue_tax_receipt(
+    payment_id: int,
+    body: TaxReceiptIn,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    # Locked: two requests can't both pass the "already has one" check.
+    payment = await payments.locked(session, payment_id)
+    if payment is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Payment not found")
+    try:
+        doc = await tax_receipts.issue_for(
+            session, payment, body.address, body.is_company, current_user.id
+        )
+    except (tax_receipts.TaxReceiptRefused, documents.IdentityIncomplete) as e:
+        await session.rollback()
+        raise _conflict(e)
+    await session.commit()
+    return await document_out(session, doc)
