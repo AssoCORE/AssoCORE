@@ -1,0 +1,25 @@
+meta {
+  name: Staff can write but not send
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/newsletter/{{newsletterId}}/send
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+tests {
+  test("answers 403", function () {
+    expect(res.status).to.equal(403);
+  });
+}
+
+docs {
+  Sending, scheduling and canceling are for `communication` and admins.
+}

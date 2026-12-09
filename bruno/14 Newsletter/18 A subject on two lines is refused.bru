@@ -1,0 +1,28 @@
+meta {
+  name: A subject on two lines is refused
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/newsletter/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "subject": "Bonjour\r\nBcc: everyone@example.org",
+    "audience": { "members": true }
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}
+
+docs {
+  A mail header can't hold a line break.
+}

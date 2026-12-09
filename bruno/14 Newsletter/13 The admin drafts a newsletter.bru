@@ -1,0 +1,34 @@
+meta {
+  name: The admin drafts a newsletter
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/newsletter/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "subject": "Des nouvelles de Bruno",
+    "body_md": "# Bonjour\n\nVoici les nouvelles du mois.",
+    "audience": { "members": true }
+  }
+}
+
+script:post-response {
+  bru.setVar("newsletterId", res.body.id);
+}
+
+tests {
+  test("a draft", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.status).to.equal("draft");
+  });
+}
+
+docs {
+  Writers (staff, `communication`, admins) draft in Markdown; raw HTML is not allowed. The audience: opted-in members with a current membership, opted-in registrants of chosen events, confirmed external subscribers.
+}

@@ -1,0 +1,31 @@
+meta {
+  name: The admin adds an image
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/newsletter/{{newsletterId}}/images
+  body: multipartForm
+  auth: inherit
+}
+
+body:multipart-form {
+  file: @file(fixtures/photo-with-gps.jpg)
+}
+
+script:post-response {
+  bru.setVar("newsletterImageId", res.body.id);
+}
+
+tests {
+  test("re-encoded for mail clients, with its Markdown", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.content_type).to.match(/^image\/(jpeg|png)$/);
+    expect(res.body.markdown).to.equal(`![](asset:${res.body.id})`);
+  });
+}
+
+docs {
+  Re-encoded as JPEG or PNG without metadata, and stored in the admin Nextcloud (needs Nextcloud). Images travel inside the email: nothing remote, so no open tracking.
+}

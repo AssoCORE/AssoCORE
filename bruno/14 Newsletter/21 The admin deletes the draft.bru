@@ -1,0 +1,21 @@
+meta {
+  name: The admin deletes the draft
+  type: http
+  seq: 21
+}
+
+delete {
+  url: {{baseUrl}}/newsletter/{{newsletterId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
+
+docs {
+  A newsletter never sent goes with its images; one being sent or sent can't be deleted.
+}

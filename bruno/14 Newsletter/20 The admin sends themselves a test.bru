@@ -1,0 +1,22 @@
+meta {
+  name: The admin sends themselves a test
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/newsletter/{{newsletterId}}/test
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answered", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.sent).to.be.a("boolean");
+  });
+}
+
+docs {
+  To the writer only, with `[Test]` in the subject (in Mailpit with `MAIL_ENABLED=true`). The newsletter stays a draft.
+}
