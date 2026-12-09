@@ -87,3 +87,57 @@ async def send_mail(
         # SMTP 550 echoes the address): log its type only.
         log.error("Failed to send %s (%s)", purpose, type(exc).__name__)
         return False
+
+
+def new_message(to: str, subject: str) -> EmailMessage:
+    """An empty message from the association to `to`, for callers building
+    their own body (`send_batch`)."""
+    msg = EmailMessage()
+    msg["From"] = f"{MAIL_FROM_NAME} <{MAIL_FROM}>"
+    msg["To"] = to
+    msg["Subject"] = subject
+    return msg
+
+
+# Prefixes the result of a message that was never tried: the relay couldn't be
+# reached, or the connection dropped before it.
+NOT_TRIED = "NotTried:"
+
+
+async def send_batch(messages: list[EmailMessage], *, purpose: str) -> list[str | None]:
+    """Send `messages` over one SMTP connection (bulk mail: the newsletter).
+    Never raises. Returns, per message, None once sent or the error's type: an
+    SMTP error's text can name the recipient, so it isn't kept. A message never
+    tried (no connection) gets `NOT_TRIED` + the error's type."""
+    if not MAIL_ENABLED:
+        log.info("MAIL_ENABLED=false: %d %s not sent", len(messages), purpose)
+        return ["MailDisabled"] * len(messages)
+    import aiosmtplib
+
+    smtp = aiosmtplib.SMTP(hostname=SMTP_HOST, port=SMTP_PORT, start_tls=SMTP_STARTTLS)
+    try:
+        await smtp.connect()
+        if SMTP_USER:
+            await smtp.login(SMTP_USER, SMTP_PASSWORD)
+    except Exception as exc:
+        log.error("Could not open SMTP for %s (%s)", purpose, type(exc).__name__)
+        return [NOT_TRIED + type(exc).__name__] * len(messages)
+    results: list[str | None] = []
+    try:
+        for msg in messages:
+            try:
+                await smtp.send_message(msg)
+                results.append(None)
+            except Exception as exc:
+                results.append(type(exc).__name__)
+    finally:
+        try:
+            await smtp.quit()
+        except Exception:
+            pass
+    # Messages never tried: the connection died mid-batch.
+    results += [NOT_TRIED + "SMTPServerDisconnected"] * (len(messages) - len(results))
+    failed = sum(r is not None for r in results)
+    if failed:
+        log.warning("%d of %d %s failed", failed, len(messages), purpose)
+    return results
