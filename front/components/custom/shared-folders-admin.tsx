@@ -3,7 +3,6 @@
 import { FolderPlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useId, useState } from "react";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -23,11 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { deleteSharedFolder, saveSharedFolder } from "@/lib/actions";
 import { formatBytes } from "@/lib/format";
-import {
-  mockDeleteSharedFolder,
-  mockSaveSharedFolder,
-} from "@/lib/mock/storage";
 import { labelOf, ROLE_NAMES, roleToneClass } from "@/lib/roles";
 import type { SharedFolderAdminOut, SharedFolderPermission } from "@/lib/types";
 
@@ -47,13 +43,13 @@ export function SharedFoldersAdmin({
 }) {
   const [folders, setFolders] = useState(initial);
   const [editing, setEditing] = useState<SharedFolderAdminOut | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   return (
     <Card>
       <CardContent className="flex flex-col gap-3 p-4 md:p-6">
         <header className="flex flex-wrap items-center gap-2">
           <h2 className="font-semibold">Dossiers partagés</h2>
-          <NotWired issue={250} />
           <Button
             size="sm"
             className="ml-auto"
@@ -62,8 +58,9 @@ export function SharedFoldersAdmin({
                 id: 0,
                 name: "",
                 quota_bytes: null,
-                used_bytes: 0,
                 roles: [{ role: "member", permission: "read" }],
+                in_nextcloud: false,
+                created_at: "",
               })
             }
           >
@@ -71,6 +68,11 @@ export function SharedFoldersAdmin({
             Nouveau dossier
           </Button>
         </header>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <p className="text-sm text-muted-foreground">
           Chaque dossier apparaît à la racine des fichiers des membres qui ont
           l’un de ses rôles. Les fichiers déposés appartiennent à l’association
@@ -99,10 +101,10 @@ export function SharedFoldersAdmin({
                 </span>
               </div>
               <span className="text-xs tabular-nums text-muted-foreground">
-                {formatBytes(f.used_bytes)}
                 {f.quota_bytes
-                  ? ` / ${formatBytes(f.quota_bytes)}`
-                  : " · sans quota"}
+                  ? `Quota ${formatBytes(f.quota_bytes)}`
+                  : "Sans quota"}
+                {!f.in_nextcloud && " · en attente de Nextcloud"}
               </span>
               <div className="flex gap-1">
                 <Button
@@ -125,7 +127,9 @@ export function SharedFoldersAdmin({
                       )
                     )
                       return;
-                    await mockDeleteSharedFolder();
+                    const res = await deleteSharedFolder(f.id);
+                    if (!res.ok) return setError(res.error);
+                    setError(null);
                     setFolders((cur) => cur.filter((x) => x.id !== f.id));
                   }}
                 >
@@ -186,14 +190,17 @@ function FolderForm({
     if (quotaGb && !(Number(quotaGb) > 0)) return setError("Quota invalide.");
     if (roles.length === 0) return setError("Ajoutez au moins un rôle.");
     setBusy(true);
-    onSaved(
-      await mockSaveSharedFolder({
-        ...folder,
+    const res = await saveSharedFolder(
+      {
         name: name.trim(),
-        quota_bytes: quotaGb ? Number(quotaGb) * GB : null,
+        quota_bytes: quotaGb ? Math.round(Number(quotaGb) * GB) : null,
         roles,
-      })
+      },
+      folder.id || undefined
     );
+    setBusy(false);
+    if (!res.ok) return setError(res.error);
+    onSaved(res.data);
   }
 
   return (

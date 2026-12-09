@@ -25,8 +25,18 @@ export default async function FilePage({
 
   let nodes: StorageNode[] | null = null;
   let error: string | null = null;
+  let canWrite: boolean | undefined;
   try {
-    nodes = await apiJson<StorageNode[]>(url);
+    const [list, here] = await Promise.all([
+      apiJson<StorageNode[]>(url),
+      path && !q && view === "all"
+        ? apiJson<StorageNode>(`/storage/info${query({ path })}`).catch(
+            () => null
+          )
+        : null,
+    ]);
+    nodes = list;
+    canWrite = here?.can_write;
   } catch (err) {
     error =
       err instanceof BackendError && err.status !== 503
@@ -41,6 +51,7 @@ export default async function FilePage({
       searching={!!q}
       nodes={nodes}
       error={error}
+      canWrite={canWrite}
     />
   );
 }

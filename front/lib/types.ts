@@ -57,6 +57,9 @@ export type StorageNode = {
   last_modified: string;
   etag: string;
   file_id: string;
+  /** A Team folder, or a share from someone else. */
+  shared?: boolean;
+  can_write?: boolean;
 };
 
 /** `POST /nextcloud/link/init` — open `login_url`, then poll with `handle`. */
@@ -448,38 +451,31 @@ export type MessageOut = {
 /** `GET /conversation/{id}/messages?before_id=&limit=`: cursor pages, newest last. */
 export type MessagesPage = { items: MessageOut[]; has_more: boolean };
 
-// --- F7 storage (#249 / #250, not merged yet) ---
+// --- F7 storage (back/app/schemas/shared_folders.py) ---
 
 export type SharedFolderPermission = "read" | "write" | "manage";
 
-/** A Nextcloud Team folder as `/storage/` will mark it for the caller. */
-export type SharedFolderOut = {
-  id: number;
-  name: string;
-  /** The caller's permission (the highest among their roles). */
+export type SharedFolderGrant = {
+  role: string;
   permission: SharedFolderPermission;
-  quota_bytes: number | null;
-  used_bytes: number;
 };
 
-/** Admin view: `GET /storage/shared-folders`. */
+/** Admin view: `GET /storage/shared-folders/` (a `Page`). */
 export type SharedFolderAdminOut = {
   id: number;
   name: string;
   quota_bytes: number | null;
-  used_bytes: number;
-  roles: { role: string; permission: SharedFolderPermission }[];
+  roles: SharedFolderGrant[];
+  /** False while Nextcloud hasn't created it yet (it was down). */
+  in_nextcloud: boolean;
+  created_at: string;
 };
 
-/** The caller's personal space; `total_bytes` 0 means none (members by default). */
-export type QuotaOut = { used_bytes: number; total_bytes: number };
-
-/** One row of the admin storage summary (#174): aggregates only, no file names. */
-export type MemberStorageOut = {
-  username: string;
-  used_bytes: number;
-  quota_bytes: number;
-  enabled: boolean;
+/** `POST` and `PUT /storage/shared-folders/`. */
+export type SharedFolderIn = {
+  name: string;
+  quota_bytes: number | null;
+  roles: SharedFolderGrant[];
 };
 
 // --- F12 expenses and budget (#274 / #275, not merged yet) ---

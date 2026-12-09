@@ -15,7 +15,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import { Markdown } from "@/components/custom/markdown";
-import { NotWired } from "@/components/custom/not-wired";
 import { UserImage } from "@/components/custom/user-image";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,9 +25,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { type OfficeOpen, openInOffice } from "@/lib/actions";
 import { formatBytes } from "@/lib/format";
-import { mockOfficeOpen } from "@/lib/mock/storage";
 import type { StorageNode } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 // The backend's inline allow-list (#249). Anything else, SVG and HTML
 // included, is never rendered: only downloaded.
@@ -221,7 +221,12 @@ function PreviewBody({ node }: { node: StorageNode }) {
   );
 }
 
-/** "Ouvrir dans Nextcloud Office" (#252): a short-lived editor URL per #248. */
+/**
+ * "Ouvrir dans Nextcloud Office" (#252). With a token, Collabora is embedded:
+ * its page is loaded by POSTing the token into the iframe, as the WOPI host
+ * protocol asks, so it never shows in a URL. Otherwise the backend gives a
+ * short-lived link, opened in a new tab.
+ */
 export function OfficeOpenDialog({
   node,
   onOpenChange,
@@ -229,36 +234,86 @@ export function OfficeOpenDialog({
   node: StorageNode | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [state, setState] = useState<"opening" | "unavailable">("opening");
+  const [office, setOffice] = useState<OfficeOpen | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     if (!node) return;
     let live = true;
-    mockOfficeOpen().then((res) => {
+    openInOffice(node.path).then((res) => {
       if (!live) return;
-      if (res) window.open(res.url, "_blank", "noopener,noreferrer");
-      else setState("unavailable");
+      if (!res.ok) return setError(res.error);
+      if (res.data.mode === "tab") {
+        window.open(res.data.url, "_blank", "noopener,noreferrer");
+        onOpenChange(false);
+        return;
+      }
+      setOffice(res.data);
     });
     return () => {
       live = false;
-      setState("opening");
+      setOffice(null);
+      setError(null);
     };
-  }, [node]);
+  }, [node, onOpenChange]);
+
+  useEffect(() => {
+    if (office?.mode === "embed") form.current?.submit();
+  }, [office]);
+
+  const embed = office?.mode === "embed" ? office : null;
+  const action = embed
+    ? `${embed.url_src}${embed.url_src.includes("?") ? "&" : "?"}WOPISrc=${encodeURIComponent(embed.wopi_src)}`
+    : "";
 
   return (
     <Dialog open={node !== null} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        className={cn(
+          embed &&
+            "h-[90dvh] max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] sm:max-w-[95vw]"
+        )}
+      >
         <DialogHeader>
-          <DialogTitle className="flex flex-wrap items-center gap-2">
-            Nextcloud Office <NotWired issue={249} />
-          </DialogTitle>
+          <DialogTitle>Nextcloud Office</DialogTitle>
           <DialogDescription>
-            {state === "opening"
-              ? `Ouverture de « ${node?.name} »…`
-              : "L’édition en ligne arrive avec Collabora (#249). Le document s’ouvrira ici, modifiable selon vos droits sur le dossier."}
+            {error
+              ? error
+              : embed
+                ? `« ${node?.name} », modifiable selon vos droits sur le dossier.`
+                : `Ouverture de « ${node?.name} »…`}
           </DialogDescription>
         </DialogHeader>
-        {state === "unavailable" && node && (
+        {embed && (
+          <>
+            <form
+              ref={form}
+              action={action}
+              method="post"
+              target="office-frame"
+              className="hidden"
+            >
+              <input
+                type="hidden"
+                name="access_token"
+                value={embed.access_token}
+              />
+              <input
+                type="hidden"
+                name="access_token_ttl"
+                value={embed.access_token_ttl}
+              />
+            </form>
+            <iframe
+              name="office-frame"
+              title={`Nextcloud Office : ${node?.name ?? ""}`}
+              className="size-full rounded-md border"
+              allow="clipboard-read; clipboard-write; fullscreen"
+            />
+          </>
+        )}
+        {error && node && (
           <Button asChild variant="outline" className="self-end">
             <a href={downloadUrl(node.path)}>
               <ExternalLink />

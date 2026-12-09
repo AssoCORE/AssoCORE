@@ -15,6 +15,8 @@ import type {
   NotificationOut,
   Page,
   RegistrantOut,
+  SharedFolderAdminOut,
+  SharedFolderIn,
   StorageNode,
 } from "@/lib/types";
 
@@ -402,4 +404,54 @@ export async function findNotification(
     "/user/notification/?limit=8"
   ).catch(() => null);
   return page?.items.find((n) => n.id === id) ?? null;
+}
+
+/** Nextcloud Office: an editor to embed (`embed`) or a link for a new tab (`tab`). */
+export type OfficeOpen =
+  | {
+      mode: "embed";
+      url_src: string;
+      wopi_src: string;
+      access_token: string;
+      access_token_ttl: number;
+    }
+  | { mode: "tab"; url: string; expires_at: string };
+
+export async function openInOffice(
+  path: string
+): Promise<ActionResult<OfficeOpen>> {
+  try {
+    const data = await apiJson<OfficeOpen>(
+      "/storage/office/open",
+      json("POST", { path })
+    );
+    return { ok: true, data } as ActionResult<OfficeOpen>;
+  } catch (err) {
+    return toActionError(err);
+  }
+}
+
+// --- Shared folders (#250) ---
+
+export async function saveSharedFolder(
+  body: SharedFolderIn,
+  id?: number
+): Promise<ActionResult<SharedFolderAdminOut>> {
+  try {
+    const data = await apiJson<SharedFolderAdminOut>(
+      id ? `/storage/shared-folders/${id}` : "/storage/shared-folders/",
+      json(id ? "PUT" : "POST", body)
+    );
+    revalidatePath("/adminStorage");
+    return { ok: true, data };
+  } catch (err) {
+    return toActionError(err);
+  }
+}
+
+export async function deleteSharedFolder(id: number) {
+  return run(
+    () => apiJson(`/storage/shared-folders/${id}`, { method: "DELETE" }),
+    "/adminStorage"
+  );
 }
