@@ -19,8 +19,13 @@ ACCESS = "access"
 REFRESH = "refresh"
 
 
+# bcrypt's cost, stored in each hash, so changing it never invalidates existing ones. Tests set 4,
+# bcrypt's minimum: at 12 each hash takes ~0.25 s, and the suite hashes hundreds (#405).
+BCRYPT_ROUNDS = int(os.getenv("BCRYPT_ROUNDS", "12"))
+
+
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(BCRYPT_ROUNDS)).decode()
 
 
 def verify_password(plain: str, hashed: str) -> bool:
