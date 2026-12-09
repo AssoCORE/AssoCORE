@@ -34,6 +34,8 @@ export type EventOut = {
   attended_count: number;
   spots_left: number;
   is_full: boolean;
+  /** A paid event's ticket price; registering then goes through checkout. */
+  price_cents?: number | null;
   /** The caller's own status: nobody sees who else registered or attended. */
   is_registered: boolean;
   is_attending: boolean;
@@ -548,15 +550,38 @@ export type PaymentOut = {
   status: PaymentStatus;
   amount_cents: number;
   refunded_cents: number;
+  /** Snapshot, e.g. "Billet — Gala 2026": still readable once the event is gone. */
+  description: string;
   user: MemberCard | null;
   /** Public payers (donations, public links) leave a name instead of an account. */
   payer_name: string | null;
-  /** Snapshot, e.g. "Billet — Gala 2026": still readable once the event is gone. */
-  description: string;
-  recorded_by: MemberCard | null;
+  payer_email: string | null;
+  plan_id: number | null;
+  event_id: number | null;
+  request_id: number | null;
   note: string | null;
   created_at: string;
   paid_at: string | null;
+  fiscal_year: number | null;
+  recorded_by: MemberCard | null;
+  /** A donor's message, finance only. */
+  message?: string | null;
+};
+
+/** `POST /payment/manual`: a payment received by hand. */
+export type ManualPaymentIn = {
+  kind: PaymentKind;
+  method: Exclude<PaymentMethod, "stripe">;
+  amount_cents?: number | null;
+  /** `YYYY-MM-DD`. */
+  paid_at: string;
+  note?: string | null;
+  user_id?: number | null;
+  payer_name?: string | null;
+  payer_email?: string | null;
+  plan_id?: number | null;
+  event_id?: number | null;
+  request_id?: number | null;
 };
 
 export type MembershipPlanOut = {
@@ -572,26 +597,41 @@ export type MembershipPlanOut = {
 };
 
 export type MembershipOut = {
-  plan_name: string;
+  id: number;
+  /** The plan's name; null once the plan is deleted. */
+  plan: string | null;
   valid_from: string;
   valid_until: string;
+  by_subscription: boolean;
+  payment_id: number | null;
 };
 
 /** `GET /membership/me`. */
 export type MyMembershipOut = {
   up_to_date: boolean;
   current: MembershipOut | null;
-  history: MembershipOut[];
+  /** Newest first. */
+  periods: MembershipOut[];
   subscription: {
-    plan_name: string;
-    status: "active" | "past_due" | "canceled";
-    current_period_end: string;
+    id: number;
+    plan: string | null;
+    status: string;
+    current_period_end: string | null;
     cancel_at_period_end: boolean;
   } | null;
+  /** Whether `POST /payment/portal` has a Stripe customer to open. */
+  can_manage_billing: boolean;
 };
 
 /** A member's dues state, for the members list (`GET /membership/?status=`). */
 export type DuesStatus = "up_to_date" | "expired" | "never";
+
+/** One row of `GET /membership/` (a `Page`), finance only. */
+export type MemberStatusOut = {
+  member: MemberCard;
+  status: DuesStatus;
+  valid_until: string | null;
+};
 
 // --- F13 inventory and loans (#283, not merged yet) ---
 
@@ -661,7 +701,10 @@ export type LoanOut = {
 
 // --- F11d payment requests (#310, not merged yet) ---
 
-/** `GET /payment/request/{id}` for finance roles; members get the subset they need. */
+/**
+ * `GET /payment/request/{id}`. Finance roles get `public_url`, `targets`
+ * and the totals; a member gets `paid` for themselves.
+ */
 export type PaymentRequestOut = {
   id: number;
   title: string;
@@ -669,15 +712,37 @@ export type PaymentRequestOut = {
   /** Null means the payer chooses the amount, within the global bounds. */
   amount_cents: number | null;
   audience: "members" | "public";
-  public_token: string | null;
   active: boolean;
+  /** Active, not expired and not full: it can still be paid. */
+  open: boolean;
   expires_at: string | null;
   max_payments: number | null;
   created_at: string;
-  /** `members` requests: who was asked and whether they paid. */
-  targets: { member: MemberCard; paid: boolean }[];
-  paid_count: number;
-  collected_cents: number;
+  paid?: boolean | null;
+  public_url?: string | null;
+  targets?: { member: MemberCard; paid: boolean }[] | null;
+  payments_count?: number | null;
+  collected_cents?: number | null;
+};
+
+/** `GET /public/pay/{token}`. */
+export type PublicRequestOut = {
+  title: string;
+  description: string | null;
+  amount_cents: number | null;
+  open: boolean;
+};
+
+/** One row of `GET /event/{id}/tickets` (a `Page`), the event's organisers. */
+export type TicketOut = {
+  payment_id: number;
+  member: MemberCard | null;
+  payer_name: string | null;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount_cents: number;
+  refunded_cents: number;
+  paid_at: string | null;
 };
 
 // --- F10 documents (#315 / #316 / #318-#322) ---

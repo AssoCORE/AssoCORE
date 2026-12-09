@@ -6,6 +6,7 @@ import { AccountSettings } from "@/components/custom/account-settings";
 import { DuesCard } from "@/components/custom/dues-card";
 import { MyDocumentsCard } from "@/components/custom/my-documents-card";
 import { NewsletterToggle } from "@/components/custom/newsletter-toggle";
+import { PaidNotice } from "@/components/custom/paid-notice";
 import { PendingRequestsCard } from "@/components/custom/pending-requests-card";
 import { ProfileForm } from "@/components/custom/profile-form";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -23,7 +24,12 @@ import type {
 
 export const metadata: Metadata = { title: "Profil" };
 
-export default async function ProfilePage() {
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ paid?: string }>;
+}) {
+  const { paid } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
@@ -47,6 +53,12 @@ export default async function ProfilePage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
+      {paid === "1" && (
+        <PaidNotice>
+          Merci ! Votre paiement est pris en compte dès que la banque le
+          confirme, en général dans la minute.
+        </PaidNotice>
+      )}
       <Card className="overflow-hidden p-0">
         <div className="h-40 w-full bg-gradient-to-r from-sky-300 via-teal-300 to-emerald-400" />
       </Card>

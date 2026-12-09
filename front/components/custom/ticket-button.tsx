@@ -1,21 +1,18 @@
 "use client";
 
 import { Ticket } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
 import { Button } from "@/components/ui/button";
+import { ticketCheckout } from "@/lib/actions/payments";
 import { formatCents } from "@/lib/finance";
-import {
-  mockBuyTicket,
-  mockHeldSeat,
-  SEAT_HOLD_MINUTES,
-} from "@/lib/mock/tickets";
+import { goToCheckout } from "@/lib/payments";
 import type { EventOut } from "@/lib/types";
 
 /**
  * "Acheter un billet" for a paid event (#304): free registration answers 402
- * there. Checkout holds a seat for 30 minutes; the webhook registers the buyer.
+ * there. Checkout holds a seat for 30 minutes; the webhook registers the buyer,
+ * and Stripe sends them back to /event/{id}?paid=1.
  */
 export function TicketButton({
   event,
@@ -26,43 +23,35 @@ export function TicketButton({
   priceCents: number;
   className?: string;
 }) {
-  const me = useAuth();
-  const router = useRouter();
-  const held = mockHeldSeat(event.id, me.id);
-
-  if (held)
-    return (
-      <Button
-        size="sm"
-        variant="outline"
-        className={className}
-        disabled
-        title={`Place retenue ${SEAT_HOLD_MINUTES} minutes pendant le paiement`}
-      >
-        <Ticket /> Place retenue, paiement en cours
-      </Button>
-    );
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
   return (
-    <Button
-      size="sm"
-      className={className}
-      disabled={event.is_full}
-      onClick={() =>
-        router.push(
-          mockBuyTicket(event.id, event.title, {
-            id: me.id,
-            firstname: me.firstname,
-            name: me.name,
-            username: me.username,
+    <>
+      <Button
+        size="sm"
+        className={className}
+        disabled={event.is_full || pending}
+        onClick={() =>
+          startTransition(async () => {
+            const res = await ticketCheckout(event.id);
+            if (!res.ok) return setError(res.error);
+            goToCheckout(res.data.url);
           })
-        )
-      }
-    >
-      <Ticket />
-      {event.is_full
-        ? "Complet"
-        : `Acheter un billet · ${formatCents(priceCents)}`}
-    </Button>
+        }
+      >
+        <Ticket />
+        {event.is_full
+          ? "Complet"
+          : pending
+            ? "Redirection…"
+            : `Acheter un billet · ${formatCents(priceCents)}`}
+      </Button>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </>
   );
 }

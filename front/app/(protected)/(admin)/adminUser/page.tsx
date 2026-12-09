@@ -6,9 +6,13 @@ import { UsersTable } from "@/components/custom/users-table";
 import { Card, CardContent } from "@/components/ui/card";
 import { apiJson } from "@/lib/api";
 import { listUsers } from "@/lib/auth/admin";
-import { mockDuesOf } from "@/lib/mock/payments";
 import { ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
-import type { InvitationOut, Page } from "@/lib/types";
+import type {
+  DuesStatus,
+  InvitationOut,
+  MemberStatusOut,
+  Page,
+} from "@/lib/types";
 
 export const metadata: Metadata = { title: "Gestion des adhérents" };
 
@@ -20,13 +24,17 @@ export default async function AdminUserPage({
   const { q, role, dues } = await searchParams;
 
   // Counts read `total` with limit=1; the backend filters by role in SQL.
-  const [page, all, staff, admins, invitations] = await Promise.all([
+  const [page, all, staff, admins, invitations, statuses] = await Promise.all([
     listUsers({ q, role, limit: 200 }),
     listUsers({ limit: 1 }),
     listUsers({ role: ROLE_STAFF, limit: 1 }),
     listUsers({ role: ROLE_ADMIN, limit: 1 }),
     apiJson<Page<InvitationOut>>("/invitation/?limit=200").catch(() => null),
+    apiJson<Page<MemberStatusOut>>("/membership/?limit=200").catch(() => null),
   ]);
+  const duesOf: Record<number, DuesStatus> | null = statuses
+    ? Object.fromEntries(statuses.items.map((m) => [m.member.id, m.status]))
+    : null;
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
@@ -47,10 +55,10 @@ export default async function AdminUserPage({
           ) : (
             <>
               <UsersTable
+                duesOf={duesOf}
                 users={
-                  // Mock until #292: the real filter is GET /membership/?status=.
-                  dues
-                    ? page.items.filter((u) => mockDuesOf(u.username) === dues)
+                  dues && duesOf
+                    ? page.items.filter((u) => duesOf[u.id] === dues)
                     : page.items
                 }
               />

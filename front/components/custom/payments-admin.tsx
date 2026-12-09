@@ -10,7 +10,6 @@ import {
 } from "@/components/custom/data-table";
 import { planPeriodLabel } from "@/components/custom/dues-card";
 import { eurosToCents } from "@/components/custom/expense-sheet";
-import { NotWired } from "@/components/custom/not-wired";
 import {
   ManualPaymentDialog,
   RefundDialog,
@@ -38,15 +37,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { listPayments, listPlans, savePlan } from "@/lib/actions/payments";
 import { formatCents } from "@/lib/finance";
-import {
-  kindLabel,
-  methodLabel,
-  mockListPayments,
-  mockPlans,
-  mockSavePlan,
-  statusLabel,
-} from "@/lib/mock/payments";
+import { kindLabel, methodLabel, statusLabel } from "@/lib/payments";
 import { fullName } from "@/lib/roles";
 import type {
   MembershipPlanOut,
@@ -75,7 +68,6 @@ export function PaymentsAdmin() {
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">Paiements</h1>
-        <NotWired issue={291} />
         <div className="ml-auto flex gap-1" role="tablist">
           {(
             [
@@ -125,13 +117,19 @@ function PaymentsList() {
   const [version, setVersion] = useState(0);
   const [manual, setManual] = useState(false);
   const [refunding, setRefunding] = useState<PaymentOut | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger
   useEffect(() => {
     let live = true;
-    mockListPayments({ ...filters, offset, limit: PAGE }).then(
-      (r) => live && setRows(r)
-    );
+    listPayments({ ...filters, offset, limit: PAGE }).then((r) => {
+      if (!live) return;
+      if (r.ok) setRows(r.data);
+      else {
+        setRows({ items: [], total: 0 });
+        setError(r.error);
+      }
+    });
     return () => {
       live = false;
     };
@@ -269,6 +267,11 @@ function PaymentsList() {
             <HandCoins /> Paiement manuel
           </Button>
         </div>
+        {error && (
+          <p role="alert" className="px-4 text-sm text-destructive">
+            {error}
+          </p>
+        )}
         {!rows ? (
           <Skeleton className="m-4 h-40" />
         ) : (
@@ -369,8 +372,19 @@ const billingLabel: Record<MembershipPlanOut["billing"], string> = {
 };
 
 function PlansAdmin() {
-  const [plans, setPlans] = useState(mockPlans);
+  const [plans, setPlans] = useState<MembershipPlanOut[] | null>(null);
   const [editing, setEditing] = useState<MembershipPlanOut | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    listPlans(true).then((r) => {
+      if (r.ok) setPlans(r.data.items);
+      else {
+        setPlans([]);
+        setError(r.error);
+      }
+    });
+  }, []);
 
   return (
     <Card>
@@ -400,8 +414,20 @@ function PlansAdmin() {
             <Plus /> Nouvelle formule
           </Button>
         </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {plans === null ? (
+          <Skeleton className="h-24" />
+        ) : plans.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            Aucune formule : créez-en une pour que les membres puissent cotiser.
+          </p>
+        ) : null}
         <ul className="divide-y">
-          {plans.map((p) => (
+          {(plans ?? []).map((p) => (
             <li
               key={p.id}
               className={cn(
@@ -448,9 +474,9 @@ function PlansAdmin() {
               plan={editing}
               onSaved={(saved) => {
                 setPlans((cur) =>
-                  cur.some((x) => x.id === saved.id)
-                    ? cur.map((x) => (x.id === saved.id ? saved : x))
-                    : [...cur, saved]
+                  (cur ?? []).some((x) => x.id === saved.id)
+                    ? (cur ?? []).map((x) => (x.id === saved.id ? saved : x))
+                    : [...(cur ?? []), saved]
                 );
                 setEditing(null);
               }}
@@ -489,9 +515,18 @@ function PlanForm({
     // A Stripe subscription renews on a fixed interval: rolling plans map onto it,
     // fiscal-year plans are anchored to the fiscal-year start.
     setBusy(true);
-    onSaved(
-      await mockSavePlan({ ...p, name: p.name.trim(), amount_cents: cents })
-    );
+    const { id, ...body } = p;
+    const res = await savePlan(id || undefined, {
+      ...body,
+      name: p.name.trim(),
+      description: p.description?.trim() || null,
+      amount_cents: cents,
+      rolling_interval: p.period === "rolling" ? p.rolling_interval : null,
+      rolling_count: p.period === "rolling" ? p.rolling_count : null,
+    });
+    setBusy(false);
+    if (res.ok) onSaved(res.data);
+    else setError(res.error);
   }
 
   return (

@@ -19,7 +19,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { deleteUser, sendNotification } from "@/lib/actions";
-import { mockDuesOf } from "@/lib/mock/payments";
 import { fullName, initialsOf, labelOf, roleToneClass } from "@/lib/roles";
 import { notificationMessageError } from "@/lib/schemas";
 import type { DuesStatus, UserOut } from "@/lib/types";
@@ -37,7 +36,14 @@ const duesClass: Record<DuesStatus, string> = {
   never: "bg-muted text-muted-foreground",
 };
 
-export function UsersTable({ users }: { users: UserOut[] }) {
+export function UsersTable({
+  users,
+  duesOf,
+}: {
+  users: UserOut[];
+  /** Each member's dues state, from `GET /membership/`; null when it didn't load. */
+  duesOf: Record<number, DuesStatus> | null;
+}) {
   const me = useAuth();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -135,9 +141,10 @@ export function UsersTable({ users }: { users: UserOut[] }) {
     {
       key: "dues",
       header: "Cotisation",
-      // Mock until #292: GET /membership/?status= gives each member's state.
       render: (u) => {
-        const dues = mockDuesOf(u.username);
+        const dues = duesOf?.[u.id];
+        if (!dues)
+          return <span className="text-xs text-muted-foreground">—</span>;
         return (
           <span
             className={cn(

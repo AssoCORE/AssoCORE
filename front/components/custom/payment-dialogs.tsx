@@ -1,8 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
 import { eurosToCents } from "@/components/custom/expense-sheet";
 import { MemberSearch } from "@/components/custom/member-search";
 import { Button } from "@/components/ui/button";
@@ -24,19 +23,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatCents } from "@/lib/finance";
 import {
-  kindLabel,
-  methodLabel,
-  mockManualPayment,
-  mockRefund,
-} from "@/lib/mock/payments";
+  listPaidEvents,
+  listPlans,
+  listRequests,
+  recordManualPayment,
+  refundPayment,
+} from "@/lib/actions/payments";
+import { formatCents } from "@/lib/finance";
+import { kindLabel, methodLabel } from "@/lib/payments";
 import { fullName } from "@/lib/roles";
 import type {
+  EventOut,
   MemberCard,
+  MembershipPlanOut,
   PaymentKind,
   PaymentMethod,
   PaymentOut,
+  PaymentRequestOut,
 } from "@/lib/types";
 
 type ManualMethod = Exclude<PaymentMethod, "stripe">;
@@ -71,54 +75,80 @@ export function ManualPaymentDialog({
   );
 }
 
+/** What a manual payment pays for; invoices are marked paid from /documents. */
+type ManualKind = Exclude<PaymentKind, "invoice">;
+const MANUAL_KINDS: ManualKind[] = ["dues", "ticket", "donation", "request"];
+
 function ManualForm({ onSaved }: { onSaved: (p: PaymentOut) => void }) {
-  const me = useAuth();
   const ids = {
-    desc: useId(),
     amount: useId(),
     date: useId(),
     note: useId(),
     payer: useId(),
   };
-  const [kind, setKind] = useState<PaymentKind>("dues");
+  const [kind, setKind] = useState<ManualKind>("dues");
   const [member, setMember] = useState<MemberCard | null>(null);
   const [payer, setPayer] = useState("");
-  const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
+  const [targetId, setTargetId] = useState("");
+  const [plans, setPlans] = useState<MembershipPlanOut[]>([]);
+  const [events, setEvents] = useState<EventOut[]>([]);
+  const [requests, setRequests] = useState<PaymentRequestOut[]>([]);
   const [method, setMethod] = useState<ManualMethod>("cash");
   const [paidAt, setPaidAt] = useState(new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Donations may come from someone without an account.
-  const needsMember = kind !== "donation";
+  // Donations and public requests may come from someone without an account.
+  const needsMember = kind === "dues" || kind === "ticket";
+
+  useEffect(() => {
+    listPlans().then((r) => r.ok && setPlans(r.data.items));
+    listPaidEvents().then((r) => r.ok && setEvents(r.data));
+    listRequests(true).then((r) => r.ok && setRequests(r.data.items));
+  }, []);
+
+  const targets: { id: number; label: string }[] =
+    kind === "dues"
+      ? plans.map((p) => ({
+          id: p.id,
+          label: `${p.name} · ${formatCents(p.amount_cents)}`,
+        }))
+      : kind === "ticket"
+        ? events.map((e) => ({
+            id: e.id,
+            label: `${e.title} · ${formatCents(e.price_cents ?? 0)}`,
+          }))
+        : kind === "request"
+          ? requests.map((r) => ({ id: r.id, label: r.title }))
+          : [];
 
   async function save() {
-    const cents = eurosToCents(amount);
-    if (cents === null || cents <= 0) return setError("Montant invalide.");
+    const cents = amount.trim() ? eurosToCents(amount) : null;
+    if (amount.trim() && (cents === null || cents <= 0))
+      return setError("Montant invalide.");
+    if (kind === "donation" && cents === null)
+      return setError("Indiquez le montant du don.");
+    if (kind !== "donation" && !targetId)
+      return setError("Choisissez ce que ce paiement règle.");
     if (needsMember && !member)
       return setError("Choisissez le membre qui a payé.");
     if (!needsMember && !member && !payer.trim())
-      return setError("Indiquez qui a donné.");
+      return setError("Indiquez qui a payé.");
     setBusy(true);
-    const res = await mockManualPayment(
-      {
-        id: me.id,
-        firstname: me.firstname,
-        name: me.name,
-        username: me.username,
-      },
-      {
-        kind,
-        user: member,
-        payer_name: member ? null : payer.trim(),
-        description: description.trim() || kindLabel[kind],
-        amount_cents: cents,
-        method,
-        paid_at: paidAt,
-        note: note.trim() || null,
-      }
-    );
+    const target = Number(targetId);
+    const res = await recordManualPayment({
+      kind,
+      method,
+      amount_cents: cents,
+      paid_at: paidAt,
+      note: note.trim() || null,
+      user_id: member?.id ?? null,
+      payer_name: member ? null : payer.trim() || null,
+      plan_id: kind === "dues" ? target : null,
+      event_id: kind === "ticket" ? target : null,
+      request_id: kind === "request" ? target : null,
+    });
     setBusy(false);
     if (res.ok) onSaved(res.data);
     else setError(res.error);
@@ -129,12 +159,18 @@ function ManualForm({ onSaved }: { onSaved: (p: PaymentOut) => void }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <span className="text-sm font-medium">Objet</span>
-          <Select value={kind} onValueChange={(v) => setKind(v as PaymentKind)}>
+          <Select
+            value={kind}
+            onValueChange={(v) => {
+              setKind(v as ManualKind);
+              setTargetId("");
+            }}
+          >
             <SelectTrigger aria-label="Objet du paiement">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(Object.keys(kindLabel) as PaymentKind[]).map((k) => (
+              {MANUAL_KINDS.map((k) => (
                 <SelectItem key={k} value={k}>
                   {kindLabel[k]}
                 </SelectItem>
@@ -160,6 +196,39 @@ function ManualForm({ onSaved }: { onSaved: (p: PaymentOut) => void }) {
             </SelectContent>
           </Select>
         </div>
+        {kind !== "donation" && (
+          <div className="grid gap-1.5 sm:col-span-2">
+            <span className="text-sm font-medium">
+              {kind === "dues"
+                ? "Formule"
+                : kind === "ticket"
+                  ? "Évènement"
+                  : "Demande de paiement"}
+            </span>
+            {targets.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {kind === "dues"
+                  ? "Aucune formule de cotisation."
+                  : kind === "ticket"
+                    ? "Aucun évènement payant."
+                    : "Aucune demande de paiement ouverte."}
+              </p>
+            ) : (
+              <Select value={targetId} onValueChange={setTargetId}>
+                <SelectTrigger aria-label="Ce que le paiement règle">
+                  <SelectValue placeholder="Choisir" />
+                </SelectTrigger>
+                <SelectContent>
+                  {targets.map((t) => (
+                    <SelectItem key={t.id} value={String(t.id)}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        )}
         <div className="grid gap-1.5 sm:col-span-2">
           <span className="text-sm font-medium">Membre</span>
           {member ? (
@@ -175,24 +244,23 @@ function ManualForm({ onSaved }: { onSaved: (p: PaymentOut) => void }) {
           {!needsMember && !member && (
             <Input
               id={ids.payer}
-              aria-label="Nom du donateur sans compte"
-              placeholder="…ou nom du donateur sans compte"
+              aria-label="Nom du payeur sans compte"
+              placeholder="…ou nom du payeur sans compte"
               value={payer}
               onChange={(e) => setPayer(e.target.value)}
             />
           )}
         </div>
-        <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor={ids.desc}>Libellé</Label>
-          <Input
-            id={ids.desc}
-            placeholder={kindLabel[kind]}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </div>
         <div className="grid gap-1.5">
-          <Label htmlFor={ids.amount}>Montant (€)</Label>
+          <Label htmlFor={ids.amount}>
+            Montant (€)
+            {kind !== "donation" && (
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                (vide : le prix prévu)
+              </span>
+            )}
+          </Label>
           <Input
             id={ids.amount}
             inputMode="decimal"
@@ -239,13 +307,20 @@ function ManualForm({ onSaved }: { onSaved: (p: PaymentOut) => void }) {
   );
 }
 
+/** What a refund needs to know about the payment. */
+type Refundable = Pick<
+  PaymentOut,
+  "id" | "amount_cents" | "refunded_cents" | "description"
+> &
+  Partial<Pick<PaymentOut, "method" | "kind">>;
+
 /** Full or partial refund with confirmation (#299). */
 export function RefundDialog({
   payment,
   onOpenChange,
   onRefunded,
 }: {
-  payment: PaymentOut | null;
+  payment: Refundable | null;
   onOpenChange: (open: boolean) => void;
   onRefunded: (p: PaymentOut) => void;
 }) {
@@ -268,7 +343,7 @@ function RefundForm({
   payment: p,
   onRefunded,
 }: {
-  payment: PaymentOut;
+  payment: Refundable;
   onRefunded: (p: PaymentOut) => void;
 }) {
   const id = useId();
@@ -285,7 +360,7 @@ function RefundForm({
   async function refund() {
     if (cents === null) return;
     setBusy(true);
-    const res = await mockRefund(p.id, cents);
+    const res = await refundPayment(p.id, cents === left ? null : cents);
     setBusy(false);
     if (res.ok) onRefunded(res.data);
     else setError(res.error);

@@ -21,12 +21,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { formatCents } from "@/lib/finance";
 import {
-  mockRequests,
-  mockSaveRequest,
-  mockSetActive,
-} from "@/lib/mock/requests";
+  createRequest,
+  getRequest,
+  listRequests,
+  updateRequest,
+} from "@/lib/actions/payments";
+import { formatCents } from "@/lib/finance";
 import { fullName } from "@/lib/roles";
 import type { MemberCard, PaymentRequestOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -38,20 +39,27 @@ export function PaymentRequestsAdmin() {
   const [creating, setCreating] = useState(false);
   const [detail, setDetail] = useState<PaymentRequestOut | null>(null);
   const [copied, setCopied] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger
   useEffect(() => {
     let live = true;
-    mockRequests().then((r) => live && setRequests(r));
+    listRequests().then((r) => {
+      if (!live) return;
+      if (r.ok) setRequests(r.data.items);
+      else {
+        setRequests([]);
+        setError(r.error);
+      }
+    });
     return () => {
       live = false;
     };
   }, [version]);
 
   async function copyLink(r: PaymentRequestOut) {
-    await navigator.clipboard.writeText(
-      `${window.location.origin}/pay/${r.public_token}`
-    );
+    if (!r.public_url) return;
+    await navigator.clipboard.writeText(r.public_url);
     setCopied(r.id);
     setTimeout(() => setCopied(null), 2000);
   }
@@ -68,8 +76,17 @@ export function PaymentRequestsAdmin() {
             <Plus /> Nouvelle demande
           </Button>
         </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         {requests === null ? (
           <Skeleton className="h-32" />
+        ) : requests.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            Aucune demande de paiement.
+          </p>
         ) : (
           <ul className="divide-y">
             {requests.map((r) => (
@@ -83,7 +100,11 @@ export function PaymentRequestsAdmin() {
                 <button
                   type="button"
                   className="flex min-w-0 flex-1 flex-col text-left"
-                  onClick={() => setDetail(r)}
+                  onClick={async () => {
+                    const res = await getRequest(r.id);
+                    if (res.ok) setDetail(res.data);
+                    else setError(res.error);
+                  }}
                 >
                   <span className="font-medium hover:underline">
                     {r.title}{" "}
@@ -97,7 +118,7 @@ export function PaymentRequestsAdmin() {
                       : "Montant libre"}{" "}
                     ·{" "}
                     {r.audience === "members"
-                      ? `${r.targets.length} membre(s)`
+                      ? `${r.targets?.length ?? 0} membre(s)`
                       : "lien public"}
                     {r.expires_at &&
                       ` · jusqu’au ${format(new Date(r.expires_at), "d MMM", { locale: fr })}`}
@@ -105,11 +126,11 @@ export function PaymentRequestsAdmin() {
                   </span>
                 </button>
                 <span className="text-sm tabular-nums">
-                  {r.paid_count} payé(s) ·{" "}
-                  <strong>{formatCents(r.collected_cents)}</strong>
+                  {r.payments_count ?? 0} payé(s) ·{" "}
+                  <strong>{formatCents(r.collected_cents ?? 0)}</strong>
                 </span>
                 <div className="flex gap-1">
-                  {r.public_token && r.active && (
+                  {r.public_url && r.active && (
                     <Button
                       size="sm"
                       variant="outline"
@@ -123,7 +144,10 @@ export function PaymentRequestsAdmin() {
                     size="sm"
                     variant="ghost"
                     onClick={async () => {
-                      await mockSetActive(r.id, !r.active);
+                      const res = await updateRequest(r.id, {
+                        active: !r.active,
+                      });
+                      if (!res.ok) setError(res.error);
                       setVersion((v) => v + 1);
                     }}
                   >
@@ -158,13 +182,13 @@ export function PaymentRequestsAdmin() {
               <DialogHeader>
                 <DialogTitle>{detail.title}</DialogTitle>
                 <DialogDescription>
-                  {detail.paid_count} paiement(s),{" "}
-                  {formatCents(detail.collected_cents)} encaissés.
+                  {detail.payments_count ?? 0} paiement(s),{" "}
+                  {formatCents(detail.collected_cents ?? 0)} encaissés.
                 </DialogDescription>
               </DialogHeader>
               {detail.audience === "members" ? (
                 <ul className="flex flex-col gap-1 text-sm">
-                  {detail.targets.map((t) => (
+                  {(detail.targets ?? []).map((t) => (
                     <li
                       key={t.member.id}
                       className="flex items-center justify-between"
@@ -222,16 +246,19 @@ function RequestForm({ onSaved }: { onSaved: () => void }) {
       return setError("Choisissez au moins un membre.");
     if (max && !/^\d+$/.test(max)) return setError("Plafond invalide.");
     setBusy(true);
-    await mockSaveRequest({
+    const res = await createRequest({
       title: title.trim(),
       description: description.trim() || null,
       amount_cents: cents,
       audience,
+      user_ids:
+        audience === "members" ? targets.map((member) => member.id) : [],
       expires_at: expires ? new Date(expires).toISOString() : null,
       max_payments: max ? Number(max) : null,
-      targets: targets.map((member) => ({ member, paid: false })),
     });
-    onSaved();
+    setBusy(false);
+    if (res.ok) onSaved();
+    else setError(res.error);
   }
 
   return (

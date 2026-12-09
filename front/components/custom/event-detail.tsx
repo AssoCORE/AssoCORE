@@ -24,7 +24,6 @@ import { eventStatus, useEventActions } from "@/hooks/use-event-actions";
 import { useRegistrants } from "@/hooks/use-registrants";
 import { formatCents } from "@/lib/finance";
 import { formatEventRange } from "@/lib/format";
-import { mockPriceOf } from "@/lib/mock/tickets";
 import { FINANCE_ROLES, fullName, hasRole, initialsOf } from "@/lib/roles";
 import type { EventOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -37,8 +36,7 @@ export function EventDetail({ event }: { event: EventOut }) {
   const { registered, past, pending, error, organiser } = actions;
   const status = eventStatus(event, registered);
   const me = useAuth();
-  // Mock until #302 adds the price to EventOut.
-  const price = mockPriceOf(event.id);
+  const price = event.price_cents ?? null;
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">

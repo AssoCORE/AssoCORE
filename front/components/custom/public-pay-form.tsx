@@ -1,32 +1,40 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { z } from "zod";
 
 import { eurosToCents } from "@/components/custom/expense-sheet";
-import { NotWired } from "@/components/custom/not-wired";
 import { PublicCard } from "@/components/custom/public-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { payPublicRequest } from "@/lib/actions/public-payments";
 import { formatCents } from "@/lib/finance";
-import { PAYMENT_MAX_CENTS, PAYMENT_MIN_CENTS } from "@/lib/mock/payments";
-import { mockPayRequest } from "@/lib/mock/requests";
-import type { PaymentRequestOut } from "@/lib/types";
+import {
+  goToCheckout,
+  PAYMENT_MAX_CENTS,
+  PAYMENT_MIN_CENTS,
+} from "@/lib/payments";
+import type { PublicRequestOut } from "@/lib/types";
 
 const emailSchema = z.email();
 
 /** `POST /public/pay/{token}/checkout {amount_cents?, name, email}`, rate-limited. */
-export function PublicPayForm({ request: r }: { request: PaymentRequestOut }) {
-  const router = useRouter();
+export function PublicPayForm({
+  token,
+  request: r,
+}: {
+  token: string;
+  request: PublicRequestOut;
+}) {
+  const [busy, setBusy] = useState(false);
   const ids = { amount: useId(), name: useId(), email: useId() };
   const [amount, setAmount] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     const cents = r.amount_cents ?? eurosToCents(amount);
     if (
@@ -40,18 +48,22 @@ export function PublicPayForm({ request: r }: { request: PaymentRequestOut }) {
     if (!name.trim()) return setError("Indiquez votre nom.");
     if (!emailSchema.safeParse(email.trim()).success)
       return setError("Adresse email invalide.");
-    router.push(mockPayRequest(r, cents, { name: name.trim() }));
+    setError(null);
+    setBusy(true);
+    const res = await payPublicRequest(token, {
+      amount_cents: r.amount_cents === null ? cents : null,
+      name: name.trim(),
+      email: email.trim(),
+    });
+    if (!res.ok) {
+      setBusy(false);
+      return setError(res.error);
+    }
+    goToCheckout(res.data.url);
   }
 
   return (
-    <PublicCard
-      title={
-        <>
-          {r.title} <NotWired issue={310} />
-        </>
-      }
-      description={r.description ?? undefined}
-    >
+    <PublicCard title={r.title} description={r.description ?? undefined}>
       <form onSubmit={submit} className="grid gap-4">
         {r.amount_cents ? (
           <p className="text-center text-2xl font-bold tabular-nums">
@@ -92,7 +104,9 @@ export function PublicPayForm({ request: r }: { request: PaymentRequestOut }) {
             {error}
           </p>
         )}
-        <Button type="submit">Payer par carte</Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? "Redirection…" : "Payer par carte"}
+        </Button>
       </form>
     </PublicCard>
   );

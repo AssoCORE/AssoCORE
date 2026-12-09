@@ -9,23 +9,20 @@ import {
   ExternalLink,
   Repeat,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCents } from "@/lib/finance";
 import {
-  kindLabel,
-  mockCheckoutUrl,
-  mockMyMembership,
-  mockMyPayments,
-  mockPlans,
-  statusLabel,
-} from "@/lib/mock/payments";
+  billingPortal,
+  duesCheckout,
+  getMyMembership,
+  listMyPayments,
+  listPlans,
+} from "@/lib/actions/payments";
+import { formatCents } from "@/lib/finance";
+import { goToCheckout, kindLabel, statusLabel } from "@/lib/payments";
 import type {
   MembershipPlanOut,
   MyMembershipOut,
@@ -46,30 +43,41 @@ export function planPeriodLabel(p: MembershipPlanOut) {
 
 /**
  * Dues on the profile (#294) and the member's own payments (#296). Paying
- * opens Stripe Checkout through a server action once #292 lands; the success
- * page then waits for the webhook, which alone decides.
+ * opens Stripe Checkout; Stripe sends the member back to /membership, and only
+ * the webhook marks the dues paid.
  */
 export function DuesCard() {
-  const me = useAuth();
-  const router = useRouter();
   const [membership, setMembership] = useState<MyMembershipOut | null>(null);
   const [payments, setPayments] = useState<PaymentOut[] | null>(null);
+  const [plans, setPlans] = useState<MembershipPlanOut[]>([]);
   const [planId, setPlanId] = useState<number | null>(null);
-  const plans = mockPlans().filter((p) => p.active);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
 
   useEffect(() => {
     let live = true;
-    Promise.all([mockMyMembership(me.id), mockMyPayments(me.id)]).then(
-      ([m, p]) => {
+    Promise.all([getMyMembership(), listMyPayments(), listPlans()]).then(
+      ([m, p, pl]) => {
         if (!live) return;
-        setMembership(m);
-        setPayments(p);
+        if (m.ok) setMembership(m.data);
+        else setError(m.error);
+        setPayments(p.ok ? p.data.items : []);
+        if (pl.ok) setPlans(pl.data.items.filter((x) => x.active));
       }
     );
     return () => {
       live = false;
     };
-  }, [me.id]);
+  }, []);
+
+  function go(fn: () => ReturnType<typeof billingPortal>) {
+    setError(null);
+    startTransition(async () => {
+      const res = await fn();
+      if (!res.ok) return setError(res.error);
+      goToCheckout(res.data.url);
+    });
+  }
 
   const plan = plans.find((p) => p.id === planId);
 
@@ -78,25 +86,35 @@ export function DuesCard() {
       <CardContent className="flex flex-col gap-4 p-6">
         <header className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold">Cotisation</h2>
-          <NotWired issue={292} />
         </header>
 
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         {!membership ? (
-          <Skeleton className="h-16" />
+          !error && <Skeleton className="h-16" />
         ) : membership.up_to_date && membership.current ? (
           <p className="flex items-start gap-2 rounded-md bg-primary/10 px-3 py-2 text-sm">
             <BadgeCheck className="mt-0.5 size-4 shrink-0 text-primary" />
             <span>
-              À jour : <strong>{membership.current.plan_name}</strong>, valable
-              jusqu’au {fmt(membership.current.valid_until)}.
+              À jour
+              {membership.current.plan && (
+                <>
+                  {" "}
+                  : <strong>{membership.current.plan}</strong>
+                </>
+              )}
+              , valable jusqu’au {fmt(membership.current.valid_until)}.
             </span>
           </p>
         ) : (
           <p className="flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm">
             <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
             <span>
-              {membership.history[0]
-                ? `Votre cotisation a expiré le ${fmt(membership.history[0].valid_until)}.`
+              {membership.periods[0]
+                ? `Votre cotisation a expiré le ${fmt(membership.periods[0].valid_until)}.`
                 : "Vous n’avez pas encore cotisé."}{" "}
               Elle donne accès à la newsletter et aux tarifs membres.
             </span>
@@ -106,18 +124,32 @@ export function DuesCard() {
         {membership?.subscription ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Repeat className="size-4 text-muted-foreground" />
-            Abonnement {membership.subscription.plan_name}
-            {membership.subscription.cancel_at_period_end ? ", résilié" : ""},
-            échéance le {fmt(membership.subscription.current_period_end)}
-            <Button variant="outline" size="sm" className="ml-auto" disabled>
-              <ExternalLink /> Gérer mon abonnement
-            </Button>
+            Abonnement {membership.subscription.plan ?? ""}
+            {membership.subscription.cancel_at_period_end ? ", résilié" : ""}
+            {membership.subscription.current_period_end &&
+              `, échéance le ${fmt(membership.subscription.current_period_end)}`}
+            {membership.can_manage_billing && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="ml-auto"
+                disabled={pending}
+                onClick={() => go(billingPortal)}
+              >
+                <ExternalLink /> Gérer mon abonnement
+              </Button>
+            )}
           </div>
         ) : (
           membership &&
           !membership.up_to_date && (
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">Choisir une formule</span>
+              {plans.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Aucune formule n’est proposée pour l’instant.
+                </p>
+              )}
               <ul className="grid gap-2">
                 {plans.map((p) => (
                   <li key={p.id}>
@@ -159,11 +191,8 @@ export function DuesCard() {
                 <div className="flex flex-wrap gap-2">
                   {plan.billing !== "subscription" && (
                     <Button
-                      onClick={() =>
-                        router.push(
-                          mockCheckoutUrl(`Cotisation — ${plan.name}`)
-                        )
-                      }
+                      disabled={pending}
+                      onClick={() => go(() => duesCheckout(plan.id, "one_off"))}
                     >
                       <CreditCard /> Payer {formatCents(plan.amount_cents)}
                     </Button>
@@ -171,10 +200,9 @@ export function DuesCard() {
                   {plan.billing !== "one_off" && (
                     <Button
                       variant={plan.billing === "both" ? "outline" : "default"}
+                      disabled={pending}
                       onClick={() =>
-                        router.push(
-                          mockCheckoutUrl(`Abonnement — ${plan.name}`)
-                        )
+                        go(() => duesCheckout(plan.id, "subscription"))
                       }
                     >
                       <Repeat /> S’abonner (renouvellement automatique)

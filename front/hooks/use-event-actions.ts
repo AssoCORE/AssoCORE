@@ -8,7 +8,6 @@ import {
   registerForEvent,
   unregisterFromEvent,
 } from "@/lib/actions";
-import { mockPriceOf } from "@/lib/mock/tickets";
 import { hasRole, isAdmin, ROLE_ADMIN, ROLE_STAFF } from "@/lib/roles";
 import type { EventOut } from "@/lib/types";
 
@@ -42,7 +41,7 @@ export function useEventActions(
     if (
       !window.confirm(
         `Supprimer « ${event.title} » ? Les inscrits seront notifiés.${
-          mockPriceOf(event.id)
+          event.price_cents
             ? " Tous les billets payés seront remboursés automatiquement."
             : ""
         }`

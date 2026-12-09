@@ -6,7 +6,6 @@ import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
 import { eurosToCents } from "@/components/custom/expense-sheet";
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -27,7 +26,7 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { createEvent, type EventInput, updateEvent } from "@/lib/actions";
-import { mockPriceOf, mockSetPrice } from "@/lib/mock/tickets";
+import { setEventPrice } from "@/lib/actions/payments";
 import {
   type EventFormInput,
   eventSchema,
@@ -87,9 +86,9 @@ function EventForm({
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  // Ticket price (#303): its own table and route (#302), so it isn't part of
-  // the event schema. Empty means free. Mock until #302 merges.
-  const initialPrice = event ? mockPriceOf(event.id) : null;
+  // Ticket price (#303): set on its own route, `PUT/DELETE /event/{id}/price`.
+  // Empty means free.
+  const initialPrice = event?.price_cents ?? null;
   const [price, setPrice] = useState(
     initialPrice ? (initialPrice / 100).toFixed(2).replace(".", ",") : ""
   );
@@ -116,10 +115,12 @@ function EventForm({
       const res = event
         ? await updateEvent(event.id, body)
         : await createEvent(body);
-      if (res.ok) {
-        mockSetPrice(res.data.id, priceCents);
-        onDone();
-      } else setError(res.error);
+      if (!res.ok) return setError(res.error);
+      if (priceCents !== initialPrice) {
+        const priced = await setEventPrice(res.data.id, priceCents);
+        if (!priced.ok) return setError(priced.error);
+      }
+      onDone();
     });
   }
 
@@ -226,7 +227,7 @@ function EventForm({
               htmlFor="event-price"
               className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground"
             >
-              Prix du billet (€, vide si gratuit) <NotWired issue={302} />
+              Prix du billet (€, vide si gratuit)
             </Label>
             <Input
               id="event-price"

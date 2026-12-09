@@ -3,18 +3,15 @@
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { CreditCard, Receipt } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
 import { eurosToCents } from "@/components/custom/expense-sheet";
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { listMyRequests, requestCheckout } from "@/lib/actions/payments";
 import { formatCents } from "@/lib/finance";
-import { PAYMENT_MIN_CENTS } from "@/lib/mock/payments";
-import { mockMyRequests, mockPayRequest } from "@/lib/mock/requests";
+import { goToCheckout, PAYMENT_MIN_CENTS } from "@/lib/payments";
 import type { PaymentRequestOut } from "@/lib/types";
 
 /**
@@ -23,19 +20,20 @@ import type { PaymentRequestOut } from "@/lib/types";
  * when something is pending.
  */
 export function PendingRequestsCard({ className }: { className?: string }) {
-  const me = useAuth();
-  const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const [requests, setRequests] = useState<PaymentRequestOut[]>([]);
   const [amounts, setAmounts] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    mockMyRequests(me.id).then((r) => live && setRequests(r));
+    listMyRequests().then(
+      (r) => live && r.ok && setRequests(r.data.items.filter((x) => x.open))
+    );
     return () => {
       live = false;
     };
-  }, [me.id]);
+  }, []);
 
   if (requests.length === 0) return null;
 
@@ -43,14 +41,15 @@ export function PendingRequestsCard({ className }: { className?: string }) {
     const cents = r.amount_cents ?? eurosToCents(amounts[r.id] ?? "");
     if (cents === null || cents < PAYMENT_MIN_CENTS)
       return setError(`Montant minimum : ${formatCents(PAYMENT_MIN_CENTS)}.`);
-    router.push(
-      mockPayRequest(r, cents, {
-        id: me.id,
-        firstname: me.firstname,
-        name: me.name,
-        username: me.username,
-      })
-    );
+    setError(null);
+    startTransition(async () => {
+      const res = await requestCheckout(
+        r.id,
+        r.amount_cents === null ? cents : null
+      );
+      if (!res.ok) return setError(res.error);
+      goToCheckout(res.data.url);
+    });
   }
 
   return (
@@ -59,7 +58,6 @@ export function PendingRequestsCard({ className }: { className?: string }) {
         <header className="flex flex-wrap items-center gap-2">
           <Receipt className="size-4 text-primary" />
           <h2 className="font-semibold">À payer</h2>
-          <NotWired issue={310} />
         </header>
         <ul className="flex flex-col gap-3">
           {requests.map((r) => (
@@ -101,7 +99,7 @@ export function PendingRequestsCard({ className }: { className?: string }) {
                     }
                   />
                 )}
-                <Button size="sm" onClick={() => pay(r)}>
+                <Button size="sm" disabled={pending} onClick={() => pay(r)}>
                   <CreditCard /> Payer
                 </Button>
               </div>
