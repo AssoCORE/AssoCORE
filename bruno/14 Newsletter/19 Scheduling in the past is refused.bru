@@ -1,0 +1,27 @@
+meta {
+  name: Scheduling in the past is refused
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/newsletter/{{newsletterId}}/schedule
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "at": "2020-01-01T09:00:00Z"
+  }
+}
+
+tests {
+  test("answers 422", function () {
+    expect(res.status).to.equal(422);
+  });
+}
+
+docs {
+  A scheduled newsletter starts at `at`. The worker sends `NEWSLETTER_RATE_PER_MIN` (60) a minute across every newsletter, and an email above `NEWSLETTER_MAX_EMAIL_BYTES` is refused. Not sent here: a sent newsletter stays.
+}

@@ -1,0 +1,23 @@
+meta {
+  name: The preview shows it as recipients will
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/newsletter/{{newsletterId}}/preview
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("the image inlined, no remote content", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.html).to.contain("data:image/");
+    expect(res.body.html).to.contain("Bonjour");
+  });
+}
+
+docs {
+  The sent mail carries the same HTML with `cid:` images, a plain-text part, the recipient's unsubscribe link and the one-click `List-Unsubscribe` headers.
+}

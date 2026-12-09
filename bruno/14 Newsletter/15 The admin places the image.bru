@@ -1,0 +1,28 @@
+meta {
+  name: The admin places the image
+  type: http
+  seq: 15
+}
+
+put {
+  url: {{baseUrl}}/newsletter/{{newsletterId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "body_md": "# Bonjour\n\n![La salle](asset:{{newsletterImageId}})\n\nVoici les nouvelles du mois."
+  }
+}
+
+tests {
+  test("in the body", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.body_md).to.contain("asset:");
+  });
+}
+
+docs {
+  Editing a scheduled newsletter puts it back to draft; once sending starts it can't change.
+}
