@@ -665,7 +665,7 @@ export type MemberStatusOut = {
   valid_until: string | null;
 };
 
-// --- F13 inventory and loans (#283, not merged yet) ---
+// --- F13 inventory and loans (back/app/schemas/inventory.py) ---
 
 export type ItemKind = "consumable" | "equipment";
 export type MovementReason = "purchase" | "use" | "loss" | "adjustment";
@@ -691,16 +691,29 @@ export type ItemOut = {
   /** quantity − reserved − out, computed by the server. */
   available: number;
   low_stock_threshold: number | null;
+  /** `available` at or under the threshold. */
+  low_stock: boolean;
   loanable: boolean;
   responsible: MemberCard | null;
-  photo_url: string | null;
+  /** Served by `GET /inventory/{id}/photo`. */
+  has_photo: boolean;
   archived: boolean;
+  created_at: string;
+  updated_at: string;
+  /** Managers only, on `GET /inventory/{id}`. */
+  movements?: MovementOut[] | null;
 };
 
-export type ItemCreate = Omit<
-  ItemOut,
-  "id" | "available" | "photo_url" | "archived" | "responsible"
-> & {
+export type ItemCreate = {
+  name: string;
+  description: string | null;
+  kind: ItemKind;
+  location: string | null;
+  unit: string;
+  /** The initial stock; ignored on an update. */
+  quantity: number;
+  low_stock_threshold: number | null;
+  loanable: boolean;
   responsible_id: number | null;
 };
 
@@ -711,6 +724,7 @@ export type MovementOut = {
   reason: MovementReason;
   note: string | null;
   user: MemberCard | null;
+  event_id: number | null;
   expense_id: number | null;
   created_at: string;
 };
@@ -718,17 +732,25 @@ export type MovementOut = {
 /** `GET /inventory/loan/` (a `Page`); borrower names reach managers only. */
 export type LoanOut = {
   id: number;
-  item: { id: number; name: string; unit: string };
-  borrower: MemberCard | null;
+  item_id: number;
+  item_name: string;
   quantity: number;
   status: LoanStatus;
   from_date: string;
   due_at: string;
-  event: { id: number; title: string } | null;
+  event_id: number | null;
+  requested_at: string;
+  decided_at: string | null;
   decision_note: string | null;
+  handed_out_at: string | null;
+  returned_at: string | null;
   returned_quantity: number | null;
   condition_note: string | null;
-  requested_at: string;
+  overdue: boolean;
+  borrower: MemberCard | null;
+  /** Someone without an account, on a manager's direct loan. */
+  borrower_name: string | null;
+  is_mine: boolean;
 };
 
 // --- F11d payment requests (#310, not merged yet) ---

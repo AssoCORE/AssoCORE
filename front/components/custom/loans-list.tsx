@@ -5,7 +5,6 @@ import { fr } from "date-fns/locale";
 import { Check, CornerDownLeft, PackageOpen, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,7 +19,11 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { mockLoanAction, mockLoans } from "@/lib/mock/inventory";
+import {
+  type LoanAction,
+  listLoans,
+  loanAction,
+} from "@/lib/actions/inventory";
 import { fullName } from "@/lib/roles";
 import type { LoanOut, LoanStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -62,7 +65,6 @@ export function LoansList({
   version: number;
   onChanged: () => void;
 }) {
-  const me = useAuth();
   const [filter, setFilter] = useState<"open" | "all">("open");
   const [overdue, setOverdue] = useState(false);
   const [loans, setLoans] = useState<LoanOut[] | null>(null);
@@ -73,24 +75,37 @@ export function LoansList({
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger
   useEffect(() => {
     let live = true;
-    mockLoans({
-      mine: mode === "mine" ? me.id : undefined,
-      status: filter === "open" ? "open" : undefined,
+    // "En cours": requested, approved or out; the backend filters one status
+    // at a time, so the open ones are kept here.
+    listLoans({
+      mine: mode === "mine",
       overdue: mode === "manage" && overdue,
-    }).then((l) => live && setLoans(l));
+    }).then((res) => {
+      if (!live) return;
+      if (!res.ok) {
+        setLoans([]);
+        setError(res.error);
+        return;
+      }
+      setLoans(
+        filter === "open"
+          ? res.data.filter((l) =>
+              ["requested", "approved", "out"].includes(l.status)
+            )
+          : res.data
+      );
+    });
     return () => {
       live = false;
     };
-  }, [mode, filter, overdue, me.id, version]);
+  }, [mode, filter, overdue, version]);
 
-  async function act(loan: LoanOut, a: Parameters<typeof mockLoanAction>[2]) {
+  async function act(loan: LoanOut, a: LoanAction) {
     setError(null);
-    const res = await mockLoanAction(loan.id, me, a);
+    const res = await loanAction(loan.id, a);
     if (!res.ok) setError(res.error);
     onChanged();
   }
-
-  const now = new Date().toISOString();
 
   return (
     <div className="flex flex-col gap-3">
@@ -127,8 +142,8 @@ export function LoansList({
       ) : (
         <ul className="divide-y">
           {loans.map((l) => {
-            const late = l.status === "out" && l.due_at < now;
-            const mine = l.borrower?.id === me.id;
+            const late = l.overdue;
+            const mine = l.is_mine;
             return (
               <li
                 key={l.id}
@@ -136,13 +151,12 @@ export function LoansList({
               >
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="font-medium">
-                    {l.quantity} × {l.item.name}
+                    {l.quantity} × {l.item_name}
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {mode === "manage" &&
-                      `${l.borrower ? fullName(l.borrower) : "Emprunteur supprimé"} · `}
+                      `${l.borrower ? fullName(l.borrower) : (l.borrower_name ?? "Emprunteur supprimé")} · `}
                     du {day(l.from_date)} au {day(l.due_at)}
-                    {l.event && ` · ${l.event.title}`}
                     {l.decision_note && ` · ${l.decision_note}`}
                     {l.status === "lost" &&
                       ` · ${l.quantity - (l.returned_quantity ?? 0)} perdu(s)`}
@@ -260,7 +274,7 @@ function RejectForm({
       <DialogHeader>
         <DialogTitle>Refuser le prêt</DialogTitle>
         <DialogDescription>
-          {loan.quantity} × {loan.item.name}. Le motif est envoyé à
+          {loan.quantity} × {loan.item_name}. Le motif est envoyé à
           l’emprunteur.
         </DialogDescription>
       </DialogHeader>
@@ -302,9 +316,9 @@ function ReturnForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Retour : {loan.item.name}</DialogTitle>
+        <DialogTitle>Retour : {loan.item_name}</DialogTitle>
         <DialogDescription>
-          {loan.quantity} {loan.item.unit}(s) prêté(s)
+          {loan.quantity} prêté(s)
           {loan.borrower && ` à ${fullName(loan.borrower)}`}.
         </DialogDescription>
       </DialogHeader>

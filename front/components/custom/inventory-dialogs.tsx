@@ -3,7 +3,6 @@
 import { ImagePlus, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
-import { useAuth } from "@/components/auth/AuthProvider";
 import { MemberSearch } from "@/components/custom/member-search";
 import { UserImage } from "@/components/custom/user-image";
 import { Button } from "@/components/ui/button";
@@ -35,10 +34,12 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  mockMovement,
-  mockRequestLoan,
-  mockSaveItem,
-} from "@/lib/mock/inventory";
+  recordMovement,
+  requestLoan,
+  saveItem,
+  setItemPhoto,
+} from "@/lib/actions/inventory";
+import { itemPhotoUrl } from "@/lib/inventory";
 import { fullName } from "@/lib/roles";
 import type {
   ItemKind,
@@ -47,18 +48,6 @@ import type {
   MemberCard,
   MovementReason,
 } from "@/lib/types";
-
-const card = (u: {
-  id: number;
-  firstname: string;
-  name: string;
-  username: string;
-}): MemberCard => ({
-  id: u.id,
-  firstname: u.firstname,
-  name: u.name,
-  username: u.username,
-});
 
 export const reasonLabel: Record<MovementReason, string> = {
   purchase: "Achat / arrivée",
@@ -131,7 +120,13 @@ function ItemForm({
   const [responsible, setResponsible] = useState<MemberCard | null>(
     item?.responsible ?? null
   );
-  const [photo, setPhoto] = useState<string | null>(item?.photo_url ?? null);
+  // The current photo, or a picked file shown before it's sent.
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const photo = photoFile
+    ? URL.createObjectURL(photoFile)
+    : item?.has_photo
+      ? itemPhotoUrl(item)
+      : null;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -140,24 +135,37 @@ function ItemForm({
     if (!/^\d+$/.test(quantity)) return setError("Quantité invalide.");
     if (low && !/^\d+$/.test(low)) return setError("Seuil invalide.");
     setBusy(true);
-    onSaved(
-      await mockSaveItem(
-        {
-          name: name.trim(),
-          description: description.trim() || null,
-          kind,
-          location: location.trim() || null,
-          unit: unit.trim() || "pièce",
-          quantity: Number(quantity),
-          low_stock_threshold: low ? Number(low) : null,
-          loanable,
-          responsible_id: responsible?.id ?? null,
-          responsible,
-          photo_url: photo,
-        },
-        item?.id
-      )
+    const res = await saveItem(
+      {
+        name: name.trim(),
+        description: description.trim() || null,
+        kind,
+        location: location.trim() || null,
+        unit: unit.trim() || "pièce",
+        quantity: Number(quantity),
+        low_stock_threshold: low ? Number(low) : null,
+        loanable,
+        responsible_id: responsible?.id ?? null,
+      },
+      item?.id
     );
+    if (!res.ok) {
+      setBusy(false);
+      return setError(res.error);
+    }
+    let saved = res.data;
+    if (photoFile) {
+      const form = new FormData();
+      form.append("file", photoFile);
+      const up = await setItemPhoto(saved.id, form);
+      if (!up.ok) {
+        setBusy(false);
+        return setError(`Objet enregistré, mais pas la photo : ${up.error}`);
+      }
+      saved = up.data;
+    }
+    setBusy(false);
+    onSaved(saved);
   }
 
   return (
@@ -276,14 +284,16 @@ function ItemForm({
                   alt={name}
                   className="size-20 rounded-md border object-cover"
                 />
-                <button
-                  type="button"
-                  aria-label="Retirer la photo"
-                  className="absolute -top-2 -right-2 rounded-full bg-background p-0.5 shadow"
-                  onClick={() => setPhoto(null)}
-                >
-                  <X className="size-3.5" />
-                </button>
+                {photoFile && (
+                  <button
+                    type="button"
+                    aria-label="Retirer la photo choisie"
+                    className="absolute -top-2 -right-2 rounded-full bg-background p-0.5 shadow"
+                    onClick={() => setPhotoFile(null)}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
               </div>
             ) : null}
             <Button
@@ -297,11 +307,11 @@ function ItemForm({
             <input
               ref={fileInput}
               type="file"
-              accept="image/png,image/jpeg,image/webp"
+              accept="image/png,image/jpeg"
               hidden
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setPhoto(URL.createObjectURL(f));
+                if (f) setPhotoFile(f);
                 e.target.value = "";
               }}
             />
@@ -373,7 +383,6 @@ function MovementForm({
   defaultReason: MovementReason;
   expenseId?: number;
 }) {
-  const me = useAuth();
   const ids = { qty: useId(), note: useId() };
   const [reason, setReason] = useState<MovementReason>(defaultReason);
   const [qty, setQty] = useState("1");
@@ -389,7 +398,7 @@ function MovementForm({
     const n = Number(qty);
     const delta = signed ? n : reason === "purchase" ? n : -n;
     setBusy(true);
-    const res = await mockMovement(item.id, card(me), {
+    const res = await recordMovement(item.id, {
       delta,
       reason,
       note: note.trim() || null,
@@ -508,7 +517,6 @@ function BorrowForm({
   canLendDirectly: boolean;
   onSaved: (loan: LoanOut) => void;
 }) {
-  const me = useAuth();
   const ids = { qty: useId(), from: useId(), due: useId() };
   const today = new Date().toISOString().slice(0, 10);
   const [qty, setQty] = useState("1");
@@ -524,16 +532,14 @@ function BorrowForm({
       return setError("Quantité invalide.");
     if (direct && !borrower) return setError("Choisissez l’emprunteur.");
     setBusy(true);
-    const res = await mockRequestLoan(
-      item.id,
-      direct && borrower ? borrower : card(me),
-      {
-        quantity: Number(qty),
-        from_date: new Date(from).toISOString(),
-        due_at: new Date(due).toISOString(),
-      },
-      direct
-    );
+    const res = await requestLoan(item.id, {
+      quantity: Number(qty),
+      from_date: from,
+      due_at: due,
+      ...(direct && borrower
+        ? { hand_out_now: true, borrower_id: borrower.id }
+        : {}),
+    });
     setBusy(false);
     if (res.ok) onSaved(res.data);
     else setError(res.error);

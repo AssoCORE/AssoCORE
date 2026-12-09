@@ -21,7 +21,6 @@ import {
   reasonLabel,
 } from "@/components/custom/inventory-dialogs";
 import { LoansList } from "@/components/custom/loans-list";
-import { NotWired } from "@/components/custom/not-wired";
 import { SearchBar } from "@/components/custom/search-bar";
 import { UserImage } from "@/components/custom/user-image";
 import { Button } from "@/components/ui/button";
@@ -44,11 +43,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
-  isLow,
-  mockArchiveItem,
-  mockItems,
-  mockMovements,
-} from "@/lib/mock/inventory";
+  itemMovements,
+  listItems,
+  setItemArchived,
+} from "@/lib/actions/inventory";
+import { itemPhotoUrl } from "@/lib/inventory";
 import { fullName, hasRole, INVENTORY_MANAGERS } from "@/lib/roles";
 import type { ItemKind, ItemOut, MovementOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -70,6 +69,7 @@ export function InventoryView() {
   const [lowStock, setLowStock] = useState(false);
   const [archived, setArchived] = useState(false);
   const [items, setItems] = useState<ItemOut[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [detail, setDetail] = useState<ItemOut | null>(null);
   const [editing, setEditing] = useState<{ item?: ItemOut } | null>(null);
@@ -80,13 +80,17 @@ export function InventoryView() {
   useEffect(() => {
     let live = true;
     const t = setTimeout(() => {
-      mockItems({
+      listItems({
         q,
         kind: kind === "all" ? undefined : kind,
         loanable,
         lowStock,
         archived,
-      }).then((list) => live && setItems(list));
+      }).then((res) => {
+        if (!live) return;
+        setItems(res.ok ? res.data : []);
+        setError(res.ok ? null : res.error);
+      });
     }, 200);
     return () => {
       live = false;
@@ -105,7 +109,6 @@ export function InventoryView() {
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">Inventaire</h1>
-        <NotWired issue={283} />
         <div className="ml-auto flex gap-1" role="tablist">
           {tabs.map((t) => (
             <Button
@@ -121,6 +124,11 @@ export function InventoryView() {
           ))}
         </div>
       </header>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
 
       {tab === "items" ? (
         <Card className="min-h-0 flex-1">
@@ -179,9 +187,9 @@ export function InventoryView() {
                 {items.map((i) => (
                   <li key={i.id} className="flex items-center gap-3 py-2">
                     <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
-                      {i.photo_url ? (
+                      {i.has_photo ? (
                         <UserImage
-                          src={i.photo_url}
+                          src={itemPhotoUrl(i)}
                           alt=""
                           className="size-full object-cover"
                         />
@@ -205,10 +213,10 @@ export function InventoryView() {
                     <span
                       className={cn(
                         "flex items-center gap-1 text-sm tabular-nums",
-                        isLow(i) && "font-medium text-destructive"
+                        i.low_stock && "font-medium text-destructive"
                       )}
                     >
-                      {isLow(i) && <TriangleAlert className="size-3.5" />}
+                      {i.low_stock && <TriangleAlert className="size-3.5" />}
                       {i.available}/{i.quantity} {i.unit}
                     </span>
                     {i.loanable && !i.archived && (
@@ -260,7 +268,8 @@ export function InventoryView() {
           setBorrowing(i);
         }}
         onArchive={async (i) => {
-          await mockArchiveItem(i.id, !i.archived);
+          const res = await setItemArchived(i.id, !i.archived);
+          if (!res.ok) return setError(res.error);
           setDetail(null);
           refresh();
         }}
@@ -320,7 +329,9 @@ function ItemDetailDialog({
   useEffect(() => {
     if (!item || !manager) return;
     let live = true;
-    mockMovements(item.id).then((m) => live && setMovements(m));
+    itemMovements(item.id).then(
+      (res) => live && setMovements(res.ok ? res.data : [])
+    );
     return () => {
       live = false;
       setMovements(null);
@@ -341,9 +352,9 @@ function ItemDetailDialog({
               </DialogDescription>
             </DialogHeader>
             <div className="flex gap-4">
-              {item.photo_url && (
+              {item.has_photo && (
                 <UserImage
-                  src={item.photo_url}
+                  src={itemPhotoUrl(item)}
                   alt={item.name}
                   className="size-28 shrink-0 rounded-md border object-cover"
                 />
@@ -353,7 +364,7 @@ function ItemDetailDialog({
                   <span
                     className={cn(
                       "text-lg font-bold",
-                      isLow(item) && "text-destructive"
+                      item.low_stock && "text-destructive"
                     )}
                   >
                     {item.available} {item.unit}

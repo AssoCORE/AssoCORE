@@ -1,7 +1,7 @@
 "use client";
 
 import { PackagePlus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { MovementDialog } from "@/components/custom/inventory-dialogs";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { mockActiveItems } from "@/lib/mock/inventory";
+import { listItems } from "@/lib/actions/inventory";
 import type { ItemOut } from "@/lib/types";
 
 /**
@@ -20,7 +20,14 @@ import type { ItemOut } from "@/lib/types";
  * movement that references the expense. Neither side requires the other.
  */
 export function StockArrival({ expenseId }: { expenseId: number }) {
-  const items = mockActiveItems();
+  const [items, setItems] = useState<ItemOut[]>([]);
+  useEffect(() => {
+    let live = true;
+    listItems({}).then((res) => live && res.ok && setItems(res.data));
+    return () => {
+      live = false;
+    };
+  }, []);
   const [itemId, setItemId] = useState<string>("");
   const [moving, setMoving] = useState<ItemOut | null>(null);
   const [done, setDone] = useState<string[]>([]);
