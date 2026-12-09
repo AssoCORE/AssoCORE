@@ -178,8 +178,8 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Lawful basis** | Consent (art. 6(1)(a)), opt-in only, with its proof (art. 7(1)) |
 | **People concerned** | Members who tick or untick "Recevoir la newsletter" |
 | **Data** | An append-only log per member: opt-in or opt-out, the version of the wording they saw, where they chose (invitation, profile, unsubscribe link, one-click), date. No IP |
-| **Recipients** | The member (`GET /newsletter/subscription`). The sending job, once newsletters are sent (F5 part 2) |
-| **Processors** | The SMTP relay, once newsletters are sent |
+| **Recipients** | The member (`GET /newsletter/subscription`). The sending job, which reads only the latest choice |
+| **Processors** | The SMTP relay, through the newsletters themselves |
 | **Retention** | As long as the account |
 | **Export** | `newsletter_consents`, with the wording of each choice |
 | **Erasure** | Deleted with the account |
@@ -200,6 +200,22 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Export** | They have no account: an access request arrives by email and is answered from `GET /newsletter/subscribers/` |
 | **Erasure** | Unsubscribing deletes the subscriber and their consent log at once. An erasure request by email: `DELETE /newsletter/subscribers/{id}` |
 | **Where** | `newsletter_subscribers` and `newsletter_consents` tables, `back/app/core/newsletter.py`, `back/app/routes/public.py`, `back/app/routes/newsletter_subscribers.py` |
+
+### Newsletters sent
+
+| | |
+|---|---|
+| **Purpose** | Write and send the association's newsletter, and know who it reached so failed sendings are retried and counted |
+| **Lawful basis** | Consent (art. 6(1)(a)) of each recipient, as recorded above. Writing it: legitimate interest (art. 6(1)(f)) in the association's communication |
+| **People concerned** | Opted-in members with a current membership, opted-in registrants of the chosen events, confirmed external subscribers; the writers and senders |
+| **Data** | Per newsletter: subject, Markdown body, images (re-encoded, no metadata), audience, author and sender IDs, dates, counts. Per recipient (`newsletter_deliveries`): user or subscriber ID, email, status, attempts, the SMTP error's type (no message), dates. No open or click tracking: no remote image, no tracked link |
+| **Recipients** | Writers (`staff`, `communication`, admins) see newsletters and counts, never the recipient list. Members read sent members' newsletters in the app |
+| **Processors** | The SMTP relay (recipient address, content) |
+| **Retention** | Delivery rows: 12 months after sending by default (`newsletter_delivery_retention_months`), daily by `purge_newsletter_deliveries`; the newsletter keeps its counts. Newsletters themselves: kept as the association's publications, without personal data once their writers' accounts are gone |
+| **Export** | `newsletters_received`: subject and date of each newsletter sent to the member |
+| **Erasure** | The member's delivery rows are deleted with the account; a writer's or sender's ID is removed from their newsletters. An external subscriber's go when they unsubscribe or are deleted |
+| **Rectification** | Derived from the account's email and the consent choice, which the person changes |
+| **Where** | `newsletters`, `newsletter_images`, `newsletter_deliveries` tables, files under `AssoCORE/Newsletters/`, `back/app/core/newsletters.py`, `back/app/routes/newsletters.py` |
 
 ## Events
 
@@ -541,6 +557,7 @@ applies at the next daily purge; for the three Nextcloud periods, when Nextcloud
 | A donor's message (the donation stays) | 12 months after the donation | 1–120 months | `donation_message_retention_months` | `purge_donation_messages` |
 | Invoice drafts never issued | 12 months after they were created | 1–120 months | `invoice_draft_retention_months` | `purge_invoice_drafts_and_contacts` |
 | Billing contacts (their issued invoices stay) | 36 months after their last invoice | 1–120 months | `billing_contact_retention_months` | `purge_invoice_drafts_and_contacts` |
+| Newsletter recipients (the newsletter keeps its counts) | 12 months after sending | 1–60 months | `newsletter_delivery_retention_months` | `purge_newsletter_deliveries` |
 | Payments never completed (failed, canceled, abandoned checkouts), and the address a donor left for a tax receipt with one | 30 days after they were started | 1–365 days | `payment_attempt_retention_days` | `purge_payments`, `purge_donation_tax_requests` |
 | Payments, paid expenses and their receipts, accounting documents and their PDFs (accounting records, Code de commerce L123-22) | 10 years after the end of their fiscal year | 10–30 years | `accounting_retention_years` | `purge_payments`, `purge_expense_accounting_records`, `purge_documents` |
 
@@ -554,7 +571,7 @@ the fields each one needs.
 | Processor | Receives | For |
 |---|---|---|
 | Hosting provider of the server (filled in by the association deploying AssoCORE) | Everything AssoCORE stores, at rest and in transit | Running the service. Hosting inside the EU (or with art. 46 safeguards) is required |
-| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations, newsletter confirmations, dues reminders, donation thank-yous, receipts, invoices, tax receipts and credit notes as PDF attachments). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
+| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations, newsletter confirmations, dues reminders, donation thank-yous, newsletters, receipts, invoices, tax receipts and credit notes as PDF attachments). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
 | Stripe (once the association's account exists, #282; until then nothing is sent) | The amount, the payment's label, the payer's email where Checkout prefills it or a subscriber's Customer needs one, and the card details the payer types into Stripe's own page | Card payments, subscriptions to dues, the Customer Portal and refunds. Stripe receives no other member data, and a deleted account's Customer is deleted at Stripe |
 
 In development, mail goes to Mailpit, a local container that catches it and sends nothing out.

@@ -307,6 +307,12 @@ class AppSettings(BaseModel):
         le=120,
         description="A billing contact is deleted this many months (30 days each) after it was last invoiced, or created if never. Its issued invoices keep its details",
     )
+    newsletter_delivery_retention_months: int = Field(
+        12,
+        ge=1,
+        le=60,
+        description="Who received a newsletter (one row per recipient) is deleted this many months (30 days each) after sending. The newsletter keeps its counts",
+    )
 
 
 # Keys the PUT body can't set: another route writes them.

@@ -110,6 +110,7 @@ async def test_defaults_without_rows(client):
         "tax_receipt_signature_path": None,
         "invoice_draft_retention_months": 12,
         "billing_contact_retention_months": 36,
+        "newsletter_delivery_retention_months": 12,
     }
     info = body["info"]["reminder_retention_days"]
     assert (info["default"], info["min"], info["max"]) == (30, 1, 3650)
