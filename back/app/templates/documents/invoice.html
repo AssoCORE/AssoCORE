@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block meta %}
+  {% if s.due_at %}— à régler avant le {{ s.due_at | date }}{% endif %}
+{% endblock %}
+{% block note %}
+<div class="note">
+  {% if s.vat_number %}N° de TVA intracommunautaire du client : {{ s.vat_number }}<br>{% endif %}
+  {% if a.bank_iban %}Règlement par virement — IBAN : {{ a.bank_iban }}{% if a.bank_bic %} — BIC : {{ a.bank_bic }}{% endif %}<br>{% endif %}
+  Référence à rappeler : {{ doc.number }}
+</div>
+{% endblock %}
+{% block legal %}{{ a.legal_vat_mention or "" }}
+{{ a.invoice_payment_terms }}{% endblock %}

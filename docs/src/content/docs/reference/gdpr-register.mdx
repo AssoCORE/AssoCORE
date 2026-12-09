@@ -323,13 +323,13 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Rectification** | Payments are accounting records and aren't edited; a mistake is corrected by a refund and a new payment |
 | **Where** | `payments`, `stripe_events` tables, `back/app/core/payments.py`, `back/app/core/stripe_client.py`, `back/app/routes/payments.py`, `back/app/routes/payment_webhook.py` |
 
-### Accounting documents (receipts and credit notes)
+### Accounting documents
 
 | | |
 |---|---|
-| **Purpose** | Issue the association's accounting documents as numbered, unalterable PDFs: a receipt for every payment, a credit note for every refund, and send them to the person concerned |
+| **Purpose** | Issue the association's accounting documents as numbered, unalterable PDFs (a receipt for every payment, a credit note for every refund or cancelled invoice, and the invoices below) and send them to the person concerned |
 | **Lawful basis** | Legal obligation to keep accounts and their supporting documents (art. 6(1)(c), Code de commerce L123-22) |
-| **People concerned** | Everyone who pays the association (members, donors and payers without an account), and the treasurers who recorded the payment |
+| **People concerned** | Everyone who pays the association or is invoiced by it (members, donors, payers without an account, billing contacts), and the treasurers who recorded the payment or wrote the document |
 | **Data** | The document: type, number, fiscal year, status, the recipient's name and, for someone without an account, their email; the lines and amounts, dates (issued, paid, sent), the member's ID, who recorded it, and a snapshot of what the PDF prints (the recipient's name, the lines, the association's identity). The PDF itself, stored in the admin Nextcloud |
 | **Minimisation** | A member's email isn't copied: their document is sent to their current address. No address is asked for a receipt |
 | **Recipients** | The member sees and downloads their own documents (`GET /document/me`); treasurers and admins see every document. The person concerned receives the PDF by email. The accountant receives them on request |
@@ -339,6 +339,23 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Erasure** | Documents stay, detached from the account, under the name they were issued to, as the law requires. Documents the member recorded as treasurer stay, without their ID |
 | **Rectification** | An issued document is never edited: a mistake is corrected by a credit note, which has its own number |
 | **Where** | `documents`, `document_lines`, `document_counters`, `document_references`, `document_deliveries` tables; `AssoCORE/Documents/` in the admin Nextcloud; `back/app/core/documents.py`, `back/app/routes/documents.py` |
+
+### Invoices to third parties and billing contacts
+
+| | |
+|---|---|
+| **Purpose** | Invoice sponsors, partners and clients, and keep the contacts invoices go to |
+| **Lawful basis** | Legal obligation for issued invoices (art. 6(1)(c), Code de commerce L123-22, CGI art. 289); legitimate interest of the association in keeping the contacts it invoices (art. 6(1)(f)) |
+| **People concerned** | The people named as billing contacts or invoice recipients (mostly organisations, sometimes individuals), and the treasurers who write invoices |
+| **Data** | A contact: name, postal address, and optionally email, SIRET, VAT number and the treasurer's notes. An invoice: the recipient's name, address, email and SIRET copied from the contact or typed in, its lines, amounts, due date, who drafted it |
+| **Minimisation** | Only what an invoice must print, plus an email to send it. The notes field is optional and free: treasurers must not write anything about a person in it beyond what invoicing needs |
+| **Recipients** | Treasurers and admins only; the recipient receives the invoice by email. A payment link is a public payment request (see *Payment requests*) |
+| **Processors** | The SMTP relay, for the email carrying the PDF; Stripe, when the invoice is paid by card through its link (see Processors) |
+| **Retention** | Issued invoices: as accounting documents (see *Accounting documents*). Drafts never issued: 12 months after they were created by default (`invoice_draft_retention_months`). Contacts: 36 months after their last invoice, or their creation if never invoiced (`billing_contact_retention_months`), both by `purge_invoice_drafts_and_contacts`; their issued invoices keep the details they were issued with |
+| **Export** | Contacts have no account: they ask the association, which reads their record from `GET /billing-contact/{id}` |
+| **Erasure** | A contact is deleted on request (`DELETE /billing-contact/{id}`); issued invoices stay as the law requires, drafts can be deleted |
+| **Rectification** | Contacts and drafts are edited by the treasurers; an issued invoice is corrected by cancelling it (a credit note) and issuing a new one |
+| **Where** | `billing_contacts`, `documents` (type `invoice`) tables; `back/app/core/invoices.py`, `back/app/routes/invoices.py`, `back/app/routes/billing_contacts.py` |
 
 ### Inventory and equipment loans
 
@@ -505,6 +522,8 @@ applies at the next daily purge; for the three Nextcloud periods, when Nextcloud
 | A `member`-only account, with everything this register attaches to it | 36 months without a membership (counted from the last one's end, or from when dues started for those who never paid), warned 30 days before | 12–120 months | `former_member_retention_months` | `purge_dues` |
 | Closed payment requests, with the members they asked (their payments stay) | 12 months after closing | 1–120 months | `payment_request_retention_months` | `purge_payment_requests` |
 | A donor's message (the donation stays) | 12 months after the donation | 1–120 months | `donation_message_retention_months` | `purge_donation_messages` |
+| Invoice drafts never issued | 12 months after they were created | 1–120 months | `invoice_draft_retention_months` | `purge_invoice_drafts_and_contacts` |
+| Billing contacts (their issued invoices stay) | 36 months after their last invoice | 1–120 months | `billing_contact_retention_months` | `purge_invoice_drafts_and_contacts` |
 | Payments never completed (failed, canceled, abandoned checkouts) | 30 days after they were started | 1–365 days | `payment_attempt_retention_days` | `purge_payments` |
 | Payments, paid expenses and their receipts, accounting documents and their PDFs (accounting records, Code de commerce L123-22) | 10 years after the end of their fiscal year | 10–30 years | `accounting_retention_years` | `purge_payments`, `purge_expense_accounting_records`, `purge_documents` |
 
@@ -518,7 +537,7 @@ the fields each one needs.
 | Processor | Receives | For |
 |---|---|---|
 | Hosting provider of the server (filled in by the association deploying AssoCORE) | Everything AssoCORE stores, at rest and in transit | Running the service. Hosting inside the EU (or with art. 46 safeguards) is required |
-| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations, newsletter confirmations, dues reminders, donation thank-yous, receipts and credit notes as PDF attachments). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
+| SMTP relay (in production, the one EPITECH provides) | Recipient address, message content | Delivering transactional email (password reset, invitations, newsletter confirmations, dues reminders, donation thank-yous, receipts, invoices and credit notes as PDF attachments). The agreement and the relay's own log retention are still to be confirmed with EPITECH |
 | Stripe (once the association's account exists, #282; until then nothing is sent) | The amount, the payment's label, the payer's email where Checkout prefills it or a subscriber's Customer needs one, and the card details the payer types into Stripe's own page | Card payments, subscriptions to dues, the Customer Portal and refunds. Stripe receives no other member data, and a deleted account's Customer is deleted at Stripe |
 
 In development, mail goes to Mailpit, a local container that catches it and sends nothing out.

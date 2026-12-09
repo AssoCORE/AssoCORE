@@ -258,6 +258,18 @@ class AppSettings(BaseModel):
         max_length=255,
         description="The association's logo, printed on its documents. Uploaded on its own route",
     )
+    invoice_draft_retention_months: int = Field(
+        12,
+        ge=1,
+        le=120,
+        description="Invoice drafts never issued are deleted this many months (30 days each) after they were created",
+    )
+    billing_contact_retention_months: int = Field(
+        36,
+        ge=1,
+        le=120,
+        description="A billing contact is deleted this many months (30 days each) after it was last invoiced, or created if never. Its issued invoices keep its details",
+    )
 
 
 # Keys the PUT body can't set: another route writes them.
