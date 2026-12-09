@@ -118,6 +118,28 @@ def kind_of(name: str) -> PaymentKind | None:
     return _kinds.get(name)
 
 
+# Work every payment needs whatever its kind (F10's receipts and credit notes),
+# registered by its module so this one imports none of them. Both run in the
+# caller's transaction.
+FulfilHook = Callable[[AsyncSession, Payment], Awaitable[None]]
+# Given the amount newly refunded.
+RefundHook = Callable[[AsyncSession, Payment, int], Awaitable[None]]
+_fulfil_hooks: list[FulfilHook] = []
+_refund_hooks: list[RefundHook] = []
+
+
+def on_fulfil(hook: FulfilHook) -> FulfilHook:
+    """Run `hook` once per payment, after its kind's `apply`. Usable as a decorator."""
+    _fulfil_hooks.append(hook)
+    return hook
+
+
+def on_refund(hook: RefundHook) -> RefundHook:
+    """Run `hook` at each refund, full or partial, with the amount just refunded."""
+    _refund_hooks.append(hook)
+    return hook
+
+
 # Donations register their kind in `core/donations.py`.
 
 
@@ -177,6 +199,8 @@ async def fulfil(session: AsyncSession, payment: Payment) -> bool:
     if kind is not None and kind.apply is not None:
         await kind.apply(session, payment)
     payment.fulfilled_at = utcnow()
+    for hook in _fulfil_hooks:
+        await hook(session, payment)
     return True
 
 
@@ -226,6 +250,7 @@ async def record_refund(
     total = min(max(total_refunded, payment.refunded_cents), payment.amount_cents)
     if total == payment.refunded_cents or payment.status not in RECORDED:
         return False
+    delta = total - payment.refunded_cents
     payment.refunded_cents = total
     if total == payment.amount_cents:
         payment.status = "refunded"
@@ -234,6 +259,8 @@ async def record_refund(
             await kind.undo(session, payment)
     else:
         payment.status = "partially_refunded"
+    for hook in _refund_hooks:
+        await hook(session, payment, delta)
     return True
 
 

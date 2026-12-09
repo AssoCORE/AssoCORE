@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block meta %}
+  {% if s.payment and s.payment.paid_at %}— paiement reçu le {{ s.payment.paid_at | date }}{% endif %}
+{% endblock %}
+{% block note %}
+<div class="note">
+  Nous accusons réception de votre paiement
+  {%- if s.payment %} ({{ {"stripe": "carte bancaire", "cash": "espèces", "cheque": "chèque", "transfer": "virement"}[s.payment.method] }}){% endif %}
+  d'un montant de {{ doc.total_cents | euros }}. Merci.
+</div>
+{% endblock %}

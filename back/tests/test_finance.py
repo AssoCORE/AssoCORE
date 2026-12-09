@@ -28,9 +28,10 @@ async def _clean_settings(db_session):
     await db_session.commit()
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def documents_issued(monkeypatch):
-    """Stands in for F10: the fiscal years in this set have an issued document."""
+    """Stands in for F10: the fiscal years in this set have an issued document.
+    Autouse: other tests' payments issue real receipts in the shared database."""
     years: set[int] = set()
 
     async def check(session, year: int) -> bool:

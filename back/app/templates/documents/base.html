@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>{{ title }} {{ doc.number }}</title>
+<style>
+  @font-face { font-family: "Doc Sans"; src: url("fonts/LiberationSans-Regular.ttf"); }
+  @font-face { font-family: "Doc Sans"; font-weight: bold; src: url("fonts/LiberationSans-Bold.ttf"); }
+  @page {
+    size: A4;
+    margin: 18mm 16mm 22mm;
+    @bottom-center {
+      content: "{{ title }} {{ doc.number }} — page " counter(page) " / " counter(pages);
+      font-family: "Doc Sans"; font-size: 8pt; color: #666;
+    }
+  }
+  body { font-family: "Doc Sans"; font-size: 10pt; color: #111; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; }
+  .logo { max-height: 22mm; max-width: 60mm; }
+  .issuer { font-size: 9pt; line-height: 1.4; }
+  .issuer strong { font-size: 11pt; }
+  h1 { font-size: 18pt; margin: 12mm 0 2mm; }
+  .meta { color: #444; margin-bottom: 8mm; }
+  .recipient { margin-left: 95mm; margin-bottom: 10mm; line-height: 1.4; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; border-bottom: 1px solid #111; padding: 2mm 1mm; font-size: 9pt; }
+  td { padding: 2mm 1mm; border-bottom: 0.5px solid #ccc; vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  .total td { border-bottom: none; font-weight: bold; font-size: 11pt; }
+  .note { margin-top: 8mm; line-height: 1.4; }
+  .legal { margin-top: 10mm; font-size: 8.5pt; color: #444; line-height: 1.4; white-space: pre-line; }
+  .pre { white-space: pre-line; }
+</style>
+</head>
+<body>
+<header>
+  <div class="issuer">
+    <strong>{{ a.association_name }}</strong><br>
+    <span class="pre">{{ a.association_address }}</span>
+    {% if a.association_rna %}<br>RNA : {{ a.association_rna }}{% endif %}
+    {% if a.association_siret %}<br>SIRET : {{ a.association_siret }}{% endif %}
+  </div>
+  {% if logo %}<img class="logo" src="{{ logo }}" alt="">{% endif %}
+</header>
+
+<h1>{{ title }} n° {{ doc.number }}</h1>
+<div class="meta">
+  Émis le {{ doc.issued_at | date }}
+  {% block meta %}{% endblock %}
+</div>
+
+<div class="recipient">
+  <strong>{{ s.recipient.name }}</strong>
+  {% if s.recipient.address %}<br><span class="pre">{{ s.recipient.address }}</span>{% endif %}
+  {% if s.recipient.siret %}<br>SIRET : {{ s.recipient.siret }}{% endif %}
+</div>
+
+{% block body %}
+<table>
+  <thead>
+    <tr><th>Désignation</th><th class="num">Quantité</th><th class="num">Prix unitaire</th><th class="num">Montant</th></tr>
+  </thead>
+  <tbody>
+  {% for line in s.lines %}
+    <tr>
+      <td>{{ line.label }}</td>
+      <td class="num">{{ line.quantity }}</td>
+      <td class="num">{{ line.unit_cents | euros }}</td>
+      <td class="num">{{ line.total_cents | euros }}</td>
+    </tr>
+  {% endfor %}
+    <tr class="total"><td colspan="3" class="num">Total</td><td class="num">{{ doc.total_cents | euros }}</td></tr>
+  </tbody>
+</table>
+{% endblock %}
+
+{% block note %}{% endblock %}
+
+<div class="legal">{% block legal %}{{ a.legal_vat_mention or "" }}{% endblock %}</div>
+</body>
+</html>
