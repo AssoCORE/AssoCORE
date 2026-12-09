@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -25,11 +24,11 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { forgotPassword } from "@/lib/actions/password";
 import {
   type ForgotPasswordInput,
   forgotPasswordSchema,
 } from "@/lib/auth/schemas";
-import { mockForgotPassword } from "@/lib/mock/password";
 
 export function ForgotPasswordForm() {
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -42,9 +41,13 @@ export function ForgotPasswordForm() {
 
   async function onSubmit(values: ForgotPasswordInput) {
     setError(null);
-    const status = await mockForgotPassword();
+    const status = await forgotPassword(values.mail);
     if (status === 429) {
       setError("Trop de demandes, réessayez dans une minute.");
+      return;
+    }
+    if (status >= 500) {
+      setError("Service indisponible, réessayez plus tard.");
       return;
     }
     // The backend answers 202 whether or not the address exists, so the page
@@ -57,7 +60,6 @@ export function ForgotPasswordForm() {
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           Mot de passe oublié
-          <NotWired issue={173} />
         </CardTitle>
         <CardDescription>
           Entrez l’adresse email de votre compte : nous vous enverrons un lien

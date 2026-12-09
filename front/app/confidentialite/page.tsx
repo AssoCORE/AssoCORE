@@ -1,18 +1,19 @@
 import { ChevronLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-
-import { NotWired } from "@/components/custom/not-wired";
+import { apiJson } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
-import { retentionRules } from "@/lib/mock/retention";
+import { retentionRulesOf } from "@/lib/settings";
+import type { SettingsOut } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: "Politique de confidentialité",
 };
 
 // Public (proxy.ts lets it through): a member must be able to read it before
-// accepting an invitation. The processing list and retention periods mirror the
-// register (#200) and the settings (#199), mocked until those merge.
+// accepting an invitation. The processing list mirrors the register (#200); the
+// retention periods are the association's settings, which `GET /settings/`
+// gives to any signed-in member.
 const processings = [
   {
     purpose: "Gérer les comptes et l'adhésion",
@@ -87,7 +88,9 @@ const rights = [
   ],
 ] as const;
 
-export default function PrivacyPolicyPage() {
+export default async function PrivacyPolicyPage() {
+  const settings = await apiJson<SettingsOut>("/settings/").catch(() => null);
+  const retentionRules = settings ? retentionRulesOf(settings) : null;
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-10 text-sm leading-relaxed">
       <Link
@@ -106,7 +109,6 @@ export default function PrivacyPolicyPage() {
           à des fins publicitaires et n’emploie aucun outil de mesure
           d’audience.
         </p>
-        <NotWired issue={200} className="w-fit" />
       </header>
 
       <Section title="Ce que nous traitons, et pourquoi">
@@ -137,19 +139,27 @@ export default function PrivacyPolicyPage() {
           Chaque durée est fixée par l’association, dans les limites légales.
           Passé ce délai, les données sont supprimées automatiquement.
         </p>
-        <ul className="divide-y rounded-lg border">
-          {retentionRules.map((r) => (
-            <li
-              key={r.key}
-              className="flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:justify-between sm:gap-4"
-            >
-              <span>{r.data}</span>
-              <span className="shrink-0 text-muted-foreground">
-                {formatDuration(r.value, r.unit)} {r.from}
-              </span>
-            </li>
-          ))}
-        </ul>
+        {retentionRules === null ? (
+          <p className="rounded-lg border px-3 py-2 text-muted-foreground">
+            Les durées choisies par l’association s’affichent une fois connecté.
+            Le registre des traitements, publié dans la documentation, donne
+            leurs valeurs par défaut.
+          </p>
+        ) : (
+          <ul className="divide-y rounded-lg border">
+            {retentionRules.map((r) => (
+              <li
+                key={r.key}
+                className="flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:justify-between sm:gap-4"
+              >
+                <span>{r.data}</span>
+                <span className="shrink-0 text-muted-foreground">
+                  {formatDuration(r.value, r.unit)} {r.from}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Section>
 
       <Section title="Qui y a accès">

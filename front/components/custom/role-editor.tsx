@@ -5,7 +5,6 @@ import { fr } from "date-fns/locale";
 import { History, ShieldAlert } from "lucide-react";
 import { useState, useTransition } from "react";
 
-import { NotWired } from "@/components/custom/not-wired";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { mockSetRoles } from "@/lib/mock/roles";
+import { setUserRoles } from "@/lib/actions";
 import {
   labelOf,
   ROLE_ADMIN,
@@ -32,11 +31,13 @@ import type { RoleChangeOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function RoleEditor({
+  userId,
   userName,
   initialRoles,
   isSelf,
   initialHistory,
 }: {
+  userId: number;
   userName: string;
   initialRoles: string[];
   isSelf: boolean;
@@ -73,9 +74,7 @@ export function RoleEditor({
   function save() {
     setConfirmAdmin(false);
     startTransition(async () => {
-      const res = await mockSetRoles([...draft], {
-        removesOwnAdmin: isSelf && revoked.includes(ROLE_ADMIN),
-      });
+      const res = await setUserRoles(userId, [...draft]);
       if (!res.ok) {
         setMessage({ ok: false, text: res.error });
         return;
@@ -102,7 +101,6 @@ export function RoleEditor({
     <section className="flex flex-col gap-4 border-t border-border pt-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">Rôles</h2>
-        <NotWired issue={178} />
       </div>
 
       <ul className="grid gap-3 sm:grid-cols-2">

@@ -77,19 +77,26 @@ export type NcLinkStatus = {
   linked_at: string | null;
 };
 
-// --- R1 role assignment (#178, not merged yet) ---
-// Shapes follow the story's Technical Notes (#177); check them against the backend
-// schemas when wiring.
+// --- R1 role assignment (#178) ---
 
 /** `PUT /user/{id}/roles` body: the full desired set, `member` always included. */
 export type RolesUpdate = { roles: string[] };
 
 /** One row of `GET /user/{id}/role-history` (a `Page`, newest first). */
+export type RoleChangeApi = {
+  id: number;
+  role: { id: number; name: string };
+  action: "grant" | "revoke";
+  /** A user ID; null for the seed, or once that admin deleted their account. */
+  changed_by: number | null;
+  created_at: string;
+};
+
+/** A role change as the page shows it, with the admin's name resolved. */
 export type RoleChangeOut = {
   id: number;
   role: string;
   action: "grant" | "revoke";
-  /** Null for the seed, or once the admin who made the change deleted their account. */
   changed_by: { id: number; firstname: string; name: string } | null;
   created_at: string;
 };

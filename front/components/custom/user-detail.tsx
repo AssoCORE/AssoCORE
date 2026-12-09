@@ -124,6 +124,7 @@ export function UserDetail({
             </dl>
 
             <RoleEditor
+              userId={user.id}
               userName={fullName(user)}
               initialRoles={user.roles.map((r) => r.name)}
               isSelf={user.id === me.id}

@@ -378,3 +378,17 @@ export async function setNextcloudUserEnabled(
     "/adminStorage"
   );
 }
+
+// --- Roles (#178) ---
+
+/** The full desired set; the backend keeps `member` and refuses removing the last admin. */
+export async function setUserRoles(userId: number, roles: string[]) {
+  return run(
+    () =>
+      apiJson(`/user/${userId}/roles`, {
+        method: "PUT",
+        body: JSON.stringify({ roles }),
+      }),
+    `/adminUser/${userId}`
+  );
+}

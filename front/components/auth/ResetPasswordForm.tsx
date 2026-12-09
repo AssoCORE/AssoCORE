@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 
-import { NotWired } from "@/components/custom/not-wired";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -25,11 +24,11 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { resetPassword } from "@/lib/actions/password";
 import {
   type ResetPasswordInput,
   resetPasswordSchema,
 } from "@/lib/auth/schemas";
-import { mockResetPassword } from "@/lib/mock/password";
 
 export function ResetPasswordForm({ token }: { token: string | null }) {
   const router = useRouter();
@@ -40,15 +39,21 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     defaultValues: { password: "", confirm: "" },
   });
 
-  async function onSubmit() {
+  async function onSubmit(values: ResetPasswordInput) {
     if (!token) return;
     setError(null);
-    const status = await mockResetPassword(token);
+    const status = await resetPassword(token, values.password);
     if (status === 204) {
       router.push("/login?reset=1");
       return;
     }
-    setError(status === 400 ? "invalid" : status === 429 ? "rate" : "down");
+    setError(
+      status === 400 || status === 422
+        ? "invalid"
+        : status === 429
+          ? "rate"
+          : "down"
+    );
   }
 
   if (!token || error === "invalid") {
@@ -75,7 +80,6 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           Nouveau mot de passe
-          <NotWired issue={173} />
         </CardTitle>
         <CardDescription>
           8 à 50 caractères, avec une majuscule, une minuscule, un chiffre et un

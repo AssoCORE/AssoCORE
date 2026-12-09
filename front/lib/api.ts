@@ -135,6 +135,8 @@ const knownDetails: Record<string, string> = {
   "Only a draft can be changed": "Seul un brouillon se modifie.",
   "Only an invoice draft can be changed": "Seul un brouillon se modifie.",
   "File storage unavailable": "Stockage indisponible, réessayez plus tard.",
+  "The last admin cannot lose the admin role":
+    "Impossible de retirer le dernier admin : nommez d’abord un autre admin.",
 };
 
 /** Turns a thrown error into a result a Client Component can display. */
