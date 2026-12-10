@@ -283,9 +283,11 @@ All foreign keys use `ondelete="CASCADE"` so deleting a user removes their notif
 | GET | `/event/` | required | List (`?upcoming`, `?past`, `?my_events`) — paginated |
 | GET | `/event/{id}` | required | Get one |
 | POST | `/event/` | admin/staff | Create event |
-| PUT | `/event/{id}` | admin/staff/creator | Update event |
+| PUT | `/event/{id}` | admin/staff/creator | Update event; `registrations_limits: null` lifts the limit |
 | DELETE | `/event/{id}` | admin | Cancel (delete) the event; card tickets are refunded through the worker (`payment_refunds`), the treasurers are told about tickets paid by hand |
-| POST | `/event/{id}/register` | required | Self-register (capacity enforced) |
+| POST | `/event/{id}/register` | required | Self-register (capacity enforced, when the event has one) |
+| POST / DELETE | `/event/{id}/photo` | admin/staff/creator | Set the photo, re-encoded without metadata, or remove it |
+| GET | `/event/{id}/photo` | required | The photo; `photo_version` in `EventOut` changes with each one |
 | DELETE | `/event/{id}/register` | required | Unregister |
 | PUT / DELETE | `/event/{id}/price` | organisers, finance | Make the event paid, change its price, or make it free while no ticket is sold. A paid event's `register` answers 402 |
 | POST | `/event/{id}/checkout` | required | Buy a ticket: a pending `ticket` payment holds a seat for 30 minutes (capacity = registrations + open checkouts, under a row lock); paying registers. A payment that can't be used (a second one for the same buyer, an expired checkout paid once the event filled) is refunded through `payment_refunds` |
@@ -301,11 +303,12 @@ All foreign keys use `ondelete="CASCADE"` so deleting a user removes their notif
 | GET | `/storage/info?path=` | File metadata |
 | GET | `/storage/search?q=` | Search by name |
 | POST | `/storage/upload?path=` | Upload file (multipart) |
-| GET | `/storage/download?path=` | Download a file, streamed |
+| GET | `/storage/download?path=` | Download a file, streamed; one `Range` is passed on (206), so videos seek |
 | GET | `/storage/archive` | "Télécharger mon espace": the personal space as a streamed zip, without Team folders or files others shared |
 | GET | `/storage/preview?path=` | PDF, PNG/JPEG/GIF/WebP or text, inline for the viewer (`nosniff`, `CSP: sandbox`); 415 for any other type, 413 above `VIEWER_MAX_BYTES` (25 MB) |
 | GET | `/storage/thumbnail?path=&size=` | Nextcloud's preview, fitted in a `size` square (16–512) |
 | POST | `/storage/office/open` | Open a document in Nextcloud Office: a token to embed Collabora (`mode: embed`), or a direct link for a new tab (`mode: tab`) |
+| POST | `/storage/office/new` | Create a document, spreadsheet or presentation from Nextcloud's empty template, in Office's format; 409 if the name is taken |
 | POST | `/storage/folder` | Create folder |
 | DELETE | `/storage/?path=` | Delete file or folder |
 | POST | `/storage/move` | Move / rename |
@@ -438,7 +441,9 @@ below what is reserved or out. A low-stock alert goes once to the item's respons
 | GET | `/inventory/?q=&kind=&location=&low_stock=&loanable=&archived=` | required | Items with what is available |
 | GET | `/inventory/{id}` | required | One item; its latest movements for managers |
 | POST / PUT | `/inventory/`, `/inventory/{id}` | managers | Add (with its starting stock) or edit an item |
-| POST | `/inventory/{id}/archive`, `/movement`, `/photo` | managers | Archive, move stock, set the photo |
+| POST | `/inventory/{id}/archive`, `/movement`, `/photo` | managers | Archive, record stock in or out, set the photo |
+| POST | `/inventory/{id}/move` | managers | Move free units to another place: all of them move the item, part of them go to the same item there or a copy |
+| DELETE | `/inventory/{id}` | managers | Delete an item and its history, once none of its loans is open |
 | GET | `/inventory/{id}/photo` | required | The photo, re-encoded without metadata |
 | POST | `/inventory/{id}/loan` | required | Ask to borrow; managers can lend at once (`hand_out_now`) |
 | GET | `/inventory/loan/?status=&mine=&overdue=&item_id=` | required | My loans, or all of them with borrowers for managers |
