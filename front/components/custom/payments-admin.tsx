@@ -3,11 +3,11 @@
 import { format } from "date-fns";
 import { HandCoins, Pencil, Plus, Undo2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-
 import {
   DataTable,
   type DataTableColumn,
 } from "@/components/custom/data-table";
+import { DateInput } from "@/components/custom/date-time-input";
 import { planPeriodLabel } from "@/components/custom/dues-card";
 import { eurosToCents } from "@/components/custom/expense-sheet";
 import {
@@ -243,24 +243,24 @@ function PaymentsList() {
             <Label htmlFor={ids.from} className="text-xs text-muted-foreground">
               Du
             </Label>
-            <Input
+            <DateInput
               id={ids.from}
-              type="date"
-              className="h-8 w-36"
+              size="sm"
+              clearable
               value={filters.from ?? ""}
-              onChange={(e) => set({ from: e.target.value || undefined })}
+              onChange={(value) => set({ from: value || undefined })}
             />
           </div>
           <div className="grid gap-1">
             <Label htmlFor={ids.to} className="text-xs text-muted-foreground">
               Au
             </Label>
-            <Input
+            <DateInput
               id={ids.to}
-              type="date"
-              className="h-8 w-36"
+              size="sm"
+              clearable
               value={filters.to ?? ""}
-              onChange={(e) => set({ to: e.target.value || undefined })}
+              onChange={(value) => set({ to: value || undefined })}
             />
           </div>
           <Button size="sm" className="ml-auto" onClick={() => setManual(true)}>

@@ -239,3 +239,93 @@ export function DateTimeInput({
     </div>
   );
 }
+
+const DAY = "yyyy-MM-dd";
+
+/**
+ * A date alone, with the same French calendar as `DateTimeInput`. `value`,
+ * `min`, `max` and `onChange` use the `<input type="date">` format,
+ * "" when empty.
+ */
+export function DateInput({
+  value,
+  onChange,
+  id,
+  min,
+  max,
+  clearable = false,
+  size = "default",
+  placeholder = "Choisir une date",
+  className,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  id?: string;
+  min?: string;
+  max?: string;
+  clearable?: boolean;
+  /** `sm` for filter bars. */
+  size?: "default" | "sm";
+  placeholder?: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const parsed = value ? parse(value, DAY, new Date()) : null;
+  const date = parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
+  // Compared as strings: both are yyyy-MM-dd.
+  const outside = (day: Date) => {
+    const key = format(day, DAY);
+    return (!!min && key < min) || (!!max && key > max);
+  };
+
+  return (
+    <div className={cn("flex items-center gap-1", className)}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            size={size === "sm" ? "sm" : "default"}
+            className={cn(
+              "flex-1 justify-start font-normal",
+              size === "sm" ? "min-w-36 text-xs" : "min-w-44",
+              !date && "text-muted-foreground"
+            )}
+          >
+            <CalendarDays />
+            {date
+              ? format(date, "EEE d MMM yyyy", { locale: fr })
+              : placeholder}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-72" align="start">
+          <MiniCalendar
+            compact
+            initialMonth={
+              date ?? (min ? parse(min, DAY, new Date()) : new Date())
+            }
+            selectedDay={date ?? undefined}
+            isDisabled={min || max ? outside : undefined}
+            onSelectDay={(day) => {
+              onChange(format(day, DAY));
+              setOpen(false);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      {clearable && date && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8"
+          aria-label="Effacer la date"
+          onClick={() => onChange("")}
+        >
+          <X />
+        </Button>
+      )}
+    </div>
+  );
+}

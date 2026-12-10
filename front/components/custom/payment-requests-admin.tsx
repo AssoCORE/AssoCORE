@@ -5,6 +5,7 @@ import { fr } from "date-fns/locale";
 import { Check, Copy, Link2, Plus, Users, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
+import { DateInput } from "@/components/custom/date-time-input";
 import { eurosToCents } from "@/components/custom/expense-sheet";
 import { MemberSearch } from "@/components/custom/member-search";
 import { Button } from "@/components/ui/button";
@@ -313,11 +314,11 @@ function RequestForm({ onSaved }: { onSaved: () => void }) {
               (facultatif)
             </span>
           </Label>
-          <Input
+          <DateInput
             id={ids.exp}
-            type="date"
             value={expires}
-            onChange={(e) => setExpires(e.target.value)}
+            onChange={setExpires}
+            clearable
           />
         </div>
         <fieldset className="grid gap-2 sm:col-span-2">

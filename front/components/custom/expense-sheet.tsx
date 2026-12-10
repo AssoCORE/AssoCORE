@@ -3,6 +3,7 @@
 import { Paperclip, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
+import { DateInput } from "@/components/custom/date-time-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -296,11 +297,11 @@ function ExpenseForm({
                 </span>
               )}
             </Label>
-            <Input
+            <DateInput
               id={ids.date}
-              type="date"
               value={spentOn}
-              onChange={(e) => setSpentOn(e.target.value)}
+              onChange={setSpentOn}
+              clearable
             />
           </div>
           <div className="grid gap-1.5">

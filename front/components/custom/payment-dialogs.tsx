@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 
+import { DateInput } from "@/components/custom/date-time-input";
 import { eurosToCents } from "@/components/custom/expense-sheet";
 import { MemberSearch } from "@/components/custom/member-search";
 import { Button } from "@/components/ui/button";
@@ -271,12 +272,7 @@ function ManualForm({ onSaved }: { onSaved: (p: PaymentOut) => void }) {
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor={ids.date}>Reçu le</Label>
-          <Input
-            id={ids.date}
-            type="date"
-            value={paidAt}
-            onChange={(e) => setPaidAt(e.target.value)}
-          />
+          <DateInput id={ids.date} value={paidAt} onChange={setPaidAt} />
         </div>
         <div className="grid gap-1.5 sm:col-span-2">
           <Label htmlFor={ids.note}>

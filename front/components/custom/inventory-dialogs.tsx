@@ -3,6 +3,7 @@
 import { ImagePlus, Minus, Plus, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
+import { DateInput } from "@/components/custom/date-time-input";
 import { MemberSearch } from "@/components/custom/member-search";
 import { UserImage } from "@/components/custom/user-image";
 import { Button } from "@/components/ui/button";
@@ -752,23 +753,16 @@ function BorrowForm({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor={ids.from}>Du</Label>
-          <Input
+          <DateInput
             id={ids.from}
-            type="date"
             value={from}
             min={today}
-            onChange={(e) => setFrom(e.target.value)}
+            onChange={setFrom}
           />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor={ids.due}>Retour le</Label>
-          <Input
-            id={ids.due}
-            type="date"
-            value={due}
-            min={from}
-            onChange={(e) => setDue(e.target.value)}
-          />
+          <DateInput id={ids.due} value={due} min={from} onChange={setDue} />
         </div>
         {canLendDirectly && (
           <div className="grid gap-2 sm:col-span-3">

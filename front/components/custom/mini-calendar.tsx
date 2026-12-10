@@ -81,11 +81,14 @@ export function MiniCalendar({
   onSelectDay,
   selectedDay,
   compact = false,
+  isDisabled,
 }: {
   initialMonth?: Date;
   markedDays?: MarkedDay[];
   onSelectDay?: (day: Date) => void;
   selectedDay?: Date;
+  /** Days that can't be picked (before a minimum date…). */
+  isDisabled?: (day: Date) => boolean;
   /** The date picker's size: a smaller title, tighter rows. */
   compact?: boolean;
 }) {
@@ -155,13 +158,15 @@ export function MiniCalendar({
           const selected = selectedDay && isSameDay(day, selectedDay);
           const row = byDay.get(dayKey(day)) ?? [];
           const marks = row.filter(Boolean).length;
+          const disabled = isDisabled?.(day) ?? false;
           return (
             <div key={day.toISOString()} className="flex flex-col gap-1">
               <button
                 type="button"
+                disabled={disabled}
                 onClick={() => onSelectDay?.(day)}
                 className={cn(
-                  "mx-auto flex size-9 items-center justify-center rounded-md text-sm tabular-nums transition",
+                  "mx-auto flex size-9 items-center justify-center rounded-md text-sm tabular-nums transition disabled:pointer-events-none disabled:opacity-30",
                   inMonth ? "text-foreground" : "text-muted-foreground/50",
                   isToday(day) && "ring-1 ring-primary font-semibold",
                   selected && "bg-primary/10 font-semibold text-primary",

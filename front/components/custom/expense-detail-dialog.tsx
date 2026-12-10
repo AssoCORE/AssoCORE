@@ -12,8 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { useId, useState } from "react";
-
 import { useAuth } from "@/components/auth/AuthProvider";
+import { DateInput } from "@/components/custom/date-time-input";
 import { StockArrival } from "@/components/custom/stock-arrival";
 import { UserImage } from "@/components/custom/user-image";
 import { Button } from "@/components/ui/button";
@@ -311,12 +311,7 @@ function Detail({
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor={ids.date}>Date</Label>
-            <Input
-              id={ids.date}
-              type="date"
-              value={paidAt}
-              onChange={(x) => setPaidAt(x.target.value)}
-            />
+            <DateInput id={ids.date} value={paidAt} onChange={setPaidAt} />
           </div>
         </div>
       )}

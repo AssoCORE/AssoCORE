@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 
+import { DateInput } from "@/components/custom/date-time-input";
 import {
   DocumentDialog,
   documentState,
@@ -516,12 +517,11 @@ function MarkPaidForm({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor={dateId}>Reçu le</Label>
-          <Input
+          <DateInput
             id={dateId}
-            type="date"
             max={today()}
             value={paidAt}
-            onChange={(e) => setPaidAt(e.target.value)}
+            onChange={setPaidAt}
           />
         </div>
       </div>
@@ -645,13 +645,7 @@ function InvoiceEditor({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor={dueId}>Échéance</Label>
-          <Input
-            id={dueId}
-            type="date"
-            required
-            value={due}
-            onChange={(e) => setDue(e.target.value)}
-          />
+          <DateInput id={dueId} value={due} onChange={setDue} />
         </div>
       </div>
       <div className="flex flex-col gap-2">
