@@ -87,7 +87,10 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
         </CardDescription>
       </CardHeader>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)}>
+        <form
+          className="flex flex-col gap-6"
+          onSubmit={form.handleSubmit(onSubmit)}
+        >
           <CardContent className="space-y-4">
             <FormField
               control={form.control}
