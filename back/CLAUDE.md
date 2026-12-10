@@ -94,7 +94,8 @@ redis isn't persistent in our deployments, so domain rows are the queue.
 - Register work with `@poller("name", every=timedelta(days=1))` on `async def tick(session) -> int`, in a module
   the app imports at startup. Return how many rows were processed: the loop runs again at once while any
   poller finds work, and otherwise sleeps `WORKER_INTERVAL_SECONDS`. A poller with `every` waits its period only
-  after a run that found nothing, so a batched purge drains its backlog.
+  after a run that found nothing, so a batched purge drains its backlog. A poller that raises is retried after
+  5 s, doubling up to its period: the first pass at every start races Nextcloud's boot (#413).
 - Rows claimed across replicas use `QueueRowMixin` + `claim()` / `complete()` / `fail()` (SKIP LOCKED with a
   lease, retries with exponential backoff). Delivery is at-least-once: a row in flight during a crash is
   claimed again, so its work must be safe to repeat.

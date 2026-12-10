@@ -262,16 +262,37 @@ async def test_a_folder_deleted_in_nextcloud_is_created_again(db_session, nc):
     assert nc.fake.folders[folder.nc_folder_id]["groups"] == {"assocore-member": 1}
 
 
-async def test_the_poller_survives_nextcloud_being_down(db_session):
+async def test_the_poller_raises_when_nextcloud_is_down(db_session):
+    # Raising is what makes the worker retry it within seconds (#413).
     await _folder(db_session, "Tous", member="read")
     down = MagicMock()
     down.ocs = AsyncMock(side_effect=ConnectionError())
 
     with patch.object(sf, "get_async_admin_nc", return_value=down):
-        assert await sf.sync_shared_folders(db_session) == 0
+        with pytest.raises(ConnectionError):
+            await sf.sync_shared_folders(db_session)
 
     folder = (await db_session.execute(select(SharedFolder))).scalar_one()
-    assert folder.nc_folder_id is None  # the next run creates it
+    assert folder.nc_folder_id is None  # the retry creates it
+
+
+async def test_a_failing_folder_does_not_hold_up_the_others(db_session, nc):
+    await _folder(db_session, "Tous", member="read")
+    await _folder(db_session, "Staff", staff="write")
+    real_push = sf.push_folder
+
+    async def push(session, folder):
+        if folder.name == "Tous":
+            raise ConnectionError()
+        return await real_push(session, folder)
+
+    with patch.object(sf, "push_folder", push):
+        with pytest.raises(ConnectionError):
+            await sf.sync_shared_folders(db_session)
+
+    folders = (await db_session.execute(select(SharedFolder))).scalars().all()
+    created = {f.name: f.nc_folder_id is not None for f in folders}
+    assert created == {"Tous": False, "Staff": True}  # Staff's push is committed
 
 
 async def test_seeding_only_fills_an_empty_table(db_session):
