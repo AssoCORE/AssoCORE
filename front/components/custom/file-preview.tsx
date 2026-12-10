@@ -14,6 +14,7 @@ import {
   Folder,
   Presentation,
 } from "lucide-react";
+import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 
 import { Markdown } from "@/components/custom/markdown";
@@ -292,6 +293,7 @@ export function OfficeOpenDialog({
   const [office, setOffice] = useState<OfficeOpen | null>(null);
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  const { resolvedTheme } = useTheme();
 
   useEffect(() => {
     if (!node) return;
@@ -358,6 +360,13 @@ export function OfficeOpenDialog({
                 type="hidden"
                 name="access_token_ttl"
                 value={embed.access_token_ttl}
+              />
+              {/* Collabora otherwise follows its own last choice or the
+                  system's, not AssoCORE's theme. */}
+              <input
+                type="hidden"
+                name="ui_defaults"
+                value={`UITheme=${resolvedTheme === "dark" ? "dark" : "light"}`}
               />
             </form>
             <iframe
