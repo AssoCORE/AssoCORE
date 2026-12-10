@@ -270,10 +270,12 @@ export type RenderedNewsletter = { subject: string; html: string };
 /** The fixed set, glyph → the key the backend stores and counts by. */
 export const REACTIONS = {
   "👍": "thumbs_up",
+  "👎": "thumbs_down",
   "❤️": "heart",
   "🎉": "party",
   "😂": "laugh",
   "😮": "wow",
+  "😢": "sad",
 } as const;
 export type ReactionEmoji = keyof typeof REACTIONS;
 export const REACTION_EMOJIS = Object.keys(REACTIONS) as ReactionEmoji[];
