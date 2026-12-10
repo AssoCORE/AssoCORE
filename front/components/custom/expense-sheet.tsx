@@ -30,6 +30,7 @@ import {
 } from "@/lib/actions/expenses";
 import { RECEIPT_MAX_BYTES, RECEIPTS_MAX } from "@/lib/expenses";
 import { formatBytes } from "@/lib/format";
+import { fitImage } from "@/lib/images";
 import type {
   ExpenseCategoryOut,
   ExpenseKind,
@@ -140,11 +141,14 @@ function ExpenseForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function addFiles(files: FileList | null) {
-    if (!files) return;
+  async function addFiles(files: File[]) {
     const rejected: string[] = [];
     const added: DraftReceipt[] = [];
-    for (const file of Array.from(files)) {
+    for (const original of files) {
+      // A photo over the limit is compressed in the browser; a PDF can't be.
+      const file = original.type.startsWith("image/")
+        ? ((await fitImage(original, RECEIPT_MAX_BYTES))?.file ?? original)
+        : original;
       if (!/^(application\/pdf|image\/(png|jpeg|webp|heic))$/.test(file.type))
         rejected.push(`${file.name} (PDF ou photo uniquement)`);
       else if (file.size > RECEIPT_MAX_BYTES)
@@ -344,7 +348,8 @@ function ExpenseForm({
               multiple
               hidden
               onChange={(e) => {
-                addFiles(e.target.files);
+                // Copied first: clearing the input empties its FileList.
+                void addFiles(Array.from(e.target.files ?? []));
                 e.target.value = "";
               }}
             />

@@ -54,7 +54,12 @@ import {
   sendTestNewsletter,
   uploadNewsletterImage,
 } from "@/lib/actions/newsletter";
-import { ASSET_PREFIX, NEWSLETTER_MAX_EMAIL_BYTES } from "@/lib/newsletter";
+import { fitImage } from "@/lib/images";
+import {
+  ASSET_PREFIX,
+  NEWSLETTER_IMAGE_MAX_BYTES,
+  NEWSLETTER_MAX_EMAIL_BYTES,
+} from "@/lib/newsletter";
 import { hasRole, NEWSLETTER_SENDERS } from "@/lib/roles";
 import type {
   EventOut,
@@ -255,9 +260,16 @@ export function NewsletterEditor({
       return null;
     });
 
-  async function upload(file: File) {
+  async function upload(original: File) {
+    // A larger photo is compressed in the browser rather than refused.
+    const fitted = await fitImage(original, NEWSLETTER_IMAGE_MAX_BYTES);
+    if (!fitted) {
+      const message = `${original.name} : image de plus de 1 Mo impossible à réduire.`;
+      setError(message);
+      throw new Error(message);
+    }
     const form = new FormData();
-    form.set("file", file);
+    form.set("file", fitted.file);
     const r = await uploadNewsletterImage(id, form);
     if (!r.ok) {
       setError(r.error);

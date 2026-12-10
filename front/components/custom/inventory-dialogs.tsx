@@ -39,7 +39,8 @@ import {
   saveItem,
   setItemPhoto,
 } from "@/lib/actions/inventory";
-import { itemPhotoUrl } from "@/lib/inventory";
+import { fitImage } from "@/lib/images";
+import { ITEM_PHOTO_MAX_BYTES, itemPhotoUrl } from "@/lib/inventory";
 import { fullName } from "@/lib/roles";
 import type {
   ItemKind,
@@ -311,8 +312,14 @@ function ItemForm({
               hidden
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setPhotoFile(f);
                 e.target.value = "";
+                if (!f) return;
+                // A larger photo is compressed in the browser rather than refused.
+                void fitImage(f, ITEM_PHOTO_MAX_BYTES).then((fitted) =>
+                  fitted
+                    ? setPhotoFile(fitted.file)
+                    : setError(`${f.name} : photo de plus de 10 Mo.`)
+                );
               }}
             />
           </div>

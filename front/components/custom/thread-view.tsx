@@ -52,6 +52,7 @@ import {
   uploadAttachment,
 } from "@/lib/actions/messages";
 import { formatBytes, parseServerDate } from "@/lib/format";
+import { fitImages } from "@/lib/images";
 import {
   attachmentUrl,
   CHAT_ATTACHMENT_MAX_BYTES,
@@ -196,8 +197,12 @@ export function ThreadView({
     setLoadingOlder(false);
   }
 
-  function addFiles(files: FileList | File[]) {
-    const list = Array.from(files);
+  async function addFiles(files: File[]) {
+    // Photos over the limit are compressed in the browser rather than refused.
+    const { kept: list, notes } = await fitImages(
+      files,
+      CHAT_ATTACHMENT_MAX_BYTES
+    );
     const room = CHAT_ATTACHMENTS_MAX - uploads.length;
     const tooBig = list.filter((f) => f.size > CHAT_ATTACHMENT_MAX_BYTES);
     const ok = list
@@ -208,7 +213,9 @@ export function ThreadView({
         ? `Trop lourd (20 Mo max) : ${tooBig.map((f) => f.name).join(", ")}`
         : list.length > ok.length
           ? `${CHAT_ATTACHMENTS_MAX} pièces jointes maximum par message.`
-          : null
+          : notes.length
+            ? notes.join(" · ")
+            : null
     );
     for (const file of ok) {
       const key = Date.now() + Math.random();
@@ -216,18 +223,25 @@ export function ThreadView({
       setUploads((u) => [...u, { key, file, progress: 50 }]);
       const form = new FormData();
       form.append("file", file);
-      void uploadAttachment(conversation.id, form).then((res) => {
-        if (!res.ok) {
+      void uploadAttachment(conversation.id, form)
+        .then((res) => {
+          if (!res.ok) {
+            setUploads((u) => u.filter((x) => x.key !== key));
+            setError(`${file.name} : ${res.error}`);
+            return;
+          }
+          setUploads((u) =>
+            u.map((x) =>
+              x.key === key ? { ...x, progress: 100, done: res.data } : x
+            )
+          );
+        })
+        // A Server Action that throws (a refused body, a lost connection)
+        // rejects instead of returning an error: the bar must not stay at 50 %.
+        .catch(() => {
           setUploads((u) => u.filter((x) => x.key !== key));
-          setError(`${file.name} : ${res.error}`);
-          return;
-        }
-        setUploads((u) =>
-          u.map((x) =>
-            x.key === key ? { ...x, progress: 100, done: res.data } : x
-          )
-        );
-      });
+          setError(`${file.name} : l’envoi a échoué.`);
+        });
     }
   }
 
@@ -321,7 +335,8 @@ export function ThreadView({
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        if (conversation.can_post) addFiles(e.dataTransfer.files);
+        if (conversation.can_post)
+          void addFiles(Array.from(e.dataTransfer.files));
       }}
     >
       <header className="flex items-center gap-2 border-b px-3 py-2">
@@ -495,7 +510,8 @@ export function ThreadView({
               multiple
               hidden
               onChange={(e) => {
-                if (e.target.files) addFiles(e.target.files);
+                // Copied first: clearing the input empties its FileList.
+                void addFiles(Array.from(e.target.files ?? []));
                 e.target.value = "";
               }}
             />

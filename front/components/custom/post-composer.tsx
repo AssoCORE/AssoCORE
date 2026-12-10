@@ -18,6 +18,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
+import { fitImage } from "@/lib/images";
 import {
   labelOf,
   ROLE_ADMIN,
@@ -115,25 +116,33 @@ function ComposerForm({
     }))
   );
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function addFiles(files: FileList | null) {
-    if (!files) return;
+  async function addFiles(files: File[]) {
     const rejected: string[] = [];
     const added: DraftImage[] = [];
-    for (const file of Array.from(files)) {
-      if (!file.type.startsWith("image/"))
-        rejected.push(`${file.name} (pas une image)`);
-      else if (file.size > POST_IMAGE_MAX_BYTES)
-        rejected.push(`${file.name} (plus de 2 Mo)`);
-      else
+    const notes: string[] = [];
+    for (const original of files) {
+      if (!original.type.startsWith("image/")) {
+        rejected.push(`${original.name} (pas une image)`);
+        continue;
+      }
+      // A larger photo is compressed in the browser rather than refused.
+      const fitted = await fitImage(original, POST_IMAGE_MAX_BYTES);
+      if (!fitted) rejected.push(`${original.name} (plus de 2 Mo)`);
+      else {
+        const file = fitted.file;
+        if (fitted.note) notes.push(fitted.note);
         added.push({
           id: -Date.now() - added.length,
           url: URL.createObjectURL(file),
-          alt: file.name,
+          alt: original.name,
           file,
         });
+      }
     }
+    setNotice(notes.length ? notes.join(" · ") : null);
     const room = POST_IMAGES_MAX - images.length;
     if (added.length > room)
       rejected.push(
@@ -228,7 +237,8 @@ function ComposerForm({
               multiple
               hidden
               onChange={(e) => {
-                addFiles(e.target.files);
+                // Copied first: clearing the input empties its FileList.
+                void addFiles(Array.from(e.target.files ?? []));
                 e.target.value = "";
               }}
             />
@@ -324,6 +334,7 @@ function ComposerForm({
           Autoriser les commentaires
         </Label>
 
+        {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

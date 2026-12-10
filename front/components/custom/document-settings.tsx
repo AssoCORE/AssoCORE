@@ -15,6 +15,7 @@ import {
   uploadSettingsImage,
 } from "@/lib/actions/settings";
 import { IDENTITY_LABELS, missingIdentity } from "@/lib/documents";
+import { fitImage } from "@/lib/images";
 import type { AppSettings } from "@/lib/types";
 
 type Message = { ok: boolean; text: string } | null;
@@ -90,6 +91,8 @@ function SaveRow({
   );
 }
 
+const SETTINGS_IMAGE_MAX_BYTES = 1024 * 1024;
+
 /** An image of the settings, uploaded on its own route: the logo or the signature. */
 function SettingsImage({
   kind,
@@ -107,10 +110,14 @@ function SettingsImage({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function upload(file: File) {
-    const form = new FormData();
-    form.set("file", file);
+  function upload(original: File) {
     startTransition(async () => {
+      // The backend takes 1 MB: a larger image is compressed here.
+      const fitted = await fitImage(original, SETTINGS_IMAGE_MAX_BYTES);
+      if (!fitted)
+        return setError("Image de plus de 1 Mo impossible à réduire.");
+      const form = new FormData();
+      form.set("file", fitted.file);
       const res = await uploadSettingsImage(kind, form);
       if (!res.ok) return setError(res.error);
       setError(null);
