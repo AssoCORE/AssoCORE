@@ -307,8 +307,9 @@ export type PostOut = {
   poll_id: number | null;
   newsletter_id: number | null;
   images: PostImageOut[];
-  /** Count per reaction key (`thumbs_up`…). */
+  /** Count per emoji, by glyph (`👍`…), for those anyone used. */
   reactions: Record<string, number>;
+  /** The caller's own, by glyph. */
   my_reactions: string[];
   comment_count: number;
   created_at: string;

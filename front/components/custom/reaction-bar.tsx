@@ -24,7 +24,11 @@ import {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** Fixed emoji set (#227): counts, my own highlighted, names on hover. */
+/**
+ * Fixed emoji set (#227), as Discord shows them: a chip per emoji used, with
+ * its count, mine highlighted, names on hover; a click on a chip adds or
+ * removes mine, and the picker offers every emoji.
+ */
 export function ReactionBar({
   post,
   onToggle,
@@ -34,16 +38,20 @@ export function ReactionBar({
   onToggle: (emoji: ReactionEmoji) => void;
   disabled?: boolean;
 }) {
+  // The API counts by glyph (👍), the URLs take the key (thumbs_up).
   const reactions = REACTION_EMOJIS.flatMap((emoji) => {
-    const key = REACTIONS[emoji];
-    const count = post.reactions[key] ?? 0;
+    const count = post.reactions[emoji] ?? 0;
     return count > 0
-      ? [{ emoji, key, count, mine: post.my_reactions.includes(key) }]
+      ? [
+          {
+            emoji,
+            key: REACTIONS[emoji],
+            count,
+            mine: post.my_reactions.includes(emoji),
+          },
+        ]
       : [];
   });
-  const unused = REACTION_EMOJIS.filter(
-    (e) => !reactions.some((r) => r.emoji === e)
-  );
   // Names load when a tooltip opens, and again once the count changed.
   const [names, setNames] = useState<Record<string, string>>({});
   async function loadNames(key: string, count: number) {
@@ -87,7 +95,7 @@ export function ReactionBar({
           </TooltipContent>
         </Tooltip>
       ))}
-      {unused.length > 0 && (
+      {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -101,10 +109,14 @@ export function ReactionBar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="flex min-w-0 gap-1 p-1">
-            {unused.map((e) => (
+            {REACTION_EMOJIS.map((e) => (
               <DropdownMenuItem
                 key={e}
-                className="justify-center px-2 text-lg"
+                aria-checked={post.my_reactions.includes(e)}
+                className={cn(
+                  "justify-center px-2 text-lg",
+                  post.my_reactions.includes(e) && "bg-primary/10"
+                )}
                 onSelect={() => onToggle(e)}
               >
                 {e}
@@ -112,7 +124,7 @@ export function ReactionBar({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-      )}
+      }
     </div>
   );
 }

@@ -169,14 +169,16 @@ export function ActivityFeed() {
               canEdit={post.author?.id === me.id || canModerate}
               canModerate={canModerate || isAdmin(me)}
               onReact={async (emoji) => {
-                const key = REACTIONS[emoji];
-                const res = await setReaction(
-                  post.id,
-                  key,
-                  !post.my_reactions.includes(key)
-                );
+                // Shown at once, then replaced by the server's counts (or
+                // put back if the call failed).
+                const on = !post.my_reactions.includes(emoji);
+                replace(withReaction(post, emoji, on));
+                const res = await setReaction(post.id, REACTIONS[emoji], on);
                 if (res.ok) replace(res.data);
-                else setError(res.error);
+                else {
+                  replace(post);
+                  setError(res.error);
+                }
               }}
               onEdit={() => setComposer({ post })}
               onTogglePin={async () => {
@@ -231,4 +233,22 @@ export function ActivityFeed() {
       />
     </SectionCard>
   );
+}
+
+/** The post as it is once `emoji` is added (`on`) or removed for the caller. */
+function withReaction<P extends FeedPost>(
+  post: P,
+  emoji: string,
+  on: boolean
+): P {
+  const count = (post.reactions[emoji] ?? 0) + (on ? 1 : -1);
+  const reactions = { ...post.reactions, [emoji]: count };
+  if (count <= 0) delete reactions[emoji];
+  return {
+    ...post,
+    reactions,
+    my_reactions: on
+      ? [...post.my_reactions, emoji]
+      : post.my_reactions.filter((e) => e !== emoji),
+  };
 }
