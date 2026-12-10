@@ -26,6 +26,6 @@ tests {
 
 docs {
   The webhook is the only way a card payment succeeds, so it accepts only events signed with
-  `STRIPE_WEBHOOK_SECRET` and less than 5 minutes old. With `stripe listen` running (`.env.example`), real test-mode
-  events go through.
+  `STRIPE_WEBHOOK_SECRET` and less than 5 minutes old. With a test `STRIPE_SECRET_KEY`, the dev stack's `stripe`
+  service forwards real test-mode events, and they go through.
 }
