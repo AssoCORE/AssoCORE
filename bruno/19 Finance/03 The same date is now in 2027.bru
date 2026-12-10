@@ -15,9 +15,15 @@ params:query {
 }
 
 tests {
-  test("is the calendar year", function () {
-    expect(res.body).to.deep.equal({ year: 2027, start: "2027-01-01", end: "2027-12-31" });
-  });
+  if (bru.getVar("fiscalYearMoved")) {
+    test("is the calendar year", function () {
+      expect(res.body).to.deep.equal({ year: 2027, start: "2027-01-01", end: "2027-12-31" });
+    });
+  } else {
+    test("is still the September year", function () {
+      expect(res.body).to.deep.equal({ year: 2026, start: "2026-09-01", end: "2027-08-31" });
+    });
+  }
 }
 
 docs {

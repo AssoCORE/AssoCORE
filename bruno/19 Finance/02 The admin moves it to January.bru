@@ -16,17 +16,30 @@ body:json {
   }
 }
 
-tests {
-  test("answers 200", function () {
-    expect(res.status).to.equal(200);
-  });
+script:post-response {
+  bru.setVar("fiscalYearMoved", res.status === 200);
+}
 
-  test("stores the new start month", function () {
-    expect(res.body.values.fiscal_year_start_month).to.equal(1);
-  });
+tests {
+  // A payment that went through this fiscal year (a ticket bought by hand) issued
+  // documents, which are never deleted. Bruno's own payments never complete.
+  if (res.status === 409) {
+    test("is locked by this year's documents", function () {
+      expect(res.body.detail).to.be.a("string");
+    });
+  } else {
+    test("answers 200", function () {
+      expect(res.status).to.equal(200);
+    });
+
+    test("stores the new start month", function () {
+      expect(res.body.values.fiscal_year_start_month).to.equal(1);
+    });
+  }
 }
 
 docs {
   An ordinary setting. Once F10 has issued a document in the current fiscal year, this answers 409 instead: a
   mid-year change would make two invoice number sequences overlap, and French law requires gap-free numbering.
+  That is the case on a stack where a payment went through this fiscal year.
 }
