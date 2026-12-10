@@ -79,7 +79,10 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.18 0.02 240);
 
-  --primary: var(--brand-green);
+  /* White on the brand green is 2.5:1: on light surfaces the primary is a
+     darker green, 5.4:1 with white (WCAG AA). Dark mode keeps the brand green,
+     under navy text. */
+  --primary: oklch(0.508 0.118 165.612);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.96 0.005 170);
   --secondary-foreground: oklch(0.24 0.03 240);
@@ -98,11 +101,12 @@
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.637 0.237 25.331);
 
-  /* Sidebar is always dark navy per mockups, even in light mode */
+  /* Sidebar is always dark navy per mockups, even in light mode: it keeps the
+     brand green (sidebar-primary), which the darker primary can't match there. */
   --sidebar: var(--brand-navy);
   --sidebar-foreground: oklch(0.92 0.005 200);
   --sidebar-primary: var(--brand-green);
-  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-primary-foreground: oklch(0.14 0.02 240);
   --sidebar-accent: oklch(0.3 0.03 240);
   --sidebar-accent-foreground: oklch(0.98 0 0);
   --sidebar-border: oklch(1 0 0 / 8%);
@@ -140,7 +144,7 @@
   --sidebar: oklch(0.14 0.02 240);
   --sidebar-foreground: oklch(0.92 0.005 200);
   --sidebar-primary: var(--brand-green);
-  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-primary-foreground: oklch(0.14 0.02 240);
   --sidebar-accent: oklch(0.26 0.03 240);
   --sidebar-accent-foreground: oklch(0.98 0 0);
   --sidebar-border: oklch(1 0 0 / 8%);

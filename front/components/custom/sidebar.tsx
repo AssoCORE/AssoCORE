@@ -338,19 +338,19 @@ function NavItemRow({ item, pathname }: { item: NavItem; pathname: string }) {
         className={cn(
           "relative text-sidebar-foreground/80 hover:bg-white/5 hover:text-sidebar-foreground",
           active &&
-            "bg-transparent text-primary hover:bg-white/5 hover:text-primary data-[active=true]:bg-transparent data-[active=true]:text-primary"
+            "bg-transparent text-sidebar-primary hover:bg-white/5 hover:text-sidebar-primary data-[active=true]:bg-transparent data-[active=true]:text-sidebar-primary"
         )}
       >
         <Link href={item.href}>
           <item.icon />
           <span>{item.label}</span>
           {active && (
-            <span className="absolute inset-y-1 right-0 w-1 rounded-l bg-primary" />
+            <span className="absolute inset-y-1 right-0 w-1 rounded-l bg-sidebar-primary" />
           )}
         </Link>
       </SidebarMenuButton>
       {item.badge ? (
-        <SidebarMenuBadge className="rounded-full bg-primary text-primary-foreground peer-data-[active=true]/menu-button:text-primary-foreground">
+        <SidebarMenuBadge className="rounded-full bg-sidebar-primary text-sidebar-primary-foreground peer-data-[active=true]/menu-button:text-sidebar-primary-foreground">
           {item.badge}
         </SidebarMenuBadge>
       ) : null}
