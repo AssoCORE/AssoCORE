@@ -4,9 +4,9 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import {
   Archive,
-  ArrowLeftRight,
   HandHelping,
   MapPin,
+  Minus,
   Package,
   Pencil,
   Plus,
@@ -22,6 +22,7 @@ import {
   MoveDialog,
   MovementDialog,
   reasonLabel,
+  type StockDirection,
 } from "@/components/custom/inventory-dialogs";
 import { LoansList } from "@/components/custom/loans-list";
 import { SearchBar } from "@/components/custom/search-bar";
@@ -78,7 +79,10 @@ export function InventoryView() {
   const [version, setVersion] = useState(0);
   const [detail, setDetail] = useState<ItemOut | null>(null);
   const [editing, setEditing] = useState<{ item?: ItemOut } | null>(null);
-  const [moving, setMoving] = useState<ItemOut | null>(null);
+  const [moving, setMoving] = useState<{
+    item: ItemOut;
+    direction: StockDirection;
+  } | null>(null);
   const [relocating, setRelocating] = useState<ItemOut | null>(null);
   const [borrowing, setBorrowing] = useState<ItemOut | null>(null);
 
@@ -275,9 +279,9 @@ export function InventoryView() {
           setDetail(null);
           setEditing({ item: i });
         }}
-        onMove={(i) => {
+        onStock={(i, direction) => {
           setDetail(null);
-          setMoving(i);
+          setMoving({ item: i, direction });
         }}
         onRelocate={(i) => {
           setDetail(null);
@@ -318,7 +322,8 @@ export function InventoryView() {
         />
       )}
       <MovementDialog
-        item={moving}
+        item={moving?.item ?? null}
+        direction={moving?.direction}
         onOpenChange={(v) => !v && setMoving(null)}
         onSaved={() => {
           setMoving(null);
@@ -355,7 +360,7 @@ function ItemDetailDialog({
   manager,
   onOpenChange,
   onEdit,
-  onMove,
+  onStock,
   onRelocate,
   onDelete,
   onBorrow,
@@ -365,7 +370,7 @@ function ItemDetailDialog({
   manager: boolean;
   onOpenChange: (open: boolean) => void;
   onEdit: (i: ItemOut) => void;
-  onMove: (i: ItemOut) => void;
+  onStock: (i: ItemOut, direction: StockDirection) => void;
   onRelocate: (i: ItemOut) => void;
   onDelete: (i: ItemOut) => void;
   onBorrow: (i: ItemOut) => void;
@@ -459,9 +464,16 @@ function ItemDetailDialog({
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => onMove(item)}
+                    onClick={() => onStock(item, "in")}
                   >
-                    <ArrowLeftRight /> Entrée / sortie de stock
+                    <Plus /> Ajouter
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onStock(item, "out")}
+                  >
+                    <Minus /> Retirer
                   </Button>
                   {!item.archived && (
                     <Button

@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Minus, Plus, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { MemberSearch } from "@/components/custom/member-search";
@@ -50,6 +50,7 @@ import type {
   MemberCard,
   MovementReason,
 } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export const reasonLabel: Record<MovementReason, string> = {
   purchase: "Achat / arrivée",
@@ -58,14 +59,6 @@ export const reasonLabel: Record<MovementReason, string> = {
   adjustment: "Correction d’inventaire",
   move: "Déplacement",
 };
-
-// A move has its own dialog: it changes two items at once.
-const manualReasons: MovementReason[] = [
-  "purchase",
-  "use",
-  "loss",
-  "adjustment",
-];
 
 /** Create or edit an item (#285). Owned quantity changes only through movements. */
 export function ItemSheet({
@@ -226,6 +219,13 @@ function ItemForm({
             onChange={(e) => setLocation(e.target.value)}
           />
         </div>
+        {item && (
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            Stock : {item.quantity} {item.unit}(s). Pour le changer, utilisez «
+            Ajouter » ou « Retirer » dans la fiche de l’objet : chaque
+            changement reste dans l’historique.
+          </p>
+        )}
         {!item && (
           <div className="grid gap-1.5">
             <Label htmlFor={ids.qty}>Stock initial</Label>
@@ -355,20 +355,31 @@ function ItemForm({
   );
 }
 
+export type StockDirection = "in" | "out";
+
+// The reasons offered each way; a correction goes either way.
+const reasonsFor: Record<StockDirection, MovementReason[]> = {
+  in: ["purchase", "adjustment"],
+  out: ["use", "loss", "adjustment"],
+};
+
 /**
- * A stock movement (#286): the only way owned quantity changes. `expenseId`
- * links a purchase to the paid F12 expense that bought it (#289).
+ * Add to or take from what is owned (#286): a purchase, a use, a loss or a
+ * correction, the only way owned quantity changes after the item is created.
+ * `expenseId` links a purchase to the paid F12 expense that bought it (#289).
  */
 export function MovementDialog({
   item,
   onOpenChange,
   onSaved,
-  defaultReason = "use",
+  direction = "in",
+  defaultReason,
   expenseId,
 }: {
   item: ItemOut | null;
   onOpenChange: (open: boolean) => void;
   onSaved: (item: ItemOut) => void;
+  direction?: StockDirection;
   defaultReason?: MovementReason;
   expenseId?: number;
 }) {
@@ -377,9 +388,10 @@ export function MovementDialog({
       <DialogContent>
         {item && (
           <MovementForm
-            key={item.id}
+            key={`${item.id}-${direction}`}
             item={item}
             onSaved={onSaved}
+            initialDirection={direction}
             defaultReason={defaultReason}
             expenseId={expenseId}
           />
@@ -392,31 +404,46 @@ export function MovementDialog({
 function MovementForm({
   item,
   onSaved,
+  initialDirection,
   defaultReason,
   expenseId,
 }: {
   item: ItemOut;
   onSaved: (item: ItemOut) => void;
-  defaultReason: MovementReason;
+  initialDirection: StockDirection;
+  defaultReason?: MovementReason;
   expenseId?: number;
 }) {
   const ids = { qty: useId(), note: useId() };
-  const [reason, setReason] = useState<MovementReason>(defaultReason);
+  // A purchase linked to an expense only adds.
+  const fixed = expenseId !== undefined;
+  const [direction, setDirection] = useState<StockDirection>(
+    fixed ? "in" : initialDirection
+  );
+  const [reason, setReason] = useState<MovementReason>(
+    defaultReason ?? reasonsFor[initialDirection][0]
+  );
   const [qty, setQty] = useState("1");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Purchases add, uses and losses remove; a correction carries its own sign.
-  const signed = reason === "adjustment";
+  const n = Number(qty);
+  const valid = /^\d+$/.test(qty.trim()) && n > 0;
+
+  function turn(to: StockDirection) {
+    setDirection(to);
+    if (!reasonsFor[to].includes(reason)) setReason(reasonsFor[to][0]);
+  }
 
   async function save() {
-    if (!(signed ? /^-?\d+$/ : /^\d+$/).test(qty.trim()) || Number(qty) === 0)
-      return setError("Quantité invalide.");
-    const n = Number(qty);
-    const delta = signed ? n : reason === "purchase" ? n : -n;
+    if (!valid) return setError("Quantité invalide.");
+    if (direction === "out" && n > item.available)
+      return setError(
+        `Seules ${item.available} ${item.unit}(s) ne sont ni réservées ni en prêt.`
+      );
     setBusy(true);
     const res = await recordMovement(item.id, {
-      delta,
+      delta: direction === "in" ? n : -n,
       reason,
       note: note.trim() || null,
       expense_id: expenseId ?? null,
@@ -426,49 +453,68 @@ function MovementForm({
     else setError(res.error);
   }
 
+  const after = valid
+    ? item.quantity + (direction === "in" ? n : -n)
+    : item.quantity;
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Entrée / sortie de stock</DialogTitle>
+        <DialogTitle>
+          {direction === "in" ? "Ajouter au stock" : "Retirer du stock"}
+        </DialogTitle>
         <DialogDescription>
-          {item.name} : {item.quantity} {item.unit}(s) en stock,{" "}
+          {item.name} : {item.quantity} {item.unit}(s) possédé(s),{" "}
           {item.available} disponible(s).
           {expenseId && ` Lié à la dépense n°${expenseId}.`}
         </DialogDescription>
       </DialogHeader>
+      {!fixed && (
+        <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1">
+          {(["in", "out"] as const).map((d) => (
+            <Button
+              key={d}
+              type="button"
+              size="sm"
+              variant="ghost"
+              className={cn(direction === d && "bg-background shadow-sm")}
+              aria-pressed={direction === d}
+              onClick={() => turn(d)}
+            >
+              {d === "in" ? <Plus /> : <Minus />}
+              {d === "in" ? "Ajouter" : "Retirer"}
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <span className="text-sm font-medium">Motif</span>
-          <Select
-            value={reason}
-            onValueChange={(v) => setReason(v as MovementReason)}
-          >
-            <SelectTrigger aria-label="Motif du mouvement">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {manualReasons.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {reasonLabel[r]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={ids.qty}>
-            {signed
-              ? "Écart (+ ou −)"
-              : reason === "purchase"
-                ? "Quantité ajoutée"
-                : "Quantité retirée"}
-          </Label>
+          <Label htmlFor={ids.qty}>Quantité</Label>
           <Input
             id={ids.qty}
             inputMode="numeric"
             value={qty}
             onChange={(e) => setQty(e.target.value)}
           />
+        </div>
+        <div className="grid gap-1.5">
+          <span className="text-sm font-medium">Motif</span>
+          <Select
+            value={reason}
+            onValueChange={(v) => setReason(v as MovementReason)}
+            disabled={fixed}
+          >
+            <SelectTrigger aria-label="Motif">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {reasonsFor[direction].map((r) => (
+                <SelectItem key={r} value={r}>
+                  {reasonLabel[r]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="grid gap-1.5 sm:col-span-2">
           <Label htmlFor={ids.note}>Note</Label>
@@ -480,6 +526,9 @@ function MovementForm({
           />
         </div>
       </div>
+      <p className="text-xs text-muted-foreground">
+        Après : {after} {item.unit}(s) possédé(s).
+      </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -487,7 +536,11 @@ function MovementForm({
       )}
       <DialogFooter>
         <Button onClick={save} disabled={busy}>
-          {busy ? "Enregistrement…" : "Enregistrer"}
+          {busy
+            ? "Enregistrement…"
+            : direction === "in"
+              ? "Ajouter"
+              : "Retirer"}
         </Button>
       </DialogFooter>
     </>
