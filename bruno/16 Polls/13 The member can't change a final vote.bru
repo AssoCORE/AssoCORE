@@ -1,0 +1,27 @@
+meta {
+  name: The member can't change a final vote
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/poll/{{finalPollId}}/vote
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{memberToken}}
+}
+
+body:json {
+  {
+    "option_ids": [{{finalSecondId}}]
+  }
+}
+
+tests {
+  test("answers 409", function () {
+    expect(res.status).to.equal(409);
+  });
+}

@@ -1,11 +1,11 @@
 meta {
-  name: Delete the anonymous poll
+  name: Delete the public poll
   type: http
-  seq: 12
+  seq: 14
 }
 
 delete {
-  url: {{baseUrl}}/poll/{{anonPollId}}
+  url: {{baseUrl}}/poll/{{pollId}}
   body: none
   auth: inherit
 }

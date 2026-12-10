@@ -27,6 +27,7 @@ tests {
   test("results only after closing", function () {
     expect(res.status).to.equal(201);
     expect(res.body.results_visibility).to.equal("after_close");
+    expect(res.body.allow_vote_change).to.equal(false);
   });
 }
 
