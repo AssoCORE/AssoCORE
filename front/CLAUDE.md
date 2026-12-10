@@ -34,3 +34,8 @@ Next.js 16 App Router, React 19, TypeScript, Tailwind v4, shadcn/ui. `@/` is the
   imports: keep it.
 - The pnpm version lives only in `package.json`'s `packageManager`, which CI and the Dockerfile both read.
   A dev container keeps its old global pnpm until `docker compose up --build`.
+- In the dev container, Turbopack's cache in `front/.next` can keep serving old CSS (a `globals.css` edit, a
+  Tailwind class used for the first time), even across restarts. Delete `front/.next` from inside the container
+  (it is root-owned) and restart `frontend`.
+- MDXEditor's colours come from `globals.css`, mapped onto the theme tokens. Its own dark theme leaves
+  `--basePageBg` white.

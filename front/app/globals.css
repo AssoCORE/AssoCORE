@@ -178,3 +178,52 @@
   }
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: has to beat the utility classes that animate */
+
+/* MDXEditor (posts, newsletters): its colours follow the app's theme, light and
+   dark, in the editor and in its menus and dialogs. Doubled selectors outrank
+   its own `._editorRoot_*` rules, whichever stylesheet loads last. */
+.mdxeditor.mdxeditor,
+[class*="_editorRoot_"][class*="_editorRoot_"] {
+  --basePageBg: var(--popover);
+  --baseBase: var(--background);
+  --baseBgSubtle: var(--muted);
+  --baseBg: var(--muted);
+  --baseBgHover: var(--accent);
+  --baseBgActive: var(--accent);
+  --baseLine: var(--border);
+  --baseBorder: var(--border);
+  --baseBorderHover: var(--ring);
+  --baseSolid: var(--muted-foreground);
+  --baseSolidHover: var(--foreground);
+  --baseText: var(--muted-foreground);
+  --baseTextContrast: var(--foreground);
+  --accentBase: var(--background);
+  --accentBgSubtle: var(--accent);
+  --accentBg: var(--accent);
+  --accentBgHover: var(--accent);
+  --accentBgActive: var(--accent);
+  --accentLine: var(--ring);
+  --accentBorder: var(--ring);
+  --accentBorderHover: var(--ring);
+  --accentSolid: var(--primary);
+  --accentSolidHover: var(--primary);
+  --accentText: var(--primary);
+  --accentTextContrast: var(--foreground);
+  color: var(--foreground);
+}
+
+/* Its Markdown view and code blocks (CodeMirror). */
+.mdxeditor .cm-editor {
+  background: transparent;
+  color: var(--foreground);
+}
+/* Line numbers mean nothing to someone writing a post. */
+.mdxeditor .cm-gutters {
+  display: none;
+}
+.mdxeditor .cm-content {
+  min-height: 10rem;
+}
+.dark .mdxeditor .cm-line span {
+  color: inherit;
+}
