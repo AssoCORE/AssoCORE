@@ -9,6 +9,7 @@ from fastapi import (
     APIRouter,
     Depends,
     File,
+    Header,
     HTTPException,
     Query,
     Request,
@@ -24,6 +25,7 @@ from app.core import nc_http
 from app.core.crypto import decrypt_secret
 from app.core.dependencies import get_current_user
 from app.core.nextcloud import (
+    dav_cookies,
     derive_nc_password,
     get_user_nc,
     nc_exception_to_http,
@@ -68,6 +70,7 @@ _VIEWER_HEADERS = {
 _THUMBNAIL_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 # What Nextcloud Office opens: documents, spreadsheets, presentations.
 OFFICE_EXTENSIONS = {"docx", "doc", "odt", "xlsx", "xls", "ods", "csv", "pptx", "odp"}
+_BYTE_RANGE = re.compile(r"bytes=(\d+-\d*|-\d+)")
 # Office's direct-editing links die after 10 minutes unused (DirectMapper::TOKEN_TTL).
 _DIRECT_LINK_TTL = timedelta(minutes=10)
 # A zip with no entry: what "download my space" returns for an empty space. Asking
@@ -104,9 +107,11 @@ def _nc(user: User) -> Nextcloud:
 
 async def _open(user: User, url: str, **kwargs) -> nc_http.Upstream:
     """Open a Nextcloud response as `user`, to relay it without buffering it."""
-    return await asyncio.to_thread(
-        nc_http.open_stream, _credentials(user), url, **kwargs
-    )
+    credentials = _credentials(user)
+    cookies = dav_cookies(get_user_nc(*credentials))
+    if cookies is not None:
+        kwargs.setdefault("cookies", cookies)
+    return await asyncio.to_thread(nc_http.open_stream, credentials, url, **kwargs)
 
 
 async def _file(nc: Nextcloud, path: str) -> FsNode:
@@ -261,10 +266,19 @@ async def upload_file(
 )
 async def download_file(
     path: str = Query(..., description="File path relative to user root"),
+    range_: str | None = Header(
+        None, alias="Range", description="One byte range, to seek in a video"
+    ),
     current_user: User = Depends(get_current_user),
 ):
     login, _ = _credentials(current_user)
-    upstream = await _open(current_user, nc_http.dav_url(login, path))
+    # One range only, passed to Nextcloud as is; anything else gets the whole file.
+    ranged = range_ if range_ and _BYTE_RANGE.fullmatch(range_) else None
+    upstream = await _open(
+        current_user,
+        nc_http.dav_url(login, path),
+        headers={"Range": ranged} if ranged else None,
+    )
     filename = nc_http.safe_path(path).rsplit("/", 1)[-1]
     return nc_http.relay(
         upstream,
@@ -272,6 +286,7 @@ async def download_file(
         {
             "Content-Disposition": nc_http.content_disposition("attachment", filename),
             "X-Content-Type-Options": "nosniff",
+            "Accept-Ranges": "bytes",
         },
     )
 

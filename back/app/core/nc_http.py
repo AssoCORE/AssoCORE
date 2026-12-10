@@ -64,10 +64,12 @@ def open_stream(
     *,
     params: dict | None = None,
     headers: dict | None = None,
+    cookies=None,
 ) -> Upstream:
     """GET `url` as the user, without reading the body. Blocking: call it in a thread.
 
-    Anything but a 200 closes the response and raises the matching HTTPException.
+    Anything but a 200, or a 206 for a range, closes the response and raises the
+    matching HTTPException.
     """
     session = niquests.Session()
     try:
@@ -75,6 +77,7 @@ def open_stream(
             url,
             params=params,
             headers=headers,
+            cookies=cookies,
             auth=auth,
             stream=True,
             timeout=TIMEOUT,
@@ -83,7 +86,7 @@ def open_stream(
         session.close()
         log.warning("Nextcloud unreachable for a stream: %s", type(e).__name__)
         raise nc_exception_to_http(e) from None
-    if response.status_code != 200:
+    if response.status_code not in (200, 206):
         code = response.status_code
         response.close()
         session.close()
@@ -94,11 +97,20 @@ def open_stream(
 def relay(
     upstream: Upstream, media_type: str, headers: dict[str, str]
 ) -> StreamingResponse:
-    """Hand an opened upstream to the client, keeping its length when it has one."""
+    """Hand an opened upstream to the client, keeping its length when it has one,
+    and the part it is when a range was asked."""
     length = upstream.response.headers.get("Content-Length")
     if length and length.isdigit():
         headers = {**headers, "Content-Length": length}
-    return StreamingResponse(upstream.chunks(), media_type=media_type, headers=headers)
+    status_code = upstream.response.status_code
+    if status_code == 206:
+        headers = {**headers, "Content-Range": upstream.response.headers.get("Content-Range", "")}
+    return StreamingResponse(
+        upstream.chunks(),
+        status_code=206 if status_code == 206 else 200,
+        media_type=media_type,
+        headers=headers,
+    )
 
 
 def content_disposition(kind: str, filename: str) -> str:

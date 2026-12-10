@@ -32,7 +32,8 @@ class FakeUpstream:
         self.body = body
         self.closed = False
         self.response = SimpleNamespace(
-            headers={"Content-Length": str(len(body)), "Content-Type": content_type}
+            status_code=200,
+            headers={"Content-Length": str(len(body)), "Content-Type": content_type},
         )
 
     def chunks(self):
@@ -94,6 +95,46 @@ async def test_download_streams_with_an_rfc6266_filename(client, upstream):
     assert login.startswith("st_dl")
     assert file == "Docs/Rapport%20%22final%22%20%C3%A9.txt"
     assert fake.closed
+
+
+async def test_download_passes_one_range_for_seeking(client, upstream):
+    fake, calls = upstream
+    fake.response.status_code = 206
+    fake.response.headers["Content-Range"] = "bytes 0-3/100"
+    headers = await _login(client, "st_range")
+
+    resp = await client.get(
+        "/storage/download",
+        params={"path": "intro.mp4"},
+        headers={**headers, "Range": "bytes=0-3"},
+    )
+    assert resp.status_code == 206
+    assert resp.headers["content-range"] == "bytes 0-3/100"
+    assert resp.headers["accept-ranges"] == "bytes"
+    assert calls[0][1]["headers"] == {"Range": "bytes=0-3"}
+
+    # Several ranges, or anything odd, get the whole file.
+    fake.response.status_code = 200
+    await client.get(
+        "/storage/download",
+        params={"path": "intro.mp4"},
+        headers={**headers, "Range": "bytes=0-1,5-9"},
+    )
+    assert calls[1][1]["headers"] is None
+
+
+def test_a_member_keeps_their_nextcloud_client_until_idle(monkeypatch):
+    from app.core import nextcloud
+
+    monkeypatch.setattr(nextcloud, "_clients", type(nextcloud._clients)())
+    first = nextcloud.get_user_nc("alice", "secret")
+    assert nextcloud.get_user_nc("alice", "secret") is first
+    assert nextcloud.get_user_nc("alice", "rotated") is not first
+    assert nextcloud.get_user_nc("bob", "secret") is not first
+
+    clock = [nextcloud.time.monotonic() + nextcloud._CLIENT_IDLE + 1]
+    monkeypatch.setattr(nextcloud.time, "monotonic", lambda: clock[0])
+    assert nextcloud.get_user_nc("alice", "secret") is not first
 
 
 @pytest.mark.parametrize("path", ["../x", "a/../../b", "./a"])
