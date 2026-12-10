@@ -23,8 +23,9 @@ It processes members' personal data, so GDPR applies to every change (see the la
 - Compose stops and names any missing required variable (`${VAR:?}`). Fill it in `.env`.
 - API on :8000 (Swagger at `/docs`, in development only), front on :3000, Nextcloud on :8081, Collabora (Nextcloud Office) on :9980,
   Mailpit (caught mail) on :8025.
-- Payments use a fake Stripe until `.env` has `STRIPE_SECRET_KEY` (test mode). With it, a payment is confirmed only
-  while `stripe listen` forwards the webhooks: the command is in `.env.example`, the dashboard steps in the docs'
+- Payments use a fake Stripe until `.env` has `STRIPE_SECRET_KEY` (test mode). With it, the dev stack's `stripe`
+  service forwards Stripe's webhooks, the only thing that confirms a payment. Events sent while it was down are
+  lost: `docker compose exec stripe stripe events resend <evt_id>` replays one. Dashboard steps: the docs'
   Stripe setup guide.
 
 ## Done means green

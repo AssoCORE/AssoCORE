@@ -120,7 +120,7 @@ INVITE_EXPIRE_DAYS=7
 
 # Test-mode secret key. Empty = a local fake Stripe, and the webhook refuses every event.
 STRIPE_SECRET_KEY=
-# The whsec_... printed by `stripe listen` in dev, or the endpoint's signing secret in production
+# The whsec_... in `docker compose logs stripe` in dev, or the endpoint's signing secret in production
 STRIPE_WEBHOOK_SECRET=
 
 # Bounds of the amounts a payer chooses (donations, free-amount requests), in cents

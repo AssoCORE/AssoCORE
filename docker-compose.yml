@@ -261,6 +261,40 @@ services:
     networks:
       - assocore
 
+  # Stripe webhook forwarder - Development (#417)
+  # With a test STRIPE_SECRET_KEY, a payment is paid only when Stripe's webhook says so, and in dev only
+  # `stripe listen` brings it to the backend. Without the key the fake Stripe needs no webhook: the service
+  # stays idle rather than exiting, which `up --wait` would count as a failure. Events Stripe sent while it
+  # was down are not delivered again: `stripe events resend <evt_id>` replays one.
+  # Its startup log prints the whsec_... that goes into .env as STRIPE_WEBHOOK_SECRET.
+  stripe:
+    logging: *logging
+    profiles: ["dev"]
+    image: stripe/stripe-cli:v1.56.2
+    restart: unless-stopped
+    # Forwards nothing until the backend can take it.
+    depends_on:
+      backend:
+        condition: service_healthy
+    # Forwards SIGTERM to the shell's child, so `down` doesn't wait out its 10 s timeout.
+    init: true
+    environment:
+      # The CLI reads its key from here, so it stays off the process's command line.
+      - STRIPE_API_KEY=${STRIPE_SECRET_KEY:-}
+    entrypoint: ["/bin/sh", "-c"]
+    # The events the backend handles (docs: guides/how-to/stripe-setup).
+    command:
+      - |
+        if [ -z "$$STRIPE_API_KEY" ]; then
+          echo "STRIPE_SECRET_KEY is empty: the fake Stripe sends no webhooks, nothing to forward"
+          exec tail -f /dev/null
+        fi
+        exec stripe listen \
+          --events checkout.session.completed,checkout.session.expired,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted,charge.refunded \
+          --forward-to backend:8000/payment/webhook
+    networks:
+      - assocore
+
   # Mobile APK builder - Development
   # Its own profile, not "dev": this is a one-shot build tool, not a service. In the
   # dev profile it ran a slow Flutter build on every `up` and, having no meaningful
