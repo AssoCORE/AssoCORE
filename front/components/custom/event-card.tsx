@@ -50,17 +50,17 @@ export function EventCard({ event }: { event: EventOut }) {
             </p>
           )}
           <div className="grid gap-x-3 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2">
-            <span className="flex items-center gap-1.5">
-              <Calendar className="size-3.5" />
+            <span className="flex items-start gap-1.5">
+              <Calendar className="mt-px size-3.5 shrink-0" />
               {formatEventRange(event)}
             </span>
             <span className="flex items-center gap-1.5">
-              <Users className="size-3.5" />
+              <Users className="size-3.5 shrink-0" />
               {participants(event)} participant
               {event.registered_count > 1 ? "s" : ""}
             </span>
             <span className="flex items-center gap-1.5">
-              <Ticket className="size-3.5" />
+              <Ticket className="size-3.5 shrink-0" />
               {price ? formatCents(price) : "Gratuit"}
             </span>
           </div>
