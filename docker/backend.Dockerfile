@@ -29,7 +29,9 @@ EXPOSE 8000
 # Run with auto-reload for development
 # --no-access-log: uvicorn's own access log carries client IPs and query strings (search terms).
 # app/main.py logs every request path-only instead.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--no-access-log"]
+# --timeout-graceful-shutdown: a reload otherwise waits for every open real-time
+# stream to end, up to the token's 15 minutes (#424). Clients reconnect.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--no-access-log", "--timeout-graceful-shutdown", "3"]
 
 # ==============================================================================
 # PRODUCTION STAGE
