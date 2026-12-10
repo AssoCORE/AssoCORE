@@ -404,3 +404,62 @@ def test_office_token_raises_on_a_refusal():
         with pytest.raises(HTTPException) as e:
             nc_http.office_token(("u", "p"), 1)
     assert e.value.status_code == 403
+
+
+_CREATORS = [
+    {"app": "richdocuments", "extension": ".docx", "mimetypes": [
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ]},
+    {"app": "richdocuments", "extension": ".xlsx", "mimetypes": [
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ]},
+    {"app": "text", "extension": ".md", "mimetypes": ["text/markdown"]},
+]
+
+
+async def test_office_new_creates_from_the_empty_template(client, nc):
+    created = _node("Compte rendu.docx", "application/msword", 790)
+    created.user_path = "Bureau/Compte rendu.docx"
+    created.etag = "e"
+    created.info.last_modified = None
+    created.info.permissions = "RGDNVW"
+    # Nextcloud answers 404 for a name not taken yet.
+    from nc_py_api._exceptions import NextcloudException
+
+    nc.files.by_path.side_effect = [NextcloudException(404, "missing"), created]
+    nc.ocs.side_effect = lambda method, url, **kw: _CREATORS if method == "GET" else {}
+    headers = await _login(client, "st_new")
+
+    resp = await client.post(
+        "/storage/office/new",
+        json={"dir": "Bureau", "name": "Compte rendu.docx", "kind": "document"},
+        headers=headers,
+    )
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["path"] == "Bureau/Compte rendu.docx"
+    post = nc.ocs.call_args_list[-1]
+    assert post.args[:2] == ("POST", "/ocs/v2.php/apps/files/api/v1/templates/create")
+    # The extension typed is not doubled.
+    assert post.kwargs["json"]["filePath"] == "/Bureau/Compte rendu.docx"
+
+
+async def test_office_new_refusals(client, nc):
+    headers = await _login(client, "st_new_no")
+    nc.ocs.return_value = _CREATORS
+    nc.files.by_path.return_value = _node("x.docx")
+    body = {"dir": "", "name": "x", "kind": "document"}
+    taken = await client.post("/storage/office/new", json=body, headers=headers)
+    assert taken.status_code == 409
+
+    bad = await client.post(
+        "/storage/office/new", json={**body, "name": "a/b"}, headers=headers
+    )
+    assert bad.status_code == 422
+
+    # Office not installed: no creator for presentations here.
+    none = await client.post(
+        "/storage/office/new", json={**body, "kind": "presentation"}, headers=headers
+    )
+    assert none.status_code == 503

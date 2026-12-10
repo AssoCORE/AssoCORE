@@ -40,6 +40,7 @@ from app.schemas.classes import (
     FolderCreate,
     MoveRequest,
     OfficeEmbed,
+    OfficeNewRequest,
     OfficeOpenRequest,
     OfficeTab,
 )
@@ -464,6 +465,73 @@ async def office_open(
         url=to_public_url(data["url"]),
         expires_at=datetime.now(timezone.utc) + _DIRECT_LINK_TTL,
     )
+
+
+# Which of Nextcloud's "new file" creators makes each kind, by the types it makes:
+# Office's settings pick OOXML (.docx) or OpenDocument (.odt).
+_OFFICE_KINDS = {
+    "document": ("wordprocessingml.document", "opendocument.text"),
+    "spreadsheet": ("spreadsheetml.sheet", "opendocument.spreadsheet"),
+    "presentation": ("presentationml.presentation", "opendocument.presentation"),
+}
+
+
+@router.post(
+    "/office/new",
+    response_model=FileNode,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an empty document, spreadsheet or presentation, to open in Office",
+    responses={409: {"description": "A file of that name is already there"}},
+)
+async def office_new(
+    body: OfficeNewRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """From Nextcloud's empty template, as its own "New" menu does: a 0-byte file
+    is not a valid document for other programs."""
+    name = body.name.strip()
+    if not name or "/" in name or name in (".", ".."):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Bad name")
+    nc = _nc(current_user)
+    creators = await _run(nc.ocs, "GET", "/ocs/v2.php/apps/files/api/v1/templates")
+    wanted = _OFFICE_KINDS[body.kind]
+    creator = next(
+        (
+            c
+            for c in creators or []
+            if c.get("app") == "richdocuments"
+            and any(m.endswith(wanted) for m in c.get("mimetypes") or [])
+        ),
+        None,
+    )
+    if creator is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Nextcloud Office is not available",
+        )
+    extension = creator["extension"]
+    if name.lower().endswith(extension.lower()):
+        name = name[: -len(extension)]
+    path = "/".join(p for p in (nc_http.safe_path(body.dir), name + extension) if p)
+    try:
+        existing = await _run(nc.files.by_path, path)
+    except HTTPException as e:
+        if e.status_code != status.HTTP_404_NOT_FOUND:
+            raise
+        existing = None
+    if existing is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail="A file of that name is already there"
+        )
+    await _run(
+        nc.ocs,
+        "POST",
+        "/ocs/v2.php/apps/files/api/v1/templates/create",
+        json={"filePath": f"/{path}", "templatePath": "", "templateType": "user"},
+    )
+    node = await _file(nc, path)
+    log.info("User %d created an office file", current_user.id)
+    return _node_to_schema(node)
 
 
 # ---------------------------------------------------------------------------
