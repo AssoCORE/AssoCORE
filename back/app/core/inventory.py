@@ -201,6 +201,73 @@ async def apply_movement(
     return movement
 
 
+async def move_stock(
+    session: AsyncSession,
+    item: InventoryItem,
+    *,
+    quantity: int,
+    location: str,
+    user_id: int,
+) -> InventoryItem:
+    """Move units, not reserved or out, to another place. Doesn't commit.
+
+    Moving all of an item moves the item itself. Part of it goes to the item of
+    the same name, kind and unit already there, or else to a new copy of this
+    one (photo aside), each side recording a `move`. Returns the item that
+    holds the moved units."""
+    if location == item.location:
+        raise InventoryError("It is already there")
+    taken = await held(session, item.id, *HOLDING)
+    if quantity > item.quantity - taken:
+        raise InventoryConflict(
+            f"Only {item.quantity - taken} {item.unit} aren't reserved or on loan"
+        )
+    if quantity == item.quantity:
+        item.location = location
+        return item
+
+    target_id = await session.scalar(
+        select(InventoryItem.id)
+        .where(
+            func.lower(InventoryItem.name) == item.name.lower(),
+            InventoryItem.kind == item.kind,
+            InventoryItem.unit == item.unit,
+            InventoryItem.location == location,
+            InventoryItem.archived.is_(False),
+            InventoryItem.id != item.id,
+        )
+        .order_by(InventoryItem.id)
+        .limit(1)
+    )
+    if target_id is not None:
+        target = await locked_item(session, target_id)
+    else:
+        target = InventoryItem(
+            name=item.name,
+            description=item.description,
+            kind=item.kind,
+            location=location,
+            unit=item.unit,
+            quantity=0,
+            low_stock_threshold=item.low_stock_threshold,
+            loanable=item.loanable,
+            responsible_id=item.responsible_id,
+            archived=False,
+        )
+        session.add(target)
+        await session.flush()
+    here = item.location or "sans emplacement"
+    await apply_movement(
+        session, item, delta=-quantity, reason="move", user_id=user_id,
+        note=f"Vers {location}",
+    )
+    await apply_movement(
+        session, target, delta=quantity, reason="move", user_id=user_id,
+        note=f"Depuis {here}",
+    )
+    return target
+
+
 def close(loan: InventoryLoan, status: str) -> None:
     """End a loan. One whose borrower's account is gone loses its name now;
     someone without an account keeps theirs for the retention period."""

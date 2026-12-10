@@ -1306,7 +1306,7 @@ class InventoryMovement(Base):
     )
     delta = Column(Integer, nullable=False)
     reason = Column(
-        Enum("purchase", "use", "loss", "adjustment", name="inventory_reason"),
+        Enum("purchase", "use", "loss", "adjustment", "move", name="inventory_reason"),
         nullable=False,
     )
     note = Column(Text, nullable=True)
