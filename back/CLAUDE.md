@@ -28,8 +28,9 @@ FastAPI with async SQLAlchemy (MariaDB in the stack, SQLite in tests), redis, an
   `routes/user.py`; `_deletable_user_q()` for everything a cascading delete touches). A relationship read on
   every request declares `lazy="selectin"` on the model instead (`User.nc_account`).
 - There are no migrations: `metadata.create_all` creates missing tables but never adds a column to an existing
-  one, so a new field on a live model silently does nothing. Model new data as a new table (as
-  `NextcloudAccount` is), or introduce Alembic.
+  one. While no production database exists, add the column to the model and reset dev databases: from the repo
+  root, `docker compose down`, delete `data/db` and `data/nextcloud` as root (Nextcloud's database is in the same
+  MariaDB), then `docker compose up --wait`. Say so in the PR. Introduce Alembic before the first production.
 - `DATABASE_URL`, when set, replaces the `MYSQL_*` variables entirely.
 - The backend never holds MariaDB's root password: `docker/mariadb/initdb/` creates its database and user (and
   Nextcloud's, apart) on MariaDB's first start, in compose and k8s alike. `init_db()` only creates tables.
