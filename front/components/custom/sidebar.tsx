@@ -156,7 +156,9 @@ export function AppSidebar({
   return (
     <Sidebar collapsible="icon" className="border-r-0">
       <SidebarHeader className="gap-3 p-3">
-        <div className="flex items-center gap-2">
+        {/* One line each, clipped while the sidebar widens: wrapping during
+            the animation made the header taller for a moment. */}
+        <div className="flex items-center gap-2 overflow-hidden whitespace-nowrap">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white/10">
             <ImageIcon className="size-5 text-white/80" />
           </div>
@@ -165,36 +167,35 @@ export function AppSidebar({
               <span className="truncate text-sm font-semibold text-sidebar-foreground">
                 {associationName}
               </span>
-              <span className="flex items-center gap-1 text-xs text-sidebar-foreground/60">
-                <UserIcon className="size-3" />
-                {user.roles.map(labelOf).join(", ") || "Aucun rôle"}
+              <span className="flex min-w-0 items-center gap-1 text-xs text-sidebar-foreground/60">
+                <UserIcon className="size-3 shrink-0" />
+                <span className="truncate">
+                  {user.roles.map(labelOf).join(", ") || "Aucun rôle"}
+                </span>
               </span>
             </div>
           )}
         </div>
 
-        {collapsed ? (
-          <button
-            type="button"
-            className="mx-auto flex size-8 items-center justify-center rounded-md bg-white/10 text-white/70 transition hover:bg-white/15"
-            aria-label="Rechercher (Ctrl+/)"
-            onClick={() => setSearchOpen(true)}
-          >
-            <Search className="size-4" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="flex h-9 items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2.5 text-left text-sm text-sidebar-foreground/50 transition hover:bg-white/10"
-          >
-            <Search className="size-4" />
-            <span className="flex-1">Recherche</span>
-            <kbd className="rounded border border-white/10 px-1 text-[10px]">
-              Ctrl+/
-            </kbd>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          aria-label={collapsed ? "Rechercher (Ctrl+/)" : undefined}
+          className={cn(
+            "flex h-9 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md border border-white/10 bg-white/5 text-left text-sm text-sidebar-foreground/50 transition hover:bg-white/10",
+            collapsed ? "mx-auto w-10 justify-center" : "px-2.5"
+          )}
+        >
+          <Search className="size-4 shrink-0" />
+          {!collapsed && (
+            <>
+              <span className="flex-1">Recherche</span>
+              <kbd className="rounded border border-white/10 px-1 text-[10px]">
+                Ctrl+/
+              </kbd>
+            </>
+          )}
+        </button>
         <SearchPalette
           open={searchOpen}
           onOpenChange={setSearchOpen}
@@ -215,7 +216,7 @@ export function AppSidebar({
         />
       </div>
 
-      <SidebarContent className="gap-1 px-2">
+      <SidebarContent className="gap-1 px-2 group-data-[collapsible=icon]:px-4">
         <NavSection title="Public" items={mainItems} collapsed={collapsed} />
         {commItems.length > 0 && (
           <NavSection
@@ -232,7 +233,7 @@ export function AppSidebar({
         )}
       </SidebarContent>
 
-      <SidebarFooter className="gap-3 p-3">
+      <SidebarFooter className="gap-3 p-3 group-data-[collapsible=icon]:px-4">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -279,9 +280,14 @@ function NavSection({
 }) {
   const pathname = usePathname();
 
+  // Collapsed, a rule takes the title's place at its height, so the icons stay
+  // where their rows were.
   if (collapsed) {
     return (
       <SidebarGroup className="p-0">
+        <div className="flex h-8 items-center px-1" aria-hidden>
+          <span className="h-px w-full bg-white/10" />
+        </div>
         <SidebarMenu>
           {items.map((item) => (
             <NavItemRow key={item.href} item={item} pathname={pathname} />
@@ -297,7 +303,7 @@ function NavSection({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="flex w-full items-center justify-between rounded-md px-3 py-2 text-xs font-medium uppercase tracking-wide text-sidebar-foreground/60 transition hover:text-sidebar-foreground"
+            className="flex h-8 w-full items-center justify-between whitespace-nowrap rounded-md px-3 text-xs font-medium uppercase tracking-wide text-sidebar-foreground/60 transition hover:text-sidebar-foreground"
           >
             {title}
             <ChevronDown className="size-3 transition-transform group-data-[state=closed]/section:-rotate-90" />

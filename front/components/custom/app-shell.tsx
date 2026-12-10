@@ -35,7 +35,10 @@ export function AppShell({
   }, [roleKey]);
   useNotificationToasts();
   return (
-    <SidebarProvider>
+    <SidebarProvider
+      // Collapsed, the sidebar keeps room for the logo and its margins.
+      style={{ "--sidebar-width-icon": "4rem" } as React.CSSProperties}
+    >
       {/* Keyboard users skip the sidebar and top bar; visible only on focus. */}
       <a
         href="#contenu"
