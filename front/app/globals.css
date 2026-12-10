@@ -159,6 +159,12 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* The system's highlight can be white on a dark page (GTK dark themes):
+     the same blue in both themes keeps selected text readable. */
+  ::selection {
+    background-color: oklch(0.62 0.19 255 / 0.45);
+    color: inherit;
+  }
   #__next {
     min-height: 100svh;
     width: 100%;

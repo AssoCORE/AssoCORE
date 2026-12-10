@@ -111,14 +111,16 @@ export function MarkdownEditorImpl({
   const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
 
   return (
-    <div className="relative">
+    // min-w-0: in a dialog's grid the editor would otherwise widen the panel to
+    // fit its toolbar on one line.
+    <div className="relative min-w-0">
       <MDXEditor
         markdown={value}
         onChange={onChange}
         placeholder={placeholder}
         translation={translate}
         overlayContainer={overlay}
-        className="rounded-md border bg-background [&_.mdxeditor-toolbar]:rounded-t-md"
+        className="rounded-md border bg-background [&_.mdxeditor-toolbar]:flex-wrap [&_.mdxeditor-toolbar]:rounded-t-md"
         contentEditableClassName="min-h-40 max-w-none px-3 py-2 text-sm text-foreground [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:font-semibold [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-xs"
         plugins={[
           headingsPlugin({ allowedHeadingLevels: [1, 2, 3] }),
