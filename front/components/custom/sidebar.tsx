@@ -182,7 +182,7 @@ export function AppSidebar({
           onClick={() => setSearchOpen(true)}
           aria-label={collapsed ? "Rechercher (Ctrl+/)" : undefined}
           className={cn(
-            "flex h-9 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md border border-white/10 bg-white/5 text-left text-sm text-sidebar-foreground/50 transition hover:bg-white/10",
+            "flex h-9 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md border border-white/10 bg-white/5 text-left text-sm text-sidebar-foreground/60 transition hover:bg-white/10",
             collapsed ? "mx-auto w-10 justify-center" : "px-2.5"
           )}
         >
