@@ -165,6 +165,12 @@
     background-color: oklch(0.62 0.19 255 / 0.45);
     color: inherit;
   }
+  /* A 1px caret in the text's colour is easy to lose, in dark mode above all. */
+  input,
+  textarea,
+  [contenteditable="true"] {
+    caret-color: var(--primary);
+  }
   #__next {
     min-height: 100svh;
     width: 100%;
@@ -229,6 +235,10 @@
 }
 .mdxeditor .cm-content {
   min-height: 10rem;
+}
+/* CodeMirror draws its own caret, black by default: lost in dark mode. */
+.mdxeditor .cm-cursor {
+  border-left: 2px solid var(--primary);
 }
 .dark .mdxeditor .cm-line span {
   color: inherit;
