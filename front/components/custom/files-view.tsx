@@ -40,6 +40,7 @@ import {
   OfficeOpenDialog,
   previewKind,
 } from "@/components/custom/file-preview";
+import { NameDialog, type NamePrompt } from "@/components/custom/name-dialog";
 import { SearchBar } from "@/components/custom/search-bar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -115,6 +116,7 @@ export function FilesView({
   const fileInput = useRef<HTMLInputElement>(null);
   const [previewing, setPreviewing] = useState<StorageNode | null>(null);
   const [officeNode, setOfficeNode] = useState<StorageNode | null>(null);
+  const [asking, setAsking] = useState<NamePrompt | null>(null);
   // A shared folder reached with "read" only: Nextcloud refuses every write.
   const readOnly = canWrite === false;
 
@@ -137,46 +139,65 @@ export function FilesView({
   }
 
   function onNewOffice(kind: OfficeKind) {
-    const name = window
-      .prompt(`Nom du nouveau ${OFFICE_KINDS[kind].noun}`)
-      ?.trim();
-    if (!name) return;
-    setActionError(null);
-    startTransition(async () => {
-      const res = await createOfficeFile(trim(path), name, kind);
-      if (!res.ok) return setActionError(res.error);
-      setOfficeNode(res.data);
+    setAsking({
+      title: `Nouveau ${OFFICE_KINDS[kind].noun}`,
+      label: "Nom",
+      description: "L’extension est ajoutée d’elle-même.",
+      confirm: "Créer et ouvrir",
+      onSubmit: (name) => {
+        setActionError(null);
+        startTransition(async () => {
+          const res = await createOfficeFile(trim(path), name, kind);
+          if (!res.ok) return setActionError(res.error);
+          setOfficeNode(res.data);
+        });
+      },
     });
   }
 
   function onNewFolder() {
-    const name = window.prompt("Nom du nouveau dossier")?.trim();
-    if (!name) return;
-    run(() => createFolder(join(path, name)));
+    setAsking({
+      title: "Nouveau dossier",
+      label: "Nom",
+      confirm: "Créer",
+      onSubmit: (name) => run(() => createFolder(join(path, name))),
+    });
   }
 
   function onRename(row: StorageNode) {
-    const name = window.prompt("Nouveau nom", row.name)?.trim();
-    if (!name || name === row.name) return;
-    run(() => moveStorageNode(row.path, join(parentOf(row.path), name)));
+    setAsking({
+      title: `Renommer « ${row.name} »`,
+      label: "Nouveau nom",
+      value: row.name,
+      confirm: "Renommer",
+      onSubmit: (name) =>
+        name !== row.name &&
+        run(() => moveStorageNode(row.path, join(parentOf(row.path), name))),
+    });
   }
 
   function onMove(row: StorageNode) {
-    const dir = window.prompt(
-      "Déplacer vers le dossier (vide = racine)",
-      parentOf(row.path)
-    );
-    if (dir === null || trim(dir) === parentOf(row.path)) return;
-    run(() => moveStorageNode(row.path, join(dir, row.name)));
+    setAsking({
+      title: `Déplacer « ${row.name} »`,
+      label: "Vers le dossier",
+      description: "Un chemin comme Bureau/2026 ; vide pour la racine.",
+      value: parentOf(row.path),
+      allowEmpty: true,
+      confirm: "Déplacer",
+      onSubmit: (dir) =>
+        trim(dir) !== parentOf(row.path) &&
+        run(() => moveStorageNode(row.path, join(dir, row.name))),
+    });
   }
 
   function onCopy(row: StorageNode) {
-    const dst = window.prompt(
-      "Chemin de la copie",
-      join(parentOf(row.path), `Copie de ${row.name}`)
-    );
-    if (!dst?.trim()) return;
-    run(() => copyStorageNode(row.path, join(dst)));
+    setAsking({
+      title: `Copier « ${row.name} »`,
+      label: "Chemin de la copie",
+      value: join(parentOf(row.path), `Copie de ${row.name}`),
+      confirm: "Copier",
+      onSubmit: (dst) => run(() => copyStorageNode(row.path, join(dst))),
+    });
   }
 
   // Uploads go through /api/storage/upload (multipart), one request per file.
@@ -512,6 +533,7 @@ export function FilesView({
         node={officeNode}
         onOpenChange={(v) => !v && setOfficeNode(null)}
       />
+      <NameDialog prompt={asking} onClose={() => setAsking(null)} />
     </div>
   );
 }
