@@ -34,7 +34,7 @@ export default async function Home() {
 
       <ActivityFeed />
 
-      <div className="grid flex-1 min-h-0 auto-rows-fr gap-4 md:gap-6 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid auto-rows-fr gap-4 md:gap-6 md:grid-cols-2 xl:grid-cols-3">
         <SectionCard
           className="h-full"
           title="Événements à venir"

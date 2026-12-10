@@ -129,7 +129,6 @@ export function ActivityFeed() {
 
   return (
     <SectionCard
-      className="h-full"
       title={
         <span className="flex flex-1 flex-wrap items-center gap-2">
           Fil de l’association
