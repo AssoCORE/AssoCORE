@@ -15,13 +15,23 @@ Customer needs one. Never a member's other data.
 import asyncio
 import os
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 from typing import Any, Protocol
 
 import stripe
 
 CURRENCY = "eur"
+
+
+def row_key(name: str, row_id: int, created_at: datetime, *more) -> str:
+    """An idempotency key for a row: the same for that row, so a retried call is
+    made once, but different for a row with the same ID in another database on
+    the same Stripe account (a reset, a second dev stack, a restored backup),
+    where Stripe would refuse the reused key for 24 hours (#422)."""
+    if created_at.tzinfo is None:  # as MariaDB gives it back: UTC
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    return "-".join([name, str(row_id), str(int(created_at.timestamp())), *map(str, more)])
 
 
 class StripeUnavailable(Exception):

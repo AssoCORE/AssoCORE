@@ -31,7 +31,7 @@ from app.core.erasure import erasure_step
 from app.core.export import export_section
 from app.core.finance import current_fiscal_year
 from app.core.mail import FRONTEND_URL
-from app.core.stripe_client import StripeUnavailable, get_stripe
+from app.core.stripe_client import StripeUnavailable, get_stripe, row_key
 from app.core.worker import poller, utcnow
 from app.db.models import Payment, StripeEvent, User
 
@@ -279,7 +279,9 @@ async def refund(
             payment_intent_id=payment.stripe_payment_intent_id,
             amount_cents=amount,
             # The same refund retried (a double click) is made once.
-            idempotency_key=f"refund-{payment.id}-{payment.refunded_cents}-{amount}",
+            idempotency_key=row_key(
+                "refund", payment.id, payment.created_at, payment.refunded_cents, amount
+            ),
         )
     await record_refund(session, payment, payment.refunded_cents + amount)
     await session.commit()
@@ -315,7 +317,7 @@ async def start_checkout(
             cancel_url=f"{FRONTEND_URL}{cancel_path}",
             expires_at=payment.expires_at,
             customer_email=customer_email,
-            idempotency_key=f"checkout-{payment.id}",
+            idempotency_key=row_key("checkout", payment.id, payment.created_at),
             customer_id=customer_id,
             save_card=save_card,
         )

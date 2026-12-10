@@ -22,6 +22,7 @@ is deleted. For an account that never had a period, the time counts from its
 """
 
 import calendar
+import hashlib
 import logging
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
@@ -36,7 +37,7 @@ from app.core.finance import fiscal_year_containing
 from app.core.mail import FRONTEND_URL, send_mail
 from app.core.notifications import notify_many
 from app.core.roles import ROLE_MEMBER
-from app.core.stripe_client import StripeUnavailable, get_stripe
+from app.core.stripe_client import StripeUnavailable, get_stripe, row_key
 from app.core.worker import poller, utcnow
 from app.db.models import (
     FormerMemberWarning,
@@ -204,7 +205,11 @@ async def customer_for(session: AsyncSession, user: User) -> str:
     if row is not None:
         return row.customer_id
     cid = await get_stripe().create_customer(
-        email=user.mail, idempotency_key=f"customer-{user.id}"
+        email=user.mail,
+        # Users have no creation time: the email, which Stripe gets anyway, tells
+        # this member from another database's member of the same ID (#422).
+        idempotency_key=f"customer-{user.id}-"
+        + hashlib.sha256((user.mail or "").encode()).hexdigest()[:16],
     )
     session.add(StripeCustomer(user_id=user.id, customer_id=cid))
     await session.commit()
@@ -265,7 +270,7 @@ async def start_checkout(
                 success_url=f"{back}?paid=1",
                 cancel_url=back,
                 expires_at=utcnow() + payments.CHECKOUT_LIFETIME,
-                idempotency_key=f"subscription-checkout-{sub.id}",
+                idempotency_key=row_key("subscription-checkout", sub.id, sub.created_at),
             )
         except StripeUnavailable:
             await session.rollback()
@@ -386,7 +391,7 @@ async def _checkout_completed(session: AsyncSession, obj: dict) -> None:
         price_id=await recurring_price(session, sub.plan),
         anchor=anchor,
         payment_intent_id=payment.stripe_payment_intent_id,
-        idempotency_key=f"subscription-{sub.id}",
+        idempotency_key=row_key("subscription", sub.id, sub.created_at),
     )
     sub.status = "active"
     sub.current_period_end = anchor.replace(tzinfo=None)
