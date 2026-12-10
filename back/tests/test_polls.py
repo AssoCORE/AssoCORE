@@ -139,6 +139,25 @@ async def test_public_results_after_voting_with_names(client, db_session):
     ]
 
 
+async def test_the_creator_can_make_votes_final(client, db_session):
+    _, staff = await _user(client, db_session, "staff")
+    _, alice_h = await _user(client, db_session)
+    assert (await _poll(client, staff))["allow_vote_change"] is True
+    poll = await _poll(client, staff, mode="hidden", allow_vote_change=False)
+    assert poll["allow_vote_change"] is False
+
+    voted = (await _vote(client, alice_h, poll, "Yes")).json()
+    assert voted["has_voted"] is True and voted["can_vote"] is False
+
+    again = await _vote(client, alice_h, poll, "No")
+    assert again.status_code == 409
+    assert _counts(await _get(client, staff, poll)) == {"Yes": 1, "No": 0, "Maybe": 0}
+
+    # Anonymous votes can't be undone, whatever the creator asks.
+    anon = await _poll(client, staff, mode="anonymous", allow_vote_change=True)
+    assert anon["allow_vote_change"] is False
+
+
 async def test_choices_are_bounded_by_max_choices(client, db_session):
     _, staff = await _user(client, db_session, "staff")
     _, member = await _user(client, db_session)

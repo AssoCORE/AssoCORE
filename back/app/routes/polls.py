@@ -74,6 +74,7 @@ async def _out(
                 description=p.description,
                 mode=p.mode,
                 max_choices=p.max_choices,
+                allow_vote_change=not rules.vote_is_final(p),
                 results_visibility=p.results_visibility,
                 audience=p.audience,
                 audience_roles=sorted(r.name for r in p.audience_roles),
@@ -85,7 +86,7 @@ async def _out(
                 is_open=open_,
                 can_vote=open_
                 and rules.in_audience(user, p)
-                and not (anonymous and has_voted),
+                and not (has_voted and rules.vote_is_final(p)),
                 can_manage=rules.can_edit(user, p),
                 has_voted=has_voted,
                 my_votes=mine,
@@ -141,6 +142,7 @@ def _apply(poll: Poll, body: PollCreate, roles: list[Role]) -> None:
     poll.description = body.description
     poll.mode = body.mode
     poll.max_choices = body.max_choices
+    poll.allow_vote_change = body.allow_vote_change
     poll.results_visibility = body.results_visibility
     poll.audience = body.audience
     poll.audience_roles = roles
@@ -321,7 +323,7 @@ async def delete_poll(
 @router.post(
     "/{poll_id}/vote",
     response_model=PollOut,
-    summary="Vote; replaces my earlier choices",
+    summary="Vote; replaces my earlier choices unless the poll's votes are final",
 )
 async def vote(
     poll_id: int,
