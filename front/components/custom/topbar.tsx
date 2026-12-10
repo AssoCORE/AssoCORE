@@ -52,12 +52,24 @@ const segmentLabel: Record<string, string> = {
   calendar: "Calendrier",
   file: "Dossiers",
   profile: "Profil",
-  adminUser: "Gestionnaire d'Adhérent",
+  adminUser: "Gestion des adhérents",
   adminStorage: "Stockage",
+  admin: "Administration",
+  "api-docs": "Documentation API",
+  settings: "Paramètres",
   budget: "Budget",
   payments: "Paiements",
+  documents: "Documents",
   inventory: "Inventaire",
+  messages: "Messages",
+  poll: "Sondages",
+  newsletter: "Newsletter",
+  edit: "Rédaction",
+  subscribers: "Abonnés",
 };
+
+// Path segments with no page of their own: shown, but not links.
+const noPage = new Set(["admin", "edit"]);
 
 function humanize(segment: string) {
   // Ids (/event/12, /adminUser/3) read as a detail page, not as a number.
@@ -79,6 +91,7 @@ export function TopBar({
   const trail = segments.map((seg, idx) => ({
     label: humanize(seg),
     href: `/${segments.slice(0, idx + 1).join("/")}`,
+    linked: !noPage.has(seg),
   }));
 
   return (
@@ -114,6 +127,8 @@ export function TopBar({
                     <BreadcrumbPage className="truncate font-medium underline underline-offset-4">
                       {crumb.label}
                     </BreadcrumbPage>
+                  ) : !crumb.linked ? (
+                    <span className="truncate">{crumb.label}</span>
                   ) : (
                     <BreadcrumbLink asChild>
                       <Link href={crumb.href} className="truncate">
