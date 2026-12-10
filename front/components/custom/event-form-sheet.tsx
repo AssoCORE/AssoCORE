@@ -1,12 +1,14 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { format } from "date-fns";
-import { useState, useTransition } from "react";
+import { addHours, format } from "date-fns";
+import { ImagePlus, X } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
 import { DateTimeInput } from "@/components/custom/date-time-input";
 import { eurosToCents } from "@/components/custom/expense-sheet";
+import { UserImage } from "@/components/custom/user-image";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -26,8 +28,16 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { createEvent, type EventInput, updateEvent } from "@/lib/actions";
+import {
+  createEvent,
+  type EventInput,
+  removeEventPhoto,
+  setEventPhoto,
+  updateEvent,
+} from "@/lib/actions";
 import { setEventPrice } from "@/lib/actions/payments";
+import { EVENT_PHOTO_MAX_BYTES, eventPhotoUrl } from "@/lib/events";
+import { fitImage } from "@/lib/images";
 import {
   type EventFormInput,
   eventSchema,
@@ -36,15 +46,20 @@ import {
 } from "@/lib/schemas";
 import type { EventOut } from "@/lib/types";
 
-/** `day` pre-fills a new event from the calendar (#70): 18:00 to 20:00 that day. */
+const INPUT_FORMAT = "yyyy-MM-dd'T'HH:mm";
+
+/** `day` pre-fills a new event from the calendar (#70): 18:00 to 19:00 that day. */
 function defaultsOf(event?: EventOut, day?: Date): EventFormInput {
   const at = (h: number) => (day ? `${format(day, "yyyy-MM-dd")}T${h}:00` : "");
   return {
     title: event?.title ?? "",
     description: event?.description ?? "",
     start_date: event ? toLocalInput(event.start_date) : at(18),
-    end_date: event ? toLocalInput(event.end_date) : at(20),
-    registrations_limits: event ? String(event.registrations_limits) : "",
+    end_date: event ? toLocalInput(event.end_date) : at(19),
+    registrations_limits:
+      event?.registrations_limits != null
+        ? String(event.registrations_limits)
+        : "",
   };
 }
 
@@ -97,6 +112,28 @@ function EventForm({
     resolver: zodResolver(eventSchema),
     defaultValues: defaultsOf(event, defaultDay),
   });
+  // A picked photo, sent after the event is saved; or the current one removed.
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoRemoved, setPhotoRemoved] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const photo = photoFile
+    ? URL.createObjectURL(photoFile)
+    : event?.photo_version && !photoRemoved
+      ? eventPhotoUrl(event)
+      : null;
+
+  /** The end follows the start until it is after it: one hour later. */
+  function onStartChange(value: string, set: (v: string) => void) {
+    set(value);
+    const end = form.getValues("end_date");
+    if (value && (!end || end <= value))
+      form.setValue(
+        "end_date",
+        format(addHours(new Date(value), 1), INPUT_FORMAT),
+        { shouldValidate: form.formState.isSubmitted }
+      );
+  }
 
   function onSubmit(values: EventFormInput) {
     const body: EventInput = {
@@ -104,7 +141,9 @@ function EventForm({
       description: values.description.trim() || null,
       start_date: toBackendDatetime(values.start_date),
       end_date: toBackendDatetime(values.end_date),
-      registrations_limits: Number(values.registrations_limits),
+      registrations_limits: values.registrations_limits
+        ? Number(values.registrations_limits)
+        : null,
     };
     const priceCents = price.trim() ? eurosToCents(price) : null;
     if (price.trim() && (priceCents === null || priceCents < 100)) {
@@ -120,6 +159,18 @@ function EventForm({
       if (priceCents !== initialPrice) {
         const priced = await setEventPrice(res.data.id, priceCents);
         if (!priced.ok) return setError(priced.error);
+      }
+      if (photoFile) {
+        const body = new FormData();
+        body.append("file", photoFile);
+        const up = await setEventPhoto(res.data.id, body);
+        if (!up.ok)
+          return setError(
+            `Évènement enregistré, mais pas la photo : ${up.error}`
+          );
+      } else if (photoRemoved && event?.photo_version) {
+        const removed = await removeEventPhoto(res.data.id);
+        if (!removed.ok) return setError(removed.error);
       }
       onDone();
     });
@@ -183,7 +234,7 @@ function EventForm({
                 <FormControl>
                   <DateTimeInput
                     value={field.value}
-                    onChange={field.onChange}
+                    onChange={(v) => onStartChange(v, field.onChange)}
                   />
                 </FormControl>
                 <FormMessage />
@@ -214,7 +265,7 @@ function EventForm({
             render={({ field }) => (
               <FormItem>
                 <FormLabel className="text-xs font-medium text-muted-foreground">
-                  Nombre de places
+                  Nombre de places (vide : sans limite)
                 </FormLabel>
                 <FormControl>
                   <Input
@@ -222,6 +273,7 @@ function EventForm({
                     min={1}
                     step={1}
                     inputMode="numeric"
+                    placeholder="Sans limite"
                     {...field}
                   />
                 </FormControl>
@@ -243,6 +295,63 @@ function EventForm({
               value={price}
               onChange={(e) => setPrice(e.target.value)}
             />
+          </div>
+          <div className="grid gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              Photo
+            </span>
+            <div className="flex items-center gap-3">
+              {photo && (
+                <div className="relative">
+                  <UserImage
+                    src={photo}
+                    alt=""
+                    className="h-20 w-32 rounded-md border object-cover"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Retirer la photo"
+                    className="absolute -top-2 -right-2 rounded-full bg-background p-0.5 shadow"
+                    onClick={() => {
+                      setPhotoFile(null);
+                      setPhotoRemoved(true);
+                    }}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fileInput.current?.click()}
+              >
+                <ImagePlus /> {photo ? "Changer" : "Ajouter"}
+              </Button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  setNotice(null);
+                  // A larger photo is compressed in the browser rather than refused.
+                  void fitImage(f, EVENT_PHOTO_MAX_BYTES).then((fitted) => {
+                    if (!fitted) return setNotice("Image illisible.");
+                    setPhotoFile(fitted.file);
+                    setNotice(fitted.note);
+                  });
+                }}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {notice ??
+                "Si des personnes sont reconnaissables, demandez-leur leur accord."}
+            </p>
           </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">

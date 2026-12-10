@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
-import { type EventFilter, EventsView } from "@/components/custom/events-view";
+import {
+  EVENT_FILTERS,
+  type EventFilter,
+  EventsView,
+} from "@/components/custom/events-view";
 import { apiJson, query } from "@/lib/api";
-import type { EventOut, Page } from "@/lib/types";
+import type { EventOut, Page, ReminderOut } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Évènements" };
-
-const filters: Record<EventFilter, Record<string, boolean>> = {
-  all: {},
-  upcoming: { upcoming: true },
-  past: { past: true },
-  mine: { my_events: true },
-};
 
 export default async function EventPage({
   searchParams,
@@ -19,17 +16,23 @@ export default async function EventPage({
 }) {
   const { q, filter: raw } = await searchParams;
   const filter: EventFilter =
-    raw && raw in filters ? (raw as EventFilter) : "all";
+    raw && raw in EVENT_FILTERS ? (raw as EventFilter) : "upcoming";
 
-  // 200 is the backend's MAX_PAGE_SIZE; the calendar needs every event, not a page.
-  const events = await apiJson<Page<EventOut>>(
-    `/event/${query({ q, ...filters[filter], limit: 200 })}`
-  ).catch(() => null);
+  // Every event the search matches, past ones included: the calendar shows
+  // them all and the filter only narrows the list. 200 is the backend's
+  // MAX_PAGE_SIZE.
+  const [events, reminders] = await Promise.all([
+    apiJson<Page<EventOut>>(`/event/${query({ q, limit: 200 })}`).catch(
+      () => null
+    ),
+    apiJson<Page<ReminderOut>>("/user/reminder/?limit=200").catch(() => null),
+  ]);
 
   return (
     <EventsView
       events={events?.items ?? null}
       total={events?.total ?? 0}
+      reminders={reminders?.items ?? null}
       filter={filter}
     />
   );

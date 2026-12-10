@@ -105,7 +105,7 @@ export default async function ProfilePage({
               <StatRow
                 label="Rappels à venir"
                 value={
-                  <Link href="/calendar" className="hover:underline">
+                  <Link href="/event" className="hover:underline">
                     {reminders?.total ?? "—"}
                   </Link>
                 }

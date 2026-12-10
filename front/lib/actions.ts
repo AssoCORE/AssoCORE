@@ -66,7 +66,8 @@ export type EventInput = {
   description: string | null;
   start_date: string;
   end_date: string;
-  registrations_limits: number;
+  /** null: no limit. */
+  registrations_limits: number | null;
 };
 
 export async function registerForEvent(eventId: number) {
@@ -90,6 +91,25 @@ export async function createEvent(body: EventInput) {
 export async function updateEvent(eventId: number, body: Partial<EventInput>) {
   return runWith(
     () => apiJson<EventOut>(`/event/${eventId}`, json("PUT", body)),
+    "/"
+  );
+}
+
+/** JPEG or PNG; the backend re-encodes it, which drops the location data. */
+export async function setEventPhoto(eventId: number, form: FormData) {
+  return runWith(
+    () =>
+      apiJson<EventOut>(`/event/${eventId}/photo`, {
+        method: "POST",
+        body: form,
+      }),
+    "/"
+  );
+}
+
+export async function removeEventPhoto(eventId: number) {
+  return runWith(
+    () => apiJson<EventOut>(`/event/${eventId}/photo`, { method: "DELETE" }),
     "/"
   );
 }

@@ -6,7 +6,7 @@ import { z } from "zod";
 
 const datetimeLocal = z.string().min(1, "Requis");
 
-// EventCreate: title 1-255, registrations_limits > 0, end_date after start_date.
+// EventCreate: title 1-255, registrations_limits > 0 or none, end_date after start_date.
 export const eventSchema = z
   .object({
     title: z
@@ -17,11 +17,14 @@ export const eventSchema = z
     description: z.string(),
     start_date: datetimeLocal,
     end_date: datetimeLocal,
-    // Kept as the input's string; converted with Number() when sent.
+    // Kept as the input's string; converted with Number() when sent. Empty: no limit.
     registrations_limits: z
       .string()
-      .regex(/^\d+$/, "Nombre entier attendu")
-      .refine((v) => Number(v) > 0, "Doit être supérieur à 0"),
+      .trim()
+      .refine(
+        (v) => v === "" || (/^\d+$/.test(v) && Number(v) > 0),
+        "Nombre entier supérieur à 0, ou vide"
+      ),
   })
   .refine((v) => v.end_date > v.start_date, {
     path: ["end_date"],

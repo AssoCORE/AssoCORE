@@ -28,12 +28,16 @@ export type EventOut = {
   description: string | null;
   start_date: string;
   end_date: string;
-  registrations_limits: number;
+  /** null: no limit. */
+  registrations_limits: number | null;
   creator_id: number | null;
   registered_count: number;
   attended_count: number;
-  spots_left: number;
+  /** null when there is no limit. */
+  spots_left: number | null;
   is_full: boolean;
+  /** Changes with each new photo; null without one. */
+  photo_version: string | null;
   /** A paid event's ticket price; registering then goes through checkout. */
   price_cents?: number | null;
   /** The caller's own status: nobody sees who else registered or attended. */

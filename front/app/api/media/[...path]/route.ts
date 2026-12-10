@@ -9,6 +9,7 @@ const ALLOWED = [
   /^newsletter\/image\/\d+$/,
   /^feed\/image\/\d+$/,
   /^inventory\/\d+\/photo$/,
+  /^event\/\d+\/photo$/,
   /^expense\/receipt\/\d+$/,
   /^attachment\/\d+$/,
 ];

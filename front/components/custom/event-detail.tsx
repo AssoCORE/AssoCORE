@@ -16,12 +16,14 @@ import { EventManageMenu } from "@/components/custom/event-manage-menu";
 import { EventStaffPicker } from "@/components/custom/event-staff-picker";
 import { EventTickets } from "@/components/custom/event-tickets";
 import { TicketButton } from "@/components/custom/ticket-button";
+import { UserImage } from "@/components/custom/user-image";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { eventStatus, useEventActions } from "@/hooks/use-event-actions";
 import { useRegistrants } from "@/hooks/use-registrants";
+import { eventPhotoUrl, participants } from "@/lib/events";
 import { formatCents } from "@/lib/finance";
 import { formatEventRange } from "@/lib/format";
 import { FINANCE_ROLES, fullName, hasRole, initialsOf } from "@/lib/roles";
@@ -47,17 +49,15 @@ export function EventDetail({ event }: { event: EventOut }) {
         </Link>
       </Button>
 
-      <Card className="overflow-hidden p-0">
-        <div
-          className={cn(
-            "h-32 w-full",
-            registered
-              ? "bg-gradient-to-r from-emerald-200 to-emerald-400"
-              : "bg-gradient-to-r from-sky-200 to-sky-400"
-          )}
-          aria-hidden
-        />
-      </Card>
+      {event.photo_version && (
+        <Card className="overflow-hidden p-0">
+          <UserImage
+            src={eventPhotoUrl(event)}
+            alt={event.title}
+            className="max-h-72 w-full object-cover"
+          />
+        </Card>
+      )}
 
       <div className="grid flex-1 min-h-0 grid-cols-[minmax(0,1fr)] gap-4 md:gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card className="h-full">
@@ -77,10 +77,12 @@ export function EventDetail({ event }: { event: EventOut }) {
                 {formatEventRange(event)}
               </Info>
               <Info icon={Users} label="Participants">
-                {event.registered_count}/{event.registrations_limits}
+                {participants(event)}
               </Info>
               <Info icon={Ticket} label="Places restantes">
-                {event.is_full ? "Complet" : event.spots_left}
+                {event.is_full
+                  ? "Complet"
+                  : (event.spots_left ?? "Sans limite")}
               </Info>
               <Info icon={Ticket} label="Prix">
                 {price ? formatCents(price) : "Gratuit"}

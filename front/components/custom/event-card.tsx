@@ -5,10 +5,12 @@ import Link from "next/link";
 
 import { EventManageMenu } from "@/components/custom/event-manage-menu";
 import { TicketButton } from "@/components/custom/ticket-button";
+import { UserImage } from "@/components/custom/user-image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { eventStatus, useEventActions } from "@/hooks/use-event-actions";
+import { eventPhotoUrl, participants } from "@/lib/events";
 import { formatCents } from "@/lib/finance";
 import { formatEventRange } from "@/lib/format";
 import type { EventOut } from "@/lib/types";
@@ -23,15 +25,13 @@ export function EventCard({ event }: { event: EventOut }) {
   return (
     <Card>
       <CardContent className="flex gap-4 p-4">
-        <div
-          className={cn(
-            "relative hidden size-24 shrink-0 rounded-md sm:block",
-            registered
-              ? "bg-gradient-to-br from-emerald-200 to-emerald-400"
-              : "bg-gradient-to-br from-sky-200 to-sky-400"
-          )}
-          aria-hidden
-        />
+        {event.photo_version && (
+          <UserImage
+            src={eventPhotoUrl(event)}
+            alt=""
+            className="hidden size-24 shrink-0 rounded-md object-cover sm:block"
+          />
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-start justify-between gap-2">
             <h3 className="truncate text-base font-semibold">{event.title}</h3>
@@ -56,7 +56,8 @@ export function EventCard({ event }: { event: EventOut }) {
             </span>
             <span className="flex items-center gap-1.5">
               <Users className="size-3.5" />
-              {event.registered_count}/{event.registrations_limits} participants
+              {participants(event)} participant
+              {event.registered_count > 1 ? "s" : ""}
             </span>
             <span className="flex items-center gap-1.5">
               <Ticket className="size-3.5" />

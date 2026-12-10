@@ -49,7 +49,6 @@ import { cn } from "@/lib/utils";
 
 const segmentLabel: Record<string, string> = {
   event: "Évènements",
-  calendar: "Calendrier",
   file: "Dossiers",
   profile: "Profil",
   adminUser: "Gestion des adhérents",

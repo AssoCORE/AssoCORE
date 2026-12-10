@@ -3,7 +3,6 @@
 import {
   BookOpen,
   Calendar,
-  CalendarDays,
   ChevronDown,
   CreditCard,
   FileText,
@@ -76,7 +75,6 @@ type NavItem = {
 const publicItems: NavItem[] = [
   { label: "Accueil", href: "/", icon: LayoutGrid },
   { label: "Évènements", href: "/event", icon: Calendar },
-  { label: "Calendrier", href: "/calendar", icon: CalendarDays },
   { label: "Messages", href: "/messages", icon: MessagesSquare },
   { label: "Dossiers", href: "/file", icon: FileText },
   { label: "Sondages", href: "/poll", icon: Vote },

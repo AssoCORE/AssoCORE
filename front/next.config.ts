@@ -23,6 +23,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/membership", destination: "/profile", permanent: false },
+      // The calendar and the events list became one page.
+      { source: "/calendar", destination: "/event", permanent: false },
       {
         source: "/payments/request/:id",
         destination: "/profile",

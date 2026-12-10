@@ -86,6 +86,12 @@ export function eventStatus(event: EventOut, registered: boolean) {
       className: "bg-red-100 text-red-800 hover:bg-red-100",
     };
   }
+  if (event.spots_left === null) {
+    return {
+      label: "Ouvert",
+      className: "bg-sky-100 text-sky-800 hover:bg-sky-100",
+    };
+  }
   return {
     label: `${event.spots_left} place${event.spots_left > 1 ? "s" : ""}`,
     className: "bg-sky-100 text-sky-800 hover:bg-sky-100",
