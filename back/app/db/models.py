@@ -669,6 +669,8 @@ class Poll(Base):
         Enum("public", "hidden", "anonymous", name="poll_mode"), nullable=False
     )
     max_choices = Column(Integer, nullable=False, default=1)
+    # Whether voting again replaces the earlier choices. Always false for `anonymous`.
+    allow_vote_change = Column(Boolean, nullable=False, default=True)
     results_visibility = Column(
         Enum("always", "after_vote", "after_close", name="poll_results_visibility"),
         nullable=False,
@@ -1674,7 +1676,9 @@ class Document(Base):
     __tablename__ = "documents"
 
     id = Column(Integer, primary_key=True)
-    type = Column(Enum(*DOCUMENT_TYPES, name="document_type"), nullable=False, index=True)
+    type = Column(
+        Enum(*DOCUMENT_TYPES, name="document_type"), nullable=False, index=True
+    )
     number = Column(String(20), nullable=True, unique=True)
     fiscal_year = Column(Integer, nullable=True, index=True)
     status = Column(
@@ -1694,7 +1698,10 @@ class Document(Base):
     recipient_siret = Column(String(14), nullable=True)
     total_cents = Column(Integer, nullable=False, default=0)
     payment_id = Column(
-        Integer, ForeignKey("payments.id", ondelete="SET NULL"), nullable=True, index=True
+        Integer,
+        ForeignKey("payments.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     request_id = Column(Integer, nullable=True, index=True)
     contact_id = Column(Integer, nullable=True, index=True)
@@ -1727,7 +1734,10 @@ class DocumentLine(Base):
 
     id = Column(Integer, primary_key=True)
     document_id = Column(
-        Integer, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+        Integer,
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     position = Column(Integer, nullable=False)
     label = Column(String(255), nullable=False)

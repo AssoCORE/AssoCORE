@@ -28,6 +28,8 @@ class PollOut(BaseSchema):
     description: str | None
     mode: Mode
     max_choices: int
+    # Voting again replaces the earlier choices; always false for `anonymous` polls.
+    allow_vote_change: bool
     # `anonymous` polls are always "after_close".
     results_visibility: ResultsVisibility
     audience: Literal["all", "roles"]
@@ -39,7 +41,7 @@ class PollOut(BaseSchema):
     # None once the creator's account is deleted.
     creator: MemberCard | None
     is_open: bool
-    # The caller is in the audience and the poll is open (and, if anonymous, they haven't voted).
+    # The caller is in the audience and the poll is open (and, if votes are final, they haven't voted).
     can_vote: bool
     # The caller may edit, delete or close it.
     can_manage: bool
@@ -72,6 +74,7 @@ class PollCreate(BaseSchema):
     description: str | None = Field(None, max_length=5000)
     mode: Mode = "public"
     max_choices: int = Field(1, ge=1, le=20)
+    allow_vote_change: bool = True
     results_visibility: ResultsVisibility = "after_vote"
     audience: Literal["all", "roles"] = "all"
     audience_roles: list[str] = Field(default_factory=list, max_length=20)
@@ -108,6 +111,8 @@ class PollCreate(BaseSchema):
         if self.mode == "anonymous":
             # Live counts would reveal each vote to whoever watches them change.
             self.results_visibility = "after_close"
+            # Nothing links a voter to their options, so a vote can't be undone.
+            self.allow_vote_change = False
         return self
 
 

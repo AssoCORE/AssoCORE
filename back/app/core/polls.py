@@ -5,6 +5,9 @@ Privacy modes:
 - `public`: who chose what is shown to those who may see the results.
 - `hidden`: counts only, to everyone, admins included. `poll_votes` still
   records who chose what, so a vote can change until closing.
+
+In `public` and `hidden` polls voting again replaces the earlier choices,
+unless the creator turned `allow_vote_change` off: then the first vote is final.
 - `anonymous`: `poll_participations` records who voted and `poll_option_counts`
   is incremented in the same transaction. No row links a person to an option,
   provided MariaDB's binary log and general query log stay off
@@ -132,6 +135,10 @@ def is_due(poll: Poll, now: datetime | None = None) -> bool:
     )
 
 
+def vote_is_final(poll: Poll) -> bool:
+    return poll.mode == "anonymous" or not poll.allow_vote_change
+
+
 def _naive(d: datetime) -> datetime:
     return d.replace(tzinfo=None) if d.tzinfo else d
 
@@ -194,6 +201,13 @@ async def cast_vote(
             raise VoteRefused(409, "You already voted, and an anonymous vote is final")
         return
 
+    # Until the commit (MariaDB; SQLite has none): two votes from the same person
+    # at once would otherwise both pass the check below, or both replace.
+    await session.scalar(select(Poll.id).where(Poll.id == poll.id).with_for_update())
+    if not poll.allow_vote_change and await session.scalar(
+        select(exists().where(PollVote.poll_id == poll.id, PollVote.user_id == user.id))
+    ):
+        raise VoteRefused(409, "You already voted, and this poll's votes are final")
     await session.execute(
         delete(PollVote).where(PollVote.poll_id == poll.id, PollVote.user_id == user.id)
     )
