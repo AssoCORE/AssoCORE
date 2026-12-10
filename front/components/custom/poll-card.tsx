@@ -58,7 +58,7 @@ export const modeInfo: Record<
   hidden: {
     label: "Votes masqués",
     icon: EyeOff,
-    text: "Seuls les totaux sont affichés dans l’application, même aux admins. Votre choix reste enregistré à votre nom pour que vous puissiez le modifier.",
+    text: "Seuls les totaux sont affichés dans l’application, même aux admins. Votre choix reste enregistré à votre nom, ce qui permet de le modifier si le sondage l’autorise.",
   },
   anonymous: {
     label: "Anonyme",
@@ -228,6 +228,7 @@ export function PollCard({
             {single
               ? "Une seule réponse."
               : `Jusqu’à ${poll.max_choices} réponses (${choice.length}/${poll.max_choices}).`}
+            {!poll.allow_vote_change && " Votre vote sera définitif."}
           </legend>
           {poll.options.map((o) => {
             const checked = choice.includes(o.id);

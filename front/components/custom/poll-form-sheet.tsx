@@ -123,6 +123,7 @@ function PollForm({
     poll?.results_visibility ?? "always"
   );
   const [maxChoices, setMaxChoices] = useState(poll?.max_choices ?? 1);
+  const [voteChange, setVoteChange] = useState(poll?.allow_vote_change ?? true);
   const [audience, setAudience] = useState(poll?.audience ?? "all");
   const [roles, setRoles] = useState<string[]>(poll?.audience_roles ?? []);
   const [closesAt, setClosesAt] = useState(
@@ -153,6 +154,8 @@ function PollForm({
       description: description.trim() || null,
       mode,
       max_choices: Math.min(maxChoices, filled.length),
+      // An anonymous vote can't be undone: the backend forces it to false.
+      allow_vote_change: mode !== "anonymous" && voteChange,
       results_visibility: effectiveVisibility,
       audience,
       audience_roles: audience === "roles" ? roles : [],
@@ -374,6 +377,23 @@ function PollForm({
             onChange={(e) => setClosesAt(e.target.value)}
             className="w-60"
           />
+        </div>
+
+        <div className="grid gap-1">
+          <Label className="flex items-center gap-3">
+            <Switch
+              checked={mode !== "anonymous" && voteChange}
+              onCheckedChange={setVoteChange}
+              disabled={mode === "anonymous"}
+            />
+            Les votants peuvent changer leur réponse
+          </Label>
+          {mode === "anonymous" && (
+            <p className="text-xs text-muted-foreground">
+              Un vote anonyme est définitif : rien ne relie un votant à ses
+              réponses, il ne peut donc pas être modifié.
+            </p>
+          )}
         </div>
 
         <Label className="flex items-center gap-3">

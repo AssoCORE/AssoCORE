@@ -353,6 +353,8 @@ export type PollOut = {
   description: string | null;
   mode: PollMode;
   max_choices: number;
+  /** Voting again replaces the earlier choices; always false for `anonymous`. */
+  allow_vote_change: boolean;
   results_visibility: PollResultsVisibility;
   audience: "all" | "roles";
   audience_roles: string[];
@@ -389,6 +391,7 @@ export type PollCreate = {
   description: string | null;
   mode: PollMode;
   max_choices: number;
+  allow_vote_change: boolean;
   results_visibility: PollResultsVisibility;
   audience: "all" | "roles";
   audience_roles: string[];
