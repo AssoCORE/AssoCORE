@@ -1,5 +1,6 @@
 import Link from "next/link";
 import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { UserImage } from "@/components/custom/user-image";
 
 import { cn } from "@/lib/utils";
@@ -69,6 +70,39 @@ export function Markdown({
     <div className={cn("text-sm leading-relaxed break-words", className)}>
       <ReactMarkdown components={components} urlTransform={safeUrl}>
         {children}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
+// Messages (F6) are short: headings read as bold lines, and paragraphs sit tight.
+const chatComponents: Components = {
+  ...components,
+  h1: (p) => <p className="font-semibold" {...p} />,
+  h2: (p) => <p className="font-semibold" {...p} />,
+  h3: (p) => <p className="font-semibold" {...p} />,
+  p: (p) => <p className="my-1 first:mt-0 last:mb-0" {...p} />,
+  pre: (p) => (
+    <pre
+      className="my-1 overflow-x-auto rounded-md bg-muted p-2 font-mono text-xs [&_code]:bg-transparent [&_code]:p-0"
+      {...p}
+    />
+  ),
+};
+
+/**
+ * A message as Markdown, the way chat apps read it: bare URLs become links
+ * (GFM), and every line break counts, where CommonMark would join the lines.
+ */
+export function ChatMarkdown({ text }: { text: string }) {
+  return (
+    <div className="text-sm break-words">
+      <ReactMarkdown
+        components={chatComponents}
+        remarkPlugins={[remarkGfm]}
+        urlTransform={safeUrl}
+      >
+        {text.replace(/\n/g, "  \n")}
       </ReactMarkdown>
     </div>
   );

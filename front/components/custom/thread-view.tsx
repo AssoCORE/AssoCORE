@@ -28,7 +28,7 @@ import {
 
 import { useAuth } from "@/components/auth/AuthProvider";
 import { conversationTitle } from "@/components/custom/conversation-list";
-import { LinkifiedText } from "@/components/custom/linkified-text";
+import { ChatMarkdown } from "@/components/custom/markdown";
 import { UserImage } from "@/components/custom/user-image";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -638,7 +638,12 @@ function MessageRow({
 }) {
   const sending = "sending" in m;
   return (
-    <div className={cn("group flex gap-2", grouped ? "mt-0" : "mt-2")}>
+    <div
+      className={cn(
+        "group -mx-2 flex gap-2 rounded-md px-2 py-0.5 hover:bg-muted/60",
+        grouped ? "mt-0" : "mt-2"
+      )}
+    >
       <div className="w-8 shrink-0">
         {!grouped && (
           <Avatar className="size-8">
@@ -696,24 +701,22 @@ function MessageRow({
               </p>
             )}
             {m.body && (
-              <p
-                role="alert"
+              <div
                 className={cn(
-                  "text-sm whitespace-pre-line break-words",
                   m.deleted && "rounded bg-destructive/5 px-2 py-1"
                 )}
               >
-                <LinkifiedText text={m.body} />
+                <ChatMarkdown text={m.body} />
                 {m.edited_at && (
                   <button
                     type="button"
                     onClick={onHistory}
-                    className="ml-1.5 text-[10px] text-muted-foreground hover:underline"
+                    className="text-[10px] text-muted-foreground hover:underline"
                   >
                     (modifié)
                   </button>
                 )}
-              </p>
+              </div>
             )}
             {m.attachments.length > 0 && (
               <div className="mt-1 flex flex-wrap gap-2">

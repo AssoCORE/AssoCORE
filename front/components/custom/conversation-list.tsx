@@ -15,10 +15,24 @@ import type {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+/** A message's Markdown as one line of text: links keep their label, marks go. */
+function plainText(markdown: string) {
+  return (
+    markdown
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
+      .replace(/(\*\*|\*|~~|`)(\S(?:.*?\S)?)\1/g, "$2")
+      // Underscores emphasise only at word edges: snake_case stays as it is.
+      .replace(/(^|\W)(__?)(\S(?:.*?\S)?)\2(?=\W|$)/g, "$1$3")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}
+
 /** One line of the last message: its text, or what stands in for it. */
 function preview(m: MessageOut) {
   if (m.deleted) return "Message supprimé";
-  if (m.body) return m.body.replace(/s+/g, " ");
+  if (m.body) return plainText(m.body);
   const n = m.attachments?.length ?? 0;
   return n > 1 ? `${n} pièces jointes` : "Pièce jointe";
 }
