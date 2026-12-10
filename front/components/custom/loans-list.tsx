@@ -161,6 +161,11 @@ export function LoansList({
                     {l.status === "lost" &&
                       ` · ${l.quantity - (l.returned_quantity ?? 0)} perdu(s)`}
                   </span>
+                  {l.condition_note && (
+                    <span className="text-xs">
+                      État au retour : {l.condition_note}
+                    </span>
+                  )}
                 </div>
                 <span
                   className={cn(

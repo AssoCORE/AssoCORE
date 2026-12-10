@@ -34,6 +34,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  moveItem,
   recordMovement,
   requestLoan,
   saveItem,
@@ -55,7 +56,16 @@ export const reasonLabel: Record<MovementReason, string> = {
   use: "Utilisation",
   loss: "Perte / casse",
   adjustment: "Correction d’inventaire",
+  move: "Déplacement",
 };
+
+// A move has its own dialog: it changes two items at once.
+const manualReasons: MovementReason[] = [
+  "purchase",
+  "use",
+  "loss",
+  "adjustment",
+];
 
 /** Create or edit an item (#285). Owned quantity changes only through movements. */
 export function ItemSheet({
@@ -419,7 +429,7 @@ function MovementForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Mouvement de stock</DialogTitle>
+        <DialogTitle>Entrée / sortie de stock</DialogTitle>
         <DialogDescription>
           {item.name} : {item.quantity} {item.unit}(s) en stock,{" "}
           {item.available} disponible(s).
@@ -437,7 +447,7 @@ function MovementForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(Object.keys(reasonLabel) as MovementReason[]).map((r) => (
+              {manualReasons.map((r) => (
                 <SelectItem key={r} value={r}>
                   {reasonLabel[r]}
                 </SelectItem>
@@ -478,6 +488,122 @@ function MovementForm({
       <DialogFooter>
         <Button onClick={save} disabled={busy}>
           {busy ? "Enregistrement…" : "Enregistrer"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/** Move free units to another place; `locations` are suggested. */
+export function MoveDialog({
+  item,
+  locations,
+  onOpenChange,
+  onSaved,
+}: {
+  item: ItemOut | null;
+  locations: string[];
+  onOpenChange: (open: boolean) => void;
+  onSaved: (item: ItemOut) => void;
+}) {
+  return (
+    <Dialog open={item !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {item && (
+          <MoveForm
+            key={item.id}
+            item={item}
+            locations={locations.filter((l) => l !== item.location)}
+            onSaved={onSaved}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MoveForm({
+  item,
+  locations,
+  onSaved,
+}: {
+  item: ItemOut;
+  locations: string[];
+  onSaved: (item: ItemOut) => void;
+}) {
+  const ids = { qty: useId(), loc: useId(), list: useId() };
+  const [qty, setQty] = useState(String(item.available));
+  const [location, setLocation] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const n = Number(qty);
+  const all = n === item.quantity;
+
+  async function save() {
+    if (!/^\d+$/.test(qty.trim()) || n < 1 || n > item.available)
+      return setError(`Entre 1 et ${item.available}.`);
+    if (!location.trim()) return setError("Indiquez la destination.");
+    setBusy(true);
+    const res = await moveItem(item.id, {
+      quantity: n,
+      location: location.trim(),
+    });
+    setBusy(false);
+    if (res.ok) onSaved(res.data);
+    else setError(res.error);
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Déplacer</DialogTitle>
+        <DialogDescription>
+          {item.name}
+          {item.location ? ` à ${item.location}` : ""} : {item.available}{" "}
+          {item.unit}(s) disponible(s) sur {item.quantity}. Ce qui est réservé
+          ou en prêt reste ici.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.qty}>Quantité</Label>
+          <Input
+            id={ids.qty}
+            inputMode="numeric"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={ids.loc}>Vers</Label>
+          <Input
+            id={ids.loc}
+            list={ids.list}
+            maxLength={200}
+            placeholder="Emplacement"
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+          />
+          <datalist id={ids.list}>
+            {locations.map((l) => (
+              <option key={l} value={l} />
+            ))}
+          </datalist>
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {all
+          ? "Tout part : l’objet change simplement d’emplacement."
+          : "Le reste reste ici. Les unités déplacées rejoignent l’objet du même nom à destination, ou une copie de celui-ci."}
+      </p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button onClick={save} disabled={busy}>
+          {busy ? "Déplacement…" : "Déplacer"}
         </Button>
       </DialogFooter>
     </>

@@ -679,7 +679,13 @@ export type MemberStatusOut = {
 // --- F13 inventory and loans (back/app/schemas/inventory.py) ---
 
 export type ItemKind = "consumable" | "equipment";
-export type MovementReason = "purchase" | "use" | "loss" | "adjustment";
+export type MovementReason =
+  | "purchase"
+  | "use"
+  | "loss"
+  | "adjustment"
+  /** Recorded by POST /inventory/{id}/move, on both sides; never by hand. */
+  | "move";
 export type LoanStatus =
   | "requested"
   | "approved"

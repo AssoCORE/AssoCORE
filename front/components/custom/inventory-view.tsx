@@ -6,17 +6,20 @@ import {
   Archive,
   ArrowLeftRight,
   HandHelping,
+  MapPin,
   Package,
   Pencil,
   Plus,
+  Trash2,
   TriangleAlert,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/components/auth/AuthProvider";
 import {
   BorrowDialog,
   ItemSheet,
+  MoveDialog,
   MovementDialog,
   reasonLabel,
 } from "@/components/custom/inventory-dialogs";
@@ -43,13 +46,15 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
+  deleteItem,
   itemMovements,
   listItems,
+  listLoans,
   setItemArchived,
 } from "@/lib/actions/inventory";
 import { itemPhotoUrl } from "@/lib/inventory";
 import { fullName, hasRole, INVENTORY_MANAGERS } from "@/lib/roles";
-import type { ItemKind, ItemOut, MovementOut } from "@/lib/types";
+import type { ItemKind, ItemOut, LoanOut, MovementOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 type Tab = "items" | "mine" | "loans";
@@ -57,7 +62,7 @@ type Tab = "items" | "mine" | "loans";
 /**
  * /inventory (#284): everyone reads items and availability and borrows;
  * managers (staff and above) edit, move stock and run the loan queue.
- * Members never see who borrowed what. Mock data until #283 merges.
+ * Members never see who borrowed what.
  */
 export function InventoryView() {
   const me = useAuth();
@@ -74,6 +79,7 @@ export function InventoryView() {
   const [detail, setDetail] = useState<ItemOut | null>(null);
   const [editing, setEditing] = useState<{ item?: ItemOut } | null>(null);
   const [moving, setMoving] = useState<ItemOut | null>(null);
+  const [relocating, setRelocating] = useState<ItemOut | null>(null);
   const [borrowing, setBorrowing] = useState<ItemOut | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the refetch trigger
@@ -99,6 +105,16 @@ export function InventoryView() {
   }, [q, kind, loanable, lowStock, archived, version]);
 
   const refresh = () => setVersion((v) => v + 1);
+  // The places already in use, suggested as destinations.
+  const locations = useMemo(
+    () =>
+      [
+        ...new Set(
+          (items ?? []).flatMap((i) => (i.location ? [i.location] : []))
+        ),
+      ].sort(),
+    [items]
+  );
   const tabs: { id: Tab; label: string }[] = [
     { id: "items", label: "Objets" },
     { id: "mine", label: "Mes emprunts" },
@@ -263,6 +279,22 @@ export function InventoryView() {
           setDetail(null);
           setMoving(i);
         }}
+        onRelocate={(i) => {
+          setDetail(null);
+          setRelocating(i);
+        }}
+        onDelete={async (i) => {
+          if (
+            !window.confirm(
+              `Supprimer « ${i.name} » et tout son historique ? Archivez-le plutôt pour le garder.`
+            )
+          )
+            return;
+          const res = await deleteItem(i.id);
+          if (!res.ok) return setError(res.error);
+          setDetail(null);
+          refresh();
+        }}
         onBorrow={(i) => {
           setDetail(null);
           setBorrowing(i);
@@ -293,6 +325,17 @@ export function InventoryView() {
           refresh();
         }}
       />
+      <MoveDialog
+        item={relocating}
+        locations={locations}
+        onOpenChange={(v) => !v && setRelocating(null)}
+        onSaved={(target) => {
+          setRelocating(null);
+          // Where the units went.
+          setDetail(target);
+          refresh();
+        }}
+      />
       <BorrowDialog
         item={borrowing}
         canLendDirectly={manager}
@@ -313,6 +356,8 @@ function ItemDetailDialog({
   onOpenChange,
   onEdit,
   onMove,
+  onRelocate,
+  onDelete,
   onBorrow,
   onArchive,
 }: {
@@ -321,10 +366,13 @@ function ItemDetailDialog({
   onOpenChange: (open: boolean) => void;
   onEdit: (i: ItemOut) => void;
   onMove: (i: ItemOut) => void;
+  onRelocate: (i: ItemOut) => void;
+  onDelete: (i: ItemOut) => void;
   onBorrow: (i: ItemOut) => void;
   onArchive: (i: ItemOut) => void;
 }) {
   const [movements, setMovements] = useState<MovementOut[] | null>(null);
+  const [returns, setReturns] = useState<LoanOut[]>([]);
 
   useEffect(() => {
     if (!item || !manager) return;
@@ -332,9 +380,16 @@ function ItemDetailDialog({
     itemMovements(item.id).then(
       (res) => live && setMovements(res.ok ? res.data : [])
     );
+    // The state things came back in, newest first.
+    listLoans({ itemId: item.id }).then(
+      (res) =>
+        live &&
+        setReturns(res.ok ? res.data.filter((l) => l.condition_note) : [])
+    );
     return () => {
       live = false;
       setMovements(null);
+      setReturns([]);
     };
   }, [item, manager]);
 
@@ -406,8 +461,18 @@ function ItemDetailDialog({
                     variant="outline"
                     onClick={() => onMove(item)}
                   >
-                    <ArrowLeftRight /> Mouvement
+                    <ArrowLeftRight /> Entrée / sortie de stock
                   </Button>
+                  {!item.archived && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={item.available < 1}
+                      onClick={() => onRelocate(item)}
+                    >
+                      <MapPin /> Déplacer
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="outline"
@@ -422,13 +487,21 @@ function ItemDetailDialog({
                   >
                     <Archive /> {item.archived ? "Désarchiver" : "Archiver"}
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => onDelete(item)}
+                  >
+                    <Trash2 /> Supprimer
+                  </Button>
                 </>
               )}
             </div>
 
             {manager && (
               <section className="flex flex-col gap-2 border-t pt-3">
-                <h3 className="text-sm font-medium">Mouvements récents</h3>
+                <h3 className="text-sm font-medium">Historique du stock</h3>
                 {movements === null ? (
                   <Skeleton className="h-12" />
                 ) : movements.length === 0 ? (
@@ -474,6 +547,32 @@ function ItemDetailDialog({
                     ))}
                   </ul>
                 )}
+              </section>
+            )}
+            {manager && returns.length > 0 && (
+              <section className="flex flex-col gap-2 border-t pt-3">
+                <h3 className="text-sm font-medium">État au retour</h3>
+                <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto text-sm">
+                  {returns.map((l) => (
+                    <li key={l.id} className="flex gap-2">
+                      <span className="w-16 shrink-0 text-xs text-muted-foreground">
+                        {format(new Date(l.returned_at ?? l.due_at), "d MMM", {
+                          locale: fr,
+                        })}
+                      </span>
+                      <span className="flex-1">
+                        {l.condition_note}
+                        <span className="text-muted-foreground">
+                          {" "}
+                          ·{" "}
+                          {l.borrower
+                            ? fullName(l.borrower)
+                            : (l.borrower_name ?? "Emprunteur supprimé")}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
           </>

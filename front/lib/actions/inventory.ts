@@ -91,13 +91,36 @@ export async function recordMovement(
   );
 }
 
+/**
+ * Units not reserved or out go to `location`: all of them move the item, part
+ * of them the item of the same name there (or a new copy), which is returned.
+ */
+export async function moveItem(
+  id: number,
+  body: { quantity: number; location: string }
+) {
+  return run(() =>
+    apiJson<ItemOut>(`/inventory/${id}/move`, json("POST", body))
+  );
+}
+
+/** Refused while a loan of it is open. Its history goes with it. */
+export async function deleteItem(id: number) {
+  return run(async () => {
+    await apiJson<null>(`/inventory/${id}`, { method: "DELETE" });
+    return null;
+  });
+}
+
 export async function listLoans(f: {
   mine?: boolean;
   status?: LoanStatus;
   overdue?: boolean;
+  itemId?: number;
 }) {
   const q = new URLSearchParams({ limit: "200" });
   if (f.mine) q.set("mine", "true");
+  if (f.itemId) q.set("item_id", String(f.itemId));
   if (f.status) q.set("status", f.status);
   if (f.overdue) q.set("overdue", "true");
   return run(
