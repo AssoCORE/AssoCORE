@@ -32,7 +32,8 @@ class FakeUpstream:
         self.body = body
         self.closed = False
         self.response = SimpleNamespace(
-            headers={"Content-Length": str(len(body)), "Content-Type": content_type}
+            status_code=200,
+            headers={"Content-Length": str(len(body)), "Content-Type": content_type},
         )
 
     def chunks(self):
@@ -94,6 +95,46 @@ async def test_download_streams_with_an_rfc6266_filename(client, upstream):
     assert login.startswith("st_dl")
     assert file == "Docs/Rapport%20%22final%22%20%C3%A9.txt"
     assert fake.closed
+
+
+async def test_download_passes_one_range_for_seeking(client, upstream):
+    fake, calls = upstream
+    fake.response.status_code = 206
+    fake.response.headers["Content-Range"] = "bytes 0-3/100"
+    headers = await _login(client, "st_range")
+
+    resp = await client.get(
+        "/storage/download",
+        params={"path": "intro.mp4"},
+        headers={**headers, "Range": "bytes=0-3"},
+    )
+    assert resp.status_code == 206
+    assert resp.headers["content-range"] == "bytes 0-3/100"
+    assert resp.headers["accept-ranges"] == "bytes"
+    assert calls[0][1]["headers"] == {"Range": "bytes=0-3"}
+
+    # Several ranges, or anything odd, get the whole file.
+    fake.response.status_code = 200
+    await client.get(
+        "/storage/download",
+        params={"path": "intro.mp4"},
+        headers={**headers, "Range": "bytes=0-1,5-9"},
+    )
+    assert calls[1][1]["headers"] is None
+
+
+def test_a_member_keeps_their_nextcloud_client_until_idle(monkeypatch):
+    from app.core import nextcloud
+
+    monkeypatch.setattr(nextcloud, "_clients", type(nextcloud._clients)())
+    first = nextcloud.get_user_nc("alice", "secret")
+    assert nextcloud.get_user_nc("alice", "secret") is first
+    assert nextcloud.get_user_nc("alice", "rotated") is not first
+    assert nextcloud.get_user_nc("bob", "secret") is not first
+
+    clock = [nextcloud.time.monotonic() + nextcloud._CLIENT_IDLE + 1]
+    monkeypatch.setattr(nextcloud.time, "monotonic", lambda: clock[0])
+    assert nextcloud.get_user_nc("alice", "secret") is not first
 
 
 @pytest.mark.parametrize("path", ["../x", "a/../../b", "./a"])
@@ -363,3 +404,62 @@ def test_office_token_raises_on_a_refusal():
         with pytest.raises(HTTPException) as e:
             nc_http.office_token(("u", "p"), 1)
     assert e.value.status_code == 403
+
+
+_CREATORS = [
+    {"app": "richdocuments", "extension": ".docx", "mimetypes": [
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ]},
+    {"app": "richdocuments", "extension": ".xlsx", "mimetypes": [
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ]},
+    {"app": "text", "extension": ".md", "mimetypes": ["text/markdown"]},
+]
+
+
+async def test_office_new_creates_from_the_empty_template(client, nc):
+    created = _node("Compte rendu.docx", "application/msword", 790)
+    created.user_path = "Bureau/Compte rendu.docx"
+    created.etag = "e"
+    created.info.last_modified = None
+    created.info.permissions = "RGDNVW"
+    # Nextcloud answers 404 for a name not taken yet.
+    from nc_py_api._exceptions import NextcloudException
+
+    nc.files.by_path.side_effect = [NextcloudException(404, "missing"), created]
+    nc.ocs.side_effect = lambda method, url, **kw: _CREATORS if method == "GET" else {}
+    headers = await _login(client, "st_new")
+
+    resp = await client.post(
+        "/storage/office/new",
+        json={"dir": "Bureau", "name": "Compte rendu.docx", "kind": "document"},
+        headers=headers,
+    )
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["path"] == "Bureau/Compte rendu.docx"
+    post = nc.ocs.call_args_list[-1]
+    assert post.args[:2] == ("POST", "/ocs/v2.php/apps/files/api/v1/templates/create")
+    # The extension typed is not doubled.
+    assert post.kwargs["json"]["filePath"] == "/Bureau/Compte rendu.docx"
+
+
+async def test_office_new_refusals(client, nc):
+    headers = await _login(client, "st_new_no")
+    nc.ocs.return_value = _CREATORS
+    nc.files.by_path.return_value = _node("x.docx")
+    body = {"dir": "", "name": "x", "kind": "document"}
+    taken = await client.post("/storage/office/new", json=body, headers=headers)
+    assert taken.status_code == 409
+
+    bad = await client.post(
+        "/storage/office/new", json={**body, "name": "a/b"}, headers=headers
+    )
+    assert bad.status_code == 422
+
+    # Office not installed: no creator for presentations here.
+    none = await client.post(
+        "/storage/office/new", json={**body, "kind": "presentation"}, headers=headers
+    )
+    assert none.status_code == 503

@@ -2,14 +2,17 @@
 
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
-import { Cloud, LogOut, Trash2, Unlink } from "lucide-react";
+import { Cloud, LogOut, Unlink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
+import { useAuth } from "@/components/auth/AuthProvider";
+import { DeleteAccountDialog } from "@/components/custom/delete-account-dialog";
+import { DownloadDataButton } from "@/components/custom/download-data-button";
+import { DownloadSpaceButton } from "@/components/custom/download-space-button";
 import { Button } from "@/components/ui/button";
 import { useLogout } from "@/hooks/use-logout";
 import {
-  deleteMe,
   pollNextcloudLink,
   startNextcloudLink,
   unlinkNextcloud,
@@ -21,6 +24,7 @@ const POLL_MS = 2000;
 
 export function AccountSettings({ link }: { link: NcLinkStatus | null }) {
   const router = useRouter();
+  const me = useAuth();
   const logout = useLogout();
   const [pending, startTransition] = useTransition();
   const [linking, setLinking] = useState(false);
@@ -108,26 +112,6 @@ export function AccountSettings({ link }: { link: NcLinkStatus | null }) {
     });
   }
 
-  function onDeleteAccount() {
-    if (
-      !window.confirm(
-        "Supprimer définitivement votre compte et votre espace Nextcloud ? Cette action est irréversible."
-      )
-    ) {
-      return;
-    }
-    setMessage(null);
-    startTransition(async () => {
-      const res = await deleteMe();
-      if (res.ok) {
-        router.push("/login");
-        router.refresh();
-      } else {
-        setMessage({ ok: false, text: res.error });
-      }
-    });
-  }
-
   const busy = pending || linking;
 
   return (
@@ -171,7 +155,7 @@ export function AccountSettings({ link }: { link: NcLinkStatus | null }) {
         )}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <Button
           variant="outline"
           size="sm"
@@ -181,20 +165,14 @@ export function AccountSettings({ link }: { link: NcLinkStatus | null }) {
           <LogOut />
           Déconnecter tous les appareils
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="text-brand-red hover:text-brand-red"
-          onClick={onDeleteAccount}
-          disabled={busy}
-        >
-          <Trash2 />
-          Supprimer mon compte
-        </Button>
+        <DownloadDataButton disabled={busy} />
+        <DownloadSpaceButton disabled={busy} />
+        <DeleteAccountDialog username={me.username} disabled={busy} />
       </div>
 
       {message && (
         <p
+          role="alert"
           className={
             message.ok ? "text-sm text-primary" : "text-sm text-destructive"
           }

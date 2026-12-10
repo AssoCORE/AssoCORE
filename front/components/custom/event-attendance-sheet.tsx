@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, Download } from "lucide-react";
 import { useState, useTransition } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -12,32 +12,41 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useRegistrants } from "@/hooks/use-registrants";
 import { checkInUser, undoCheckIn } from "@/lib/actions";
-import { initialsOf } from "@/lib/roles";
-import type { EventOut, PeopleById } from "@/lib/types";
+import { fullName, initialsOf } from "@/lib/roles";
+import type { EventOut } from "@/lib/types";
 
-/** Staff/admin check-in of the registered users (POST/DELETE /event/{id}/checkin/{user_id}). */
+/**
+ * Check-in of the registrants by the event's organisers
+ * (POST/DELETE /event/{id}/checkin/{user_id}), and the sheet as CSV.
+ */
 export function EventAttendanceSheet({
   open,
   onOpenChange,
   event,
-  people,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   event: EventOut;
-  people?: PeopleById;
 }) {
+  const {
+    registrants,
+    error: loadError,
+    reload,
+  } = useRegistrants(event.id, open);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const present = registrants?.filter((r) => r.checked_in).length ?? 0;
 
-  function toggle(userId: number, present: boolean) {
+  function toggle(userId: number, checkedIn: boolean) {
     setError(null);
     startTransition(async () => {
-      const res = present
+      const res = checkedIn
         ? await undoCheckIn(event.id, userId)
         : await checkInUser(event.id, userId);
       if (!res.ok) setError(res.error);
+      await reload();
     });
   }
 
@@ -47,52 +56,53 @@ export function EventAttendanceSheet({
         <SheetHeader>
           <SheetTitle>Présences</SheetTitle>
           <SheetDescription>
-            {event.title} — {event.attendee_ids.length}/{event.registered_count}{" "}
-            présents
+            {event.title} — {registrants ? present : event.attended_count}/
+            {event.registered_count} présents
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-2 px-4 pb-4">
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          {event.registered_user_ids.length === 0 && (
+          <Button asChild variant="outline" size="sm" className="self-start">
+            <a href={`/api/event/${event.id}/registrants.csv`} download>
+              <Download />
+              Exporter en CSV
+            </a>
+          </Button>
+          {(error ?? loadError) && (
+            <p className="text-sm text-destructive">{error ?? loadError}</p>
+          )}
+          {registrants === null && !loadError && (
+            <p className="text-sm text-muted-foreground">Chargement…</p>
+          )}
+          {registrants?.length === 0 && (
             <p className="text-sm text-muted-foreground">Aucun inscrit.</p>
           )}
-          {event.registered_user_ids.map((id) => {
-            const person = people?.[id];
-            const present = event.attendee_ids.includes(id);
-            return (
-              <div
-                key={id}
-                className="flex items-center gap-3 rounded-md border border-border p-3 text-sm"
-              >
-                <Avatar className="size-8">
-                  <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
-                    {person ? initialsOf(person.firstname, person.name) : "#"}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-medium">
-                    {person
-                      ? `${person.firstname} ${person.name}`
-                      : `Adhérent n°${id}`}
-                  </span>
-                  {person && (
-                    <span className="truncate text-xs text-muted-foreground">
-                      @{person.username}
-                    </span>
-                  )}
-                </div>
-                <Button
-                  size="sm"
-                  variant={present ? "default" : "outline"}
-                  disabled={pending}
-                  onClick={() => toggle(id, present)}
-                >
-                  {present && <Check />}
-                  {present ? "Présent" : "Pointer"}
-                </Button>
+          {registrants?.map((r) => (
+            <div
+              key={r.id}
+              className="flex items-center gap-3 rounded-md border border-border p-3 text-sm"
+            >
+              <Avatar className="size-8">
+                <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
+                  {initialsOf(r.firstname, r.name)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-medium">{fullName(r)}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  @{r.username}
+                </span>
               </div>
-            );
-          })}
+              <Button
+                size="sm"
+                variant={r.checked_in ? "default" : "outline"}
+                disabled={pending}
+                onClick={() => toggle(r.id, r.checked_in)}
+              >
+                {r.checked_in && <Check />}
+                {r.checked_in ? "Présent" : "Pointer"}
+              </Button>
+            </div>
+          ))}
         </div>
       </SheetContent>
     </Sheet>

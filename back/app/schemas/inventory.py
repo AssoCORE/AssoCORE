@@ -9,7 +9,10 @@ from app.schemas.classes import BaseSchema
 from app.schemas.members import MemberCard
 
 Kind = Literal["consumable", "equipment"]
+# What a manager records by hand.
 Reason = Literal["purchase", "use", "loss", "adjustment"]
+# Plus a move between places (POST /inventory/{id}/move), which comes in pairs.
+AnyReason = Literal["purchase", "use", "loss", "adjustment", "move"]
 LoanStatus = Literal[
     "requested", "approved", "rejected", "canceled", "out", "returned", "lost"
 ]
@@ -23,7 +26,7 @@ def _strip(v):
 class MovementOut(BaseSchema):
     id: int
     delta: int
-    reason: Reason
+    reason: AnyReason
     note: str | None
     event_id: int | None
     expense_id: int | None
@@ -108,6 +111,13 @@ class MovementIn(BaseSchema):
     expense_id: int | None = None
 
     _strip = field_validator("note", mode="before")(_strip)
+
+
+class MoveIn(BaseSchema):
+    quantity: int = Field(..., gt=0, le=MAX_QUANTITY)
+    location: str = Field(..., min_length=1, max_length=200)
+
+    _strip = field_validator("location", mode="before")(_strip)
 
 
 class LoanOut(BaseSchema):

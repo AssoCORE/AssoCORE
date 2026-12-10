@@ -375,7 +375,10 @@ class Event(Base):
     end_date = Column(DateTime, nullable=False)
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-    registrations_limits = Column(Integer, nullable=False)
+    # None: no limit on registrations.
+    registrations_limits = Column(Integer, nullable=True)
+    # Its picture, re-encoded without metadata, in the admin Nextcloud.
+    photo_path = Column(String(512), nullable=True)
 
     creator = relationship("User", back_populates="created_events")
     registered_users = relationship(
@@ -1303,7 +1306,7 @@ class InventoryMovement(Base):
     )
     delta = Column(Integer, nullable=False)
     reason = Column(
-        Enum("purchase", "use", "loss", "adjustment", name="inventory_reason"),
+        Enum("purchase", "use", "loss", "adjustment", "move", name="inventory_reason"),
         nullable=False,
     )
     note = Column(Text, nullable=True)

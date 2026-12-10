@@ -12,25 +12,19 @@ export function parseServerDate(iso: string): Date {
 }
 
 export function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
+  if (bytes === 0) return "0 o";
+  const units = ["o", "Ko", "Mo", "Go", "To"];
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
   const value = bytes / 1024 ** i;
   const formatted =
-    value >= 10 || i === 0 ? Math.round(value).toString() : value.toFixed(1);
+    value >= 10 || i === 0
+      ? Math.round(value).toString()
+      : value.toFixed(1).replace(".", ",");
   return `${formatted} ${units[i]}`;
 }
 
 export function formatRelativeFromNow(date: Date): string {
   return `Il y a ${formatDistanceToNow(date, { locale: fr })}`;
-}
-
-export function formatEuros(amount: number): string {
-  return new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: "EUR",
-    maximumFractionDigits: 0,
-  }).format(amount);
 }
 
 export function formatEventRange(
@@ -44,4 +38,33 @@ export function formatEventRange(
     return `${day} · ${format(start, "HH:mm")} à ${format(end, "HH:mm")}`;
   }
   return `${day} ${format(start, "HH:mm")} → ${format(end, dayFormat, { locale: fr })} ${format(end, "HH:mm")}`;
+}
+
+const unitLabel = {
+  days: ["jour", "jours"],
+  months: ["mois", "mois"],
+  years: ["an", "ans"],
+} as const;
+
+/** "12 mois", "1 an", "30 jours". */
+export function formatDuration(
+  value: number,
+  unit: "days" | "months" | "years"
+) {
+  return `${value} ${unitLabel[unit][value > 1 ? 1 : 0]}`;
+}
+
+/**
+ * A notification's `link` (#238) as an in-app path, or null. Only same-origin
+ * paths are followed: never "//host" or a scheme.
+ */
+export function inAppLink(link: string | null | undefined) {
+  if (
+    !link ||
+    !link.startsWith("/") ||
+    link.startsWith("//") ||
+    link.startsWith("/\\")
+  )
+    return null;
+  return link;
 }

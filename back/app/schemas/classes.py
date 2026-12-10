@@ -274,6 +274,14 @@ class OfficeOpenRequest(BaseSchema):
     path: str
 
 
+class OfficeNewRequest(BaseSchema):
+    # The folder, relative to the user's root; "" is the root.
+    dir: str = ""
+    # Without its extension, which Nextcloud Office's settings choose.
+    name: str = Field(..., min_length=1, max_length=200)
+    kind: Literal["document", "spreadsheet", "presentation"]
+
+
 class OfficeEmbed(BaseSchema):
     """Open the editor in an iframe: post `access_token` and `access_token_ttl` as a
     form to `url_src` with `WOPISrc=<wopi_src>` in its query (#248)."""
@@ -302,7 +310,8 @@ class EventCreate(BaseSchema):
     description: str | None = None
     start_date: datetime
     end_date: datetime
-    registrations_limits: int = Field(..., gt=0)
+    # None: no limit.
+    registrations_limits: int | None = Field(None, gt=0)
 
     @field_validator("end_date")
     @classmethod

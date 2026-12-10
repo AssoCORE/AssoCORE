@@ -20,10 +20,10 @@ import { passwordSchema, phoneSchema } from "@/lib/auth/schemas";
 import type { UserOut } from "@/lib/types";
 
 // Mirrors UserUpdate in back/app/schemas/classes.py: every field optional,
-// an empty password means "keep the current one".
+// an empty password means "keep the current one". The username isn't here:
+// it names the Nextcloud account too, which can't be renamed (#197).
 const profileSchema = z
   .object({
-    username: z.string().min(1, "Requis"),
     firstname: z.string().min(1, "Requis"),
     name: z.string().min(1, "Requis"),
     mail: z.email("Email invalide"),
@@ -44,7 +44,6 @@ const fields: {
   type?: string;
   auto?: string;
 }[] = [
-  { name: "username", label: "Utilisateur", auto: "username" },
   { name: "mail", label: "Email", type: "email", auto: "email" },
   { name: "firstname", label: "Prénom", auto: "given-name" },
   { name: "name", label: "Nom", auto: "family-name" },
@@ -71,7 +70,6 @@ const fields: {
 
 function defaultsOf(user: UserOut): ProfileInput {
   return {
-    username: user.username,
     firstname: user.firstname,
     name: user.name,
     mail: user.mail,
@@ -97,13 +95,7 @@ export function ProfileForm({ user }: { user: UserOut }) {
   function onSubmit(values: ProfileInput) {
     // Send only what changed: the backend applies every non-null field.
     const body: ProfileUpdate = {};
-    for (const key of [
-      "username",
-      "firstname",
-      "name",
-      "mail",
-      "phone",
-    ] as const) {
+    for (const key of ["firstname", "name", "mail", "phone"] as const) {
       if (values[key] && values[key] !== initial[key]) body[key] = values[key];
     }
     if (values.birth_date && values.birth_date !== initial.birth_date) {
@@ -134,6 +126,17 @@ export function ProfileForm({ user }: { user: UserOut }) {
         onSubmit={form.handleSubmit(onSubmit)}
         className="grid gap-4 sm:grid-cols-2"
       >
+        <div className="flex flex-col gap-1 sm:col-span-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            Utilisateur
+          </span>
+          <p className="text-sm">
+            @{user.username}{" "}
+            <span className="text-xs text-muted-foreground">
+              (ne peut pas être modifié)
+            </span>
+          </p>
+        </div>
         {fields.map((f) => (
           <FormField
             key={f.name}
@@ -158,6 +161,7 @@ export function ProfileForm({ user }: { user: UserOut }) {
           </Button>
           {message && (
             <p
+              role="alert"
               className={
                 message.ok ? "text-sm text-primary" : "text-sm text-destructive"
               }

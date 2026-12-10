@@ -14,20 +14,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { useEventActions } from "@/hooks/use-event-actions";
-import type { EventOut, PeopleById } from "@/lib/types";
+import type { EventOut } from "@/lib/types";
 
 /** The "⋯" menu of an event (edit, check-in, delete) and the sheets it opens. */
 export function EventManageMenu({
   event,
-  people,
   actions,
 }: {
   event: EventOut;
-  people?: PeopleById;
   actions: ReturnType<typeof useEventActions>;
 }) {
   const [sheet, setSheet] = useState<"edit" | "attendance" | null>(null);
-  if (!actions.canEdit) return null;
+  if (!actions.organiser) return null;
 
   return (
     <>
@@ -43,16 +41,16 @@ export function EventManageMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setSheet("edit")}>
-            <Pencil className="mr-2 size-4" />
-            Modifier
-          </DropdownMenuItem>
-          {actions.privileged && (
-            <DropdownMenuItem onSelect={() => setSheet("attendance")}>
-              <ClipboardCheck className="mr-2 size-4" />
-              Présences
+          {actions.canEdit && (
+            <DropdownMenuItem onSelect={() => setSheet("edit")}>
+              <Pencil className="mr-2 size-4" />
+              Modifier
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem onSelect={() => setSheet("attendance")}>
+            <ClipboardCheck className="mr-2 size-4" />
+            Présences
+          </DropdownMenuItem>
           {actions.canDelete && (
             <>
               <DropdownMenuSeparator />
@@ -67,19 +65,18 @@ export function EventManageMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <EventFormSheet
-        open={sheet === "edit"}
-        onOpenChange={(open) => setSheet(open ? "edit" : null)}
-        event={event}
-      />
-      {actions.privileged && (
-        <EventAttendanceSheet
-          open={sheet === "attendance"}
-          onOpenChange={(open) => setSheet(open ? "attendance" : null)}
+      {actions.canEdit && (
+        <EventFormSheet
+          open={sheet === "edit"}
+          onOpenChange={(open) => setSheet(open ? "edit" : null)}
           event={event}
-          people={people}
         />
       )}
+      <EventAttendanceSheet
+        open={sheet === "attendance"}
+        onOpenChange={(open) => setSheet(open ? "attendance" : null)}
+        event={event}
+      />
     </>
   );
 }

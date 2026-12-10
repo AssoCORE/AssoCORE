@@ -4,36 +4,41 @@ import {
   Calendar,
   ChevronLeft,
   ClipboardCheck,
+  Download,
+  MessagesSquare,
   Ticket,
   Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-
+import { useAuth } from "@/components/auth/AuthProvider";
 import { EventManageMenu } from "@/components/custom/event-manage-menu";
+import { EventStaffPicker } from "@/components/custom/event-staff-picker";
+import { EventTickets } from "@/components/custom/event-tickets";
+import { TicketButton } from "@/components/custom/ticket-button";
+import { UserImage } from "@/components/custom/user-image";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { eventStatus, useEventActions } from "@/hooks/use-event-actions";
+import { useRegistrants } from "@/hooks/use-registrants";
+import { eventPhotoUrl, participants } from "@/lib/events";
+import { formatCents } from "@/lib/finance";
 import { formatEventRange } from "@/lib/format";
-import { initialsOf } from "@/lib/roles";
-import type { EventOut, PeopleById } from "@/lib/types";
+import { FINANCE_ROLES, fullName, hasRole, initialsOf } from "@/lib/roles";
+import type { EventOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function EventDetail({
-  event,
-  people,
-}: {
-  event: EventOut;
-  people?: PeopleById;
-}) {
+export function EventDetail({ event }: { event: EventOut }) {
   const router = useRouter();
   const actions = useEventActions(event, {
     onDeleted: () => router.push("/event"),
   });
-  const { registered, past, pending, error, privileged } = actions;
+  const { registered, past, pending, error, organiser } = actions;
   const status = eventStatus(event, registered);
+  const me = useAuth();
+  const price = event.price_cents ?? null;
 
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
@@ -44,17 +49,15 @@ export function EventDetail({
         </Link>
       </Button>
 
-      <Card className="overflow-hidden p-0">
-        <div
-          className={cn(
-            "h-32 w-full",
-            registered
-              ? "bg-gradient-to-r from-emerald-200 to-emerald-400"
-              : "bg-gradient-to-r from-sky-200 to-sky-400"
-          )}
-          aria-hidden
-        />
-      </Card>
+      {event.photo_version && (
+        <Card className="overflow-hidden p-0">
+          <UserImage
+            src={eventPhotoUrl(event)}
+            alt={event.title}
+            className="max-h-72 w-full object-cover"
+          />
+        </Card>
+      )}
 
       <div className="grid flex-1 min-h-0 grid-cols-[minmax(0,1fr)] gap-4 md:gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card className="h-full">
@@ -65,11 +68,7 @@ export function EventDetail({
                 <Badge className={cn("whitespace-nowrap", status.className)}>
                   {status.label}
                 </Badge>
-                <EventManageMenu
-                  event={event}
-                  people={people}
-                  actions={actions}
-                />
+                <EventManageMenu event={event} actions={actions} />
               </div>
             </header>
 
@@ -78,14 +77,19 @@ export function EventDetail({
                 {formatEventRange(event)}
               </Info>
               <Info icon={Users} label="Participants">
-                {event.registered_count}/{event.registrations_limits}
+                {participants(event)}
               </Info>
               <Info icon={Ticket} label="Places restantes">
-                {event.is_full ? "Complet" : event.spots_left}
+                {event.is_full
+                  ? "Complet"
+                  : (event.spots_left ?? "Sans limite")}
               </Info>
-              {privileged && (
+              <Info icon={Ticket} label="Prix">
+                {price ? formatCents(price) : "Gratuit"}
+              </Info>
+              {organiser && (
                 <Info icon={ClipboardCheck} label="Présents">
-                  {event.attendee_ids.length}/{event.registered_count}
+                  {event.attended_count}/{event.registered_count}
                 </Info>
               )}
             </div>
@@ -97,7 +101,36 @@ export function EventDetail({
               </p>
             </section>
 
-            {!past && (
+            <EventStaffPicker event={event} editable={actions.canEdit} />
+            {/* Ticket list: finance roles and the event's organisers. */}
+            {price !== null &&
+              (actions.canEdit || hasRole(me, ...FINANCE_ROLES)) && (
+                <EventTickets eventId={event.id} />
+              )}
+
+            {/* The event chat holds registrants, event staff and admins (#237). */}
+            {(registered || organiser) && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="self-start"
+              >
+                <Link href={`/messages?event=${event.id}`}>
+                  <MessagesSquare />
+                  Discussion
+                </Link>
+              </Button>
+            )}
+
+            {!past && price && !registered && (
+              <TicketButton
+                event={event}
+                priceCents={price}
+                className="self-start"
+              />
+            )}
+            {!past && !(price && !registered) && (
               <Button
                 variant={registered ? "outline" : "default"}
                 className="self-start"
@@ -116,47 +149,64 @@ export function EventDetail({
                 Cet évènement est terminé.
               </p>
             )}
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
           </CardContent>
         </Card>
 
-        {privileged && (
-          <Card className="h-full">
-            <CardContent className="flex h-full flex-col gap-3 overflow-y-auto p-6">
-              <h2 className="text-lg font-semibold">Inscrits :</h2>
-              {event.registered_user_ids.length === 0 && (
-                <p className="text-sm text-muted-foreground">Aucun inscrit.</p>
-              )}
-              {event.registered_user_ids.map((id) => {
-                const person = people?.[id];
-                const present = event.attendee_ids.includes(id);
-                return (
-                  <div key={id} className="flex items-center gap-3 text-sm">
-                    <Avatar className="size-8">
-                      <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
-                        {person
-                          ? initialsOf(person.firstname, person.name)
-                          : "#"}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span className="flex-1 truncate">
-                      {person
-                        ? `${person.firstname} ${person.name}`
-                        : `Adhérent n°${id}`}
-                    </span>
-                    {present && (
-                      <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
-                        Présent
-                      </Badge>
-                    )}
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-        )}
+        {organiser && <RegistrantsCard eventId={event.id} />}
       </div>
     </div>
+  );
+}
+
+/** Organisers only: names come from GET /event/{id}/registrants, never from EventOut. */
+function RegistrantsCard({ eventId }: { eventId: number }) {
+  const { registrants, error } = useRegistrants(eventId, true);
+
+  return (
+    <Card className="h-full">
+      <CardContent className="flex h-full flex-col gap-3 overflow-y-auto p-6">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Inscrits</h2>
+          <Button asChild variant="ghost" size="sm">
+            <a href={`/api/event/${eventId}/registrants.csv`} download>
+              <Download />
+              CSV
+            </a>
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {registrants === null && !error && (
+          <p className="text-sm text-muted-foreground">Chargement…</p>
+        )}
+        {registrants?.length === 0 && (
+          <p className="text-sm text-muted-foreground">Aucun inscrit.</p>
+        )}
+        {registrants?.map((r) => (
+          <div key={r.id} className="flex items-center gap-3 text-sm">
+            <Avatar className="size-8">
+              <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
+                {initialsOf(r.firstname, r.name)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="flex-1 truncate">{fullName(r)}</span>
+            {r.checked_in && (
+              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+                Présent
+              </Badge>
+            )}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }
 

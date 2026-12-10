@@ -557,6 +557,13 @@ async def test_erasure_empties_my_messages_and_passes_on_my_groups(client, db_se
         None,
     )
     assert items[1]["body"] == "reply"
+    # No one is left to read a new message in the DM.
+    seen = (await _conv(client, friend_h, dm["id"])).json()
+    assert seen["archived"] is True and seen["can_post"] is False
+    again = await client.post(
+        f"/conversation/{dm['id']}/messages", json={"body": "hello?"}, headers=friend_h
+    )
+    assert again.status_code == 409
     row = await db_session.get(Message, said["id"])
     await db_session.refresh(row)
     assert row.body is None and row.sender_id is None

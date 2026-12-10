@@ -13,7 +13,7 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Fragment, useSyncExternalStore, useTransition } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -42,22 +42,32 @@ import {
   markNotificationRead,
   markNotificationUnread,
 } from "@/lib/actions";
-import { parseServerDate } from "@/lib/format";
+import { inAppLink, parseServerDate } from "@/lib/format";
 import { fullName, initialsOf, labelOf } from "@/lib/roles";
 import type { NotificationOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const ROOT_LABEL = "AssoName";
-
 const segmentLabel: Record<string, string> = {
   event: "Évènements",
-  calendar: "Calendrier",
   file: "Dossiers",
   profile: "Profil",
-  adminUser: "Gestionnaire d'Adhérent",
-  adminEvent: "Gestionnaire Dossier",
+  adminUser: "Gestion des adhérents",
+  adminStorage: "Stockage",
+  admin: "Administration",
+  settings: "Paramètres",
   budget: "Budget",
+  payments: "Paiements",
+  documents: "Documents",
+  inventory: "Inventaire",
+  messages: "Messages",
+  poll: "Sondages",
+  newsletter: "Newsletter",
+  edit: "Rédaction",
+  subscribers: "Abonnés",
 };
+
+// Path segments with no page of their own: shown, but not links.
+const noPage = new Set(["admin", "edit"]);
 
 function humanize(segment: string) {
   // Ids (/event/12, /adminUser/3) read as a detail page, not as a number.
@@ -66,9 +76,11 @@ function humanize(segment: string) {
 }
 
 export function TopBar({
+  associationName,
   notifications,
   unreadCount,
 }: {
+  associationName: string;
   notifications: NotificationOut[];
   unreadCount: number;
 }) {
@@ -77,6 +89,7 @@ export function TopBar({
   const trail = segments.map((seg, idx) => ({
     label: humanize(seg),
     href: `/${segments.slice(0, idx + 1).join("/")}`,
+    linked: !noPage.has(seg),
   }));
 
   return (
@@ -90,7 +103,7 @@ export function TopBar({
                   href="/"
                   className="font-medium underline underline-offset-4"
                 >
-                  {ROOT_LABEL}
+                  {associationName}
                 </Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
@@ -112,6 +125,8 @@ export function TopBar({
                     <BreadcrumbPage className="truncate font-medium underline underline-offset-4">
                       {crumb.label}
                     </BreadcrumbPage>
+                  ) : !crumb.linked ? (
+                    <span className="truncate">{crumb.label}</span>
                   ) : (
                     <BreadcrumbLink asChild>
                       <Link href={crumb.href} className="truncate">
@@ -178,6 +193,7 @@ function NotificationsMenu({
   unreadCount: number;
 }) {
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -229,6 +245,8 @@ function NotificationsMenu({
                   startTransition(
                     async () => void (await markNotificationRead(n.id))
                   );
+                const link = inAppLink(n.link);
+                if (link) router.push(link);
               }}
             >
               <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">

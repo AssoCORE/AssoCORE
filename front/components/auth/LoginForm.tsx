@@ -72,14 +72,14 @@ export function LoginForm() {
       }
 
       if (res.status === 401) {
-        setError("Invalid username or password");
+        setError("Nom d’utilisateur ou mot de passe incorrect.");
       } else if (res.status === 429) {
-        setError("Too many attempts — try again in a minute");
+        setError("Trop de tentatives, réessayez dans une minute.");
       } else {
-        setError("Service unavailable — try again shortly");
+        setError("Service indisponible, réessayez dans un instant.");
       }
     } catch {
-      setError("Service unavailable — try again shortly");
+      setError("Service indisponible, réessayez dans un instant.");
     } finally {
       setSubmitting(false);
     }
@@ -88,17 +88,20 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle>Log in</CardTitle>
+        <CardTitle>Connexion</CardTitle>
       </CardHeader>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)}>
+        <form
+          className="flex flex-col gap-6"
+          onSubmit={form.handleSubmit(onSubmit)}
+        >
           <CardContent className="space-y-4">
             <FormField
               control={form.control}
               name="username"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Username</FormLabel>
+                  <FormLabel>Nom d’utilisateur</FormLabel>
                   <FormControl>
                     <Input autoComplete="username" {...field} />
                   </FormControl>
@@ -111,7 +114,7 @@ export function LoginForm() {
               name="password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Password</FormLabel>
+                  <FormLabel>Mot de passe</FormLabel>
                   <FormControl>
                     <Input
                       type="password"
@@ -123,11 +126,15 @@ export function LoginForm() {
                 </FormItem>
               )}
             />
-            {error && <p className="text-destructive text-sm">{error}</p>}
+            {error && (
+              <p role="alert" className="text-destructive text-sm">
+                {error}
+              </p>
+            )}
           </CardContent>
           <CardFooter className="flex flex-col gap-2">
             <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? "Logging in..." : "Log in"}
+              {submitting ? "Connexion…" : "Se connecter"}
             </Button>
           </CardFooter>
         </form>

@@ -1,19 +1,23 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { EventDetail } from "@/components/custom/event-detail";
+import { PaidNotice } from "@/components/custom/paid-notice";
 import { apiJson } from "@/lib/api";
-import { peopleById } from "@/lib/auth/admin";
-import { isAdmin } from "@/lib/auth/roles";
-import { getCurrentUser } from "@/lib/auth/session";
 import { BackendError } from "@/lib/backend";
 import type { EventOut } from "@/lib/types";
 
+export const metadata: Metadata = { title: "Évènement" };
+
 export default async function EventDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ paid?: string }>;
 }) {
   const { id } = await params;
+  const { paid } = await searchParams;
   if (!/^\d+$/.test(id)) notFound();
 
   let event: EventOut;
@@ -24,8 +28,15 @@ export default async function EventDetailPage({
     throw err;
   }
 
-  const user = await getCurrentUser();
-  const people = user && isAdmin(user) ? await peopleById() : undefined;
-
-  return <EventDetail event={event} people={people} />;
+  return (
+    <>
+      {paid === "1" && (
+        <PaidNotice>
+          Merci ! Votre inscription est confirmée dès que le paiement l’est, en
+          général dans la minute.
+        </PaidNotice>
+      )}
+      <EventDetail event={event} />
+    </>
+  );
 }

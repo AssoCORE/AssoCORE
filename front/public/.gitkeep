@@ -1,0 +1,1 @@
+# Keeps front/public/ in git: docker/frontend.Dockerfile copies it into the image.
