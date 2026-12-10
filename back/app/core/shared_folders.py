@@ -4,8 +4,9 @@ Roles reach Nextcloud as groups `assocore-<role>`. Two things follow them:
 
 - **Shared folders** are Nextcloud Team folders granted to those groups. The
   `shared_folders` and `shared_folder_roles` tables are the source of truth, and
-  `sync_shared_folders` pushes them to the Team folders app every 10 minutes:
-  it creates the folders Nextcloud doesn't have yet and repairs any drift.
+  `sync_shared_folders` pushes them to the Team folders app every 10 minutes
+  (sooner after a failure, see `core/worker.py`): it creates the folders
+  Nextcloud doesn't have yet and repairs any drift.
 - **Personal space**: a member's Nextcloud quota is the largest `nc_quota_<role>_mb`
   setting among their roles.
 
@@ -330,6 +331,7 @@ async def sync_shared_folders(session: AsyncSession) -> int:
 
     folder_ids = list((await session.execute(select(SharedFolder.id))).scalars())
     changes = 0
+    error: Exception | None = None
     for folder_id in folder_ids:
         folder = await session.get(SharedFolder, folder_id)
         if folder is None:
@@ -337,15 +339,21 @@ async def sync_shared_folders(session: AsyncSession) -> int:
         try:
             changes += await push_folder(session, folder)
         except Exception as e:
+            # One folder Nextcloud refuses must not hold up the others.
             log.warning(
                 "Shared folder %d not synced to Nextcloud: %s",
                 folder_id,
                 type(e).__name__,
             )
             await session.rollback()
+            error = e
     await session.commit()
     if changes:
         log.info("Shared folders: %d change(s) pushed to Nextcloud", changes)
+    if error is not None:
+        # The worker retries a raising poller within seconds instead of in 10
+        # minutes: at every stack start, Nextcloud is still booting (#413).
+        raise error
     return changes
 
 

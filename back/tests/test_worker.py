@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import Column, Integer, select
@@ -95,6 +96,84 @@ async def test_a_failing_poller_does_not_stop_the_others(factory, caplog):
     assert await w.run_once() == 1
     assert len(ok_calls) == 1
     assert "Poller boom failed" in caplog.text
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The worker's time.monotonic(), moved by hand: `clock.now += 5`."""
+    c = SimpleNamespace(now=1000.0)
+    monkeypatch.setattr(worker_mod, "time", SimpleNamespace(monotonic=lambda: c.now))
+    return c
+
+
+def _flaky(name: str, fail_times: int, every=None) -> tuple[Poller, list]:
+    """Raises on its first `fail_times` calls, then finds nothing to do."""
+    calls = []
+
+    async def tick(session):
+        calls.append(session)
+        if len(calls) <= fail_times:
+            raise ConnectionError("nextcloud still starting")
+        return 0
+
+    return Poller(name, tick, every), calls
+
+
+async def test_a_failed_daily_poller_is_retried_after_seconds(factory, clock):
+    # The stack-start race of #413: Nextcloud isn't listening yet.
+    daily, calls = _flaky("daily", 1, every=timedelta(days=1))
+    w = _worker(factory, daily)
+
+    await w.run_once()
+    clock.now += 4
+    await w.run_once()
+    assert len(calls) == 1  # not yet: the first retry waits 5 s
+    clock.now += 1
+    await w.run_once()
+    assert len(calls) == 2  # retried, and found nothing this time
+
+    clock.now += 3600
+    await w.run_once()
+    assert len(calls) == 2  # back on its daily period
+
+
+async def test_retry_delay_doubles_up_to_the_period(factory, clock):
+    hourly, calls = _flaky("hourly", 100, every=timedelta(hours=1))
+    w = _worker(factory, hourly)
+
+    delays = []
+    for _ in range(12):
+        await w.run_once()
+        delays.append(hourly.retry_at - clock.now)
+        clock.now = hourly.retry_at
+    assert delays[:4] == [5, 10, 20, 40]
+    assert delays[-1] == 3600  # capped at the poller's period
+    assert len(calls) == 12
+
+
+async def test_a_failing_poller_without_period_backs_off_too(factory, clock):
+    queue, _ = _flaky("queue", 100)
+    w = _worker(factory, queue)
+
+    for _ in range(10):
+        await w.run_once()
+        clock.now = queue.retry_at
+    assert queue.retry_delay() == worker_mod.RETRY_MAX_SECONDS
+
+
+async def test_a_failure_streak_logs_one_traceback(factory, clock, caplog):
+    flaky, _ = _flaky("flaky", 3)
+    w = _worker(factory, flaky)
+
+    for _ in range(3):
+        await w.run_once()
+        clock.now = flaky.retry_at
+    tracebacks = [r for r in caplog.records if r.exc_info]
+    assert len(tracebacks) == 1
+    assert "Poller flaky failed again (ConnectionError, 3 in a row)" in caplog.text
+
+    await w.run_once()  # succeeds: the streak ends
+    assert flaky.failures == 0 and flaky.retry_at is None
 
 
 async def test_periodic_poller_waits_its_period_once_idle(factory):
@@ -239,7 +318,10 @@ async def test_fail_retries_with_backoff_then_gives_up(db_session, jobs):
 
     (claimed,) = await claim(db_session, _Job)
     await fail(
-        db_session, claimed, ValueError("smtp down"), max_attempts=2,
+        db_session,
+        claimed,
+        ValueError("smtp down"),
+        max_attempts=2,
         base_delay=timedelta(seconds=30),
     )
     assert row.status == PENDING

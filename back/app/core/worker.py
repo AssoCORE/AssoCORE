@@ -17,6 +17,12 @@ otherwise sleeps `WORKER_INTERVAL_SECONDS`. A poller with `every` runs at most
 once per period, but keeps running while it still finds work, so a batched
 purge drains its backlog instead of doing one batch a day.
 
+A poller that raises is retried after `RETRY_FIRST_SECONDS`, the delay doubling
+with each failure in a row, never later than its `every` period (or
+`RETRY_MAX_SECONDS` without one). A daily poller whose first run meets a service
+that is still starting (Nextcloud, at every stack start) thus runs again seconds
+later, not the next day (#413).
+
 Rows that need claiming across the backend replicas use `QueueRowMixin` with
 `claim()`, `complete()` and `fail()`: `SELECT ... FOR UPDATE SKIP LOCKED` plus a
 lease, so a row whose worker died is picked up again once the lease expires.
@@ -38,6 +44,8 @@ from sqlalchemy import Column, DateTime, Integer, String, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 WORKER_INTERVAL_SECONDS = float(os.getenv("WORKER_INTERVAL_SECONDS", "5"))
+RETRY_FIRST_SECONDS = 5.0
+RETRY_MAX_SECONDS = 300.0
 
 log = logging.getLogger(__name__)
 
@@ -61,11 +69,35 @@ class Poller:
     every: timedelta | None = None
     # time.monotonic() of the last run that found nothing to do (see `due`).
     idle_since: float | None = None
+    # Failures in a row, and the time.monotonic() at which to try again.
+    failures: int = 0
+    retry_at: float | None = None
 
     def due(self, now: float) -> bool:
+        if self.retry_at is not None:
+            return now >= self.retry_at
         if self.every is None or self.idle_since is None:
             return True
         return now - self.idle_since >= self.every.total_seconds()
+
+    def retry_delay(self) -> float:
+        """Seconds before retrying after `failures` failures in a row."""
+        cap = self.every.total_seconds() if self.every else RETRY_MAX_SECONDS
+        return min(RETRY_FIRST_SECONDS * 2 ** (self.failures - 1), cap)
+
+    def failed(self, now: float) -> float:
+        self.failures += 1
+        self.idle_since = None
+        delay = self.retry_delay()
+        self.retry_at = now + delay
+        return delay
+
+    def ran(self, now: float, done: int) -> None:
+        self.failures = 0
+        self.retry_at = None
+        # Stay due while there is work left; start the `every` period only once
+        # a run finds nothing.
+        self.idle_since = None if done else now
 
 
 _pollers: dict[str, Poller] = {}
@@ -116,13 +148,27 @@ class Worker:
             try:
                 async with self._session_factory() as session:
                     done = await p.tick(session)
-            except Exception:
+            except Exception as e:
                 # One broken poller must not stop the others, nor the loop.
-                log.warning("Poller %s failed", p.name, exc_info=True)
-                done = 0
-            # Stay due while there is work left; start the `every` period
-            # only once a run finds nothing.
-            p.idle_since = None if done else now
+                delay = p.failed(now)
+                if p.failures == 1:
+                    log.warning(
+                        "Poller %s failed, retrying in %gs",
+                        p.name,
+                        delay,
+                        exc_info=True,
+                    )
+                else:
+                    # The traceback was logged when the streak began.
+                    log.warning(
+                        "Poller %s failed again (%s, %d in a row), retrying in %gs",
+                        p.name,
+                        type(e).__name__,
+                        p.failures,
+                        delay,
+                    )
+                continue
+            p.ran(now, done)
             total += done
         self.last_tick_at = utcnow()
         return total
@@ -170,9 +216,9 @@ class Worker:
         )
         return {
             "running": self._task is not None and not self._task.done(),
-            "last_tick_at": self.last_tick_at.isoformat() + "Z"
-            if self.last_tick_at
-            else None,
+            "last_tick_at": (
+                self.last_tick_at.isoformat() + "Z" if self.last_tick_at else None
+            ),
             "seconds_since_tick": age,
         }
 
