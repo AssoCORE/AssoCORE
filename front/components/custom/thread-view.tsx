@@ -559,8 +559,11 @@ export function ThreadView({
         <p className="flex items-center gap-2 border-t p-3 text-sm text-muted-foreground">
           {conversation.archived ? (
             <>
-              <Archive className="size-4" /> Discussion archivée : lecture
-              seule.
+              <Archive className="size-4" />
+              {/* The only way a DM is archived: the other person left. */}
+              {conversation.kind === "direct"
+                ? "Cette personne a supprimé son compte : discussion en lecture seule."
+                : "Discussion archivée : lecture seule."}
             </>
           ) : (
             <>
