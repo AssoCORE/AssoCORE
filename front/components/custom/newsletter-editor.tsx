@@ -16,8 +16,8 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useState } from "react";
-
 import { useAuth } from "@/components/auth/AuthProvider";
+import { DateTimeInput } from "@/components/custom/date-time-input";
 import { MarkdownEditor } from "@/components/custom/markdown-editor";
 import { NewsletterStatusBadge } from "@/components/custom/newsletter-list";
 import {
@@ -592,12 +592,7 @@ export function NewsletterEditor({
           </DialogHeader>
           <div className="grid gap-1.5">
             <Label htmlFor={ids.when}>Date et heure</Label>
-            <Input
-              id={ids.when}
-              type="datetime-local"
-              value={when}
-              onChange={(e) => setWhen(e.target.value)}
-            />
+            <DateTimeInput id={ids.when} value={when} onChange={setWhen} />
           </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">

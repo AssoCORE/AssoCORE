@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 
+import { DateTimeInput } from "@/components/custom/date-time-input";
 import { eurosToCents } from "@/components/custom/expense-sheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -180,7 +181,10 @@ function EventForm({
                   Début
                 </FormLabel>
                 <FormControl>
-                  <Input type="datetime-local" {...field} />
+                  <DateTimeInput
+                    value={field.value}
+                    onChange={field.onChange}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -195,7 +199,10 @@ function EventForm({
                   Fin
                 </FormLabel>
                 <FormControl>
-                  <Input type="datetime-local" {...field} />
+                  <DateTimeInput
+                    value={field.value}
+                    onChange={field.onChange}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>

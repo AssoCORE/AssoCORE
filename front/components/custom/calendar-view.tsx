@@ -6,8 +6,8 @@ import { fr } from "date-fns/locale";
 import { BellRing, CalendarPlus, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
-
 import { useAuth } from "@/components/auth/AuthProvider";
+import { DateTimeInput } from "@/components/custom/date-time-input";
 import { EventFormSheet } from "@/components/custom/event-form-sheet";
 import { EventListItem } from "@/components/custom/event-list-item";
 import { MiniCalendar } from "@/components/custom/mini-calendar";
@@ -322,7 +322,10 @@ function ReminderForm({ day, onDone }: { day?: Date; onDone: () => void }) {
                   Date
                 </FormLabel>
                 <FormControl>
-                  <Input type="datetime-local" {...field} />
+                  <DateTimeInput
+                    value={field.value}
+                    onChange={field.onChange}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>

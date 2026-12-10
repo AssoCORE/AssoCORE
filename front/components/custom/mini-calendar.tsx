@@ -8,6 +8,7 @@ import {
   format,
   isSameDay,
   isSameMonth,
+  isToday,
   startOfMonth,
   startOfWeek,
   subMonths,
@@ -36,11 +37,14 @@ export function MiniCalendar({
   markedDays = [],
   onSelectDay,
   selectedDay,
+  compact = false,
 }: {
   initialMonth?: Date;
   markedDays?: MarkedDay[];
   onSelectDay?: (day: Date) => void;
   selectedDay?: Date;
+  /** The date picker's size: a smaller title, tighter rows. */
+  compact?: boolean;
 }) {
   const [month, setMonth] = useState<Date>(startOfMonth(initialMonth));
 
@@ -65,8 +69,20 @@ export function MiniCalendar({
         >
           <ChevronLeft className="size-6" />
         </Button>
-        <h2 className="text-2xl font-bold uppercase tracking-wide text-primary">
-          {format(month, "MMMM", { locale: fr })}
+        <h2
+          className={cn(
+            "font-bold uppercase tracking-wide text-primary",
+            compact ? "text-sm" : "text-2xl"
+          )}
+        >
+          {format(
+            month,
+            // The year only when it isn't this one.
+            month.getFullYear() === new Date().getFullYear()
+              ? "MMMM"
+              : "MMMM yyyy",
+            { locale: fr }
+          )}
         </h2>
         <Button
           type="button"
@@ -86,7 +102,7 @@ export function MiniCalendar({
         ))}
       </div>
 
-      <div className="grid grid-cols-7 gap-y-3">
+      <div className={cn("grid grid-cols-7", compact ? "gap-y-1" : "gap-y-3")}>
         {days.map((day) => {
           const inMonth = isSameMonth(day, month);
           const marked = markedDays.find((m) => isSameDay(m.date, day));
@@ -99,13 +115,18 @@ export function MiniCalendar({
               className={cn(
                 "mx-auto flex size-9 items-center justify-center rounded-md text-sm tabular-nums transition",
                 inMonth ? "text-foreground" : "text-muted-foreground/50",
+                isToday(day) && "ring-1 ring-primary font-semibold",
                 selected && "bg-primary/10 font-semibold text-primary",
                 marked && "underline decoration-2 underline-offset-4",
                 marked && toneClass[marked.tone],
                 "hover:bg-primary/5"
               )}
             >
-              {format(day, "dd")}
+              <span className="sr-only">
+                {format(day, "EEEE d MMMM yyyy", { locale: fr })}
+                {isToday(day) && ", aujourd’hui"}
+              </span>
+              <span aria-hidden>{format(day, "dd")}</span>
             </button>
           );
         })}

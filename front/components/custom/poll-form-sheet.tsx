@@ -3,6 +3,7 @@
 import { Plus, TriangleAlert, X } from "lucide-react";
 import { useId, useState } from "react";
 
+import { DateTimeInput } from "@/components/custom/date-time-input";
 import { modeInfo } from "@/components/custom/poll-card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -58,7 +59,7 @@ const visibilityLabel: Record<PollResultsVisibility, string> = {
   after_close: "À la clôture",
 };
 
-/** `datetime-local` wants "YYYY-MM-DDTHH:mm" in local time. */
+/** The date picker wants "YYYY-MM-DDTHH:mm" in local time. */
 function toLocalInput(iso: string | null) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -370,12 +371,12 @@ function PollForm({
               (facultatif)
             </span>
           </Label>
-          <Input
+          <DateTimeInput
             id={ids.close}
-            type="datetime-local"
             value={closesAt}
-            onChange={(e) => setClosesAt(e.target.value)}
-            className="w-60"
+            onChange={setClosesAt}
+            defaultTime="23:59"
+            clearable
           />
         </div>
 
