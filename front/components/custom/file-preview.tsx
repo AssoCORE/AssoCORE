@@ -5,10 +5,12 @@ import {
   ExternalLink,
   File,
   FileArchive,
+  FileAudio,
   FileImage,
   FileSpreadsheet,
   FileText,
   FileType,
+  FileVideo,
   Folder,
   Presentation,
 } from "lucide-react";
@@ -37,9 +39,15 @@ const isMarkdown = (n: StorageNode) =>
   n.mime_type === "text/markdown" || /\.md$/i.test(n.name);
 
 export const VIEWER_MAX_BYTES = 20 * 1024 * 1024;
+// Played as they stream, whatever their size: the download route takes ranges.
+const VIDEO = /^video\/(mp4|webm|ogg)$/;
+const AUDIO = /^audio\/(mpeg|ogg|wav|webm|mp4|x-m4a|flac)$/;
 
 export function previewKind(n: StorageNode) {
-  if (n.is_dir || n.size > VIEWER_MAX_BYTES) return null;
+  if (n.is_dir) return null;
+  if (VIDEO.test(n.mime_type)) return "video" as const;
+  if (AUDIO.test(n.mime_type)) return "audio" as const;
+  if (n.size > VIEWER_MAX_BYTES) return null;
   if (n.mime_type === "application/pdf") return "pdf" as const;
   if (IMAGE.test(n.mime_type)) return "image" as const;
   if (isMarkdown(n)) return "markdown" as const;
@@ -62,17 +70,21 @@ export function FileKindIcon({
     ? Folder
     : IMAGE.test(node.mime_type) || node.mime_type.startsWith("image/")
       ? FileImage
-      : node.mime_type === "application/pdf"
-        ? FileType
-        : /\.(xlsx?|ods|csv)$/.test(name)
-          ? FileSpreadsheet
-          : /\.(pptx?|odp)$/.test(name)
-            ? Presentation
-            : /\.(zip|tar|gz|7z|rar)$/.test(name)
-              ? FileArchive
-              : /\.(docx?|odt|txt|md)$/.test(name)
-                ? FileText
-                : File;
+      : node.mime_type.startsWith("video/")
+        ? FileVideo
+        : node.mime_type.startsWith("audio/")
+          ? FileAudio
+          : node.mime_type === "application/pdf"
+            ? FileType
+            : /\.(xlsx?|ods|csv)$/.test(name)
+              ? FileSpreadsheet
+              : /\.(pptx?|odp)$/.test(name)
+                ? Presentation
+                : /\.(zip|tar|gz|7z|rar)$/.test(name)
+                  ? FileArchive
+                  : /\.(docx?|odt|txt|md)$/.test(name)
+                    ? FileText
+                    : File;
   return <Icon className={className} />;
 }
 
@@ -142,6 +154,49 @@ export function FilePreviewDialog({
 }
 
 function PreviewBody({ node }: { node: StorageNode }) {
+  const kind = previewKind(node);
+  if (kind === "video" || kind === "audio")
+    return <MediaBody node={node} kind={kind} />;
+  return <DocumentBody node={node} />;
+}
+
+/** Streamed from the download route, which the media element seeks in. */
+function MediaBody({
+  node,
+  kind,
+}: {
+  node: StorageNode;
+  kind: "video" | "audio";
+}) {
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="truncate pr-6">{node.name}</DialogTitle>
+        <DialogDescription>{formatBytes(node.size)}</DialogDescription>
+      </DialogHeader>
+      {kind === "video" ? (
+        // biome-ignore lint/a11y/useMediaCaption: members' own videos have no captions file
+        <video
+          src={downloadUrl(node.path)}
+          controls
+          autoPlay
+          className="max-h-[70vh] w-full rounded-md bg-black"
+        />
+      ) : (
+        // biome-ignore lint/a11y/useMediaCaption: members' own recordings have no captions file
+        <audio src={downloadUrl(node.path)} controls className="w-full" />
+      )}
+      <Button asChild variant="outline" className="self-end">
+        <a href={downloadUrl(node.path)}>
+          <Download />
+          Télécharger
+        </a>
+      </Button>
+    </>
+  );
+}
+
+function DocumentBody({ node }: { node: StorageNode }) {
   const kind = previewKind(node);
   const [state, setState] = useState<
     | { status: "loading" }

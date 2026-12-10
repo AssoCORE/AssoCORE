@@ -1,16 +1,21 @@
 "use client";
 
 import {
+  ChevronDown,
   ChevronLeft,
   Copy,
   Download,
   Eye,
   FilePen,
+  FilePlus,
+  FileSpreadsheet,
+  FileText,
   FolderInput,
   FolderPlus,
   Lock,
   MoreHorizontal,
   Pencil,
+  Presentation,
   Star,
   StarOff,
   Trash2,
@@ -49,8 +54,10 @@ import { useUrlSearch } from "@/hooks/use-url-search";
 import {
   copyStorageNode,
   createFolder,
+  createOfficeFile,
   deleteStorageNode,
   moveStorageNode,
+  type OfficeKind,
   setFavourite,
 } from "@/lib/actions";
 import type { ActionResult } from "@/lib/api";
@@ -67,6 +74,23 @@ function parentOf(path: string) {
 }
 
 const join = (...parts: string[]) => parts.map(trim).filter(Boolean).join("/");
+
+const downloadUrl = (path: string) =>
+  `/api/storage/download?${new URLSearchParams({ path })}`;
+
+// What "Nouveau" creates, opened in Nextcloud Office right away.
+const OFFICE_KINDS: Record<
+  OfficeKind,
+  { label: string; noun: string; Icon: typeof FileText }
+> = {
+  document: { label: "Document texte", noun: "document", Icon: FileText },
+  spreadsheet: { label: "Classeur", noun: "classeur", Icon: FileSpreadsheet },
+  presentation: {
+    label: "Présentation",
+    noun: "fichier de présentation",
+    Icon: Presentation,
+  },
+};
 
 export function FilesView({
   view,
@@ -99,6 +123,29 @@ export function FilesView({
     startTransition(async () => {
       const res = await action();
       if (!res.ok) setActionError(res.error);
+    });
+  }
+
+  /** A folder opens, a document goes to Office, a picture or a PDF to the
+   * preview; anything else downloads. */
+  function open(row: StorageNode) {
+    if (row.is_dir)
+      router.push(`/file?${new URLSearchParams({ path: trim(row.path) })}`);
+    else if (OFFICE_EXTENSIONS.test(row.name)) setOfficeNode(row);
+    else if (previewKind(row)) setPreviewing(row);
+    else window.location.assign(downloadUrl(row.path));
+  }
+
+  function onNewOffice(kind: OfficeKind) {
+    const name = window
+      .prompt(`Nom du nouveau ${OFFICE_KINDS[kind].noun}`)
+      ?.trim();
+    if (!name) return;
+    setActionError(null);
+    startTransition(async () => {
+      const res = await createOfficeFile(trim(path), name, kind);
+      if (!res.ok) return setActionError(res.error);
+      setOfficeNode(res.data);
     });
   }
 
@@ -191,11 +238,11 @@ export function FilesView({
             >
               {row.name}
             </Link>
-          ) : previewKind(row) ? (
+          ) : OFFICE_EXTENSIONS.test(row.name) || previewKind(row) ? (
             <button
               type="button"
               className="truncate text-left hover:underline"
-              onClick={() => setPreviewing(row)}
+              onClick={() => open(row)}
             >
               {row.name}
             </button>
@@ -235,9 +282,7 @@ export function FilesView({
             )}
             {!row.is_dir && (
               <DropdownMenuItem asChild>
-                <a
-                  href={`/api/storage/download?${new URLSearchParams({ path: row.path })}`}
-                >
+                <a href={downloadUrl(row.path)}>
                   <Download className="mr-2 size-4" />
                   Télécharger
                 </a>
@@ -384,15 +429,40 @@ export function FilesView({
                     <Upload />
                     Importer
                   </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={onNewFolder}
-                    disabled={pending || readOnly}
-                  >
-                    <FolderPlus />
-                    Nouveau dossier
-                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={pending || readOnly}
+                      >
+                        <FilePlus />
+                        Nouveau
+                        <ChevronDown />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={onNewFolder}>
+                        <FolderPlus className="mr-2 size-4" />
+                        Dossier
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      {(Object.keys(OFFICE_KINDS) as OfficeKind[]).map(
+                        (kind) => {
+                          const { label, Icon } = OFFICE_KINDS[kind];
+                          return (
+                            <DropdownMenuItem
+                              key={kind}
+                              onSelect={() => onNewOffice(kind)}
+                            >
+                              <Icon className="mr-2 size-4" />
+                              {label}
+                            </DropdownMenuItem>
+                          );
+                        }
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               )}
             </div>
@@ -420,6 +490,7 @@ export function FilesView({
                   data={list}
                   rowKey={(r) => r.file_id || r.path}
                   emptyMessage="Aucun fichier."
+                  onRowOpen={open}
                 />
               )}
             </div>

@@ -427,6 +427,24 @@ export async function findNotification(
 }
 
 /** Nextcloud Office: an editor to embed (`embed`) or a link for a new tab (`tab`). */
+export type OfficeKind = "document" | "spreadsheet" | "presentation";
+
+/** An empty file from Nextcloud's template, in Office's format (.docx…). */
+export async function createOfficeFile(
+  dir: string,
+  name: string,
+  kind: OfficeKind
+) {
+  return runWith(
+    () =>
+      apiJson<StorageNode>(
+        "/storage/office/new",
+        json("POST", { dir, name, kind })
+      ),
+    "/file"
+  );
+}
+
 export type OfficeOpen =
   | {
       mode: "embed";
