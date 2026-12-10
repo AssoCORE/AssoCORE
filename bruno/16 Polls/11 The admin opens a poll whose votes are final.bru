@@ -1,0 +1,37 @@
+meta {
+  name: The admin opens a poll whose votes are final
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/poll/
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "question": "Who brings the drinks?",
+    "options": ["Alice's team", "Bob's team"],
+    "mode": "hidden",
+    "allow_vote_change": false
+  }
+}
+
+script:post-response {
+  bru.setVar("finalPollId", res.body.id);
+  bru.setVar("finalFirstId", res.body.options[0].id);
+  bru.setVar("finalSecondId", res.body.options[1].id);
+}
+
+tests {
+  test("votes can't change", function () {
+    expect(res.status).to.equal(201);
+    expect(res.body.allow_vote_change).to.equal(false);
+  });
+}
+
+docs {
+  `allow_vote_change` (default `true`) lets the creator make `public` and `hidden` votes final. `anonymous` votes are always final.
+}

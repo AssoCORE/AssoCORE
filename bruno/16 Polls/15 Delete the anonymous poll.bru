@@ -1,0 +1,17 @@
+meta {
+  name: Delete the anonymous poll
+  type: http
+  seq: 15
+}
+
+delete {
+  url: {{baseUrl}}/poll/{{anonPollId}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("answers 204", function () {
+    expect(res.status).to.equal(204);
+  });
+}
