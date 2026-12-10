@@ -251,7 +251,8 @@ export function AppSidebar({
             <SidebarMenuButton
               asChild
               tooltip="Se déconnecter"
-              className="text-brand-red hover:bg-white/5 hover:text-brand-red"
+              // brand-red reads at 4.3:1 on the navy sidebar; red-400 at 5.7:1.
+              className="text-red-400 hover:bg-white/5 hover:text-red-400"
             >
               <button
                 type="button"
