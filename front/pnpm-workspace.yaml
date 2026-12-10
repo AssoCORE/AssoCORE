@@ -4,15 +4,8 @@
 # with a "set this to true or false" placeholder. Don't prune this list by
 # checking package.json.
 allowBuilds:
-  # Pulled in by swagger-ui-react (#214). scarf is install-time telemetry: never
-  # run it. The native tree-sitter builds aren't used by the browser bundle.
-  "@scarf/scarf": false
-  "@tree-sitter-grammars/tree-sitter-yaml": false
-  core-js-pure: false
   msw: false
   sharp: false
-  tree-sitter: false
-  tree-sitter-json: false
   unrs-resolver: false
 ignoredBuiltDependencies:
   - sharp

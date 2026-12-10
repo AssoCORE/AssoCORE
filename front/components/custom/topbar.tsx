@@ -54,7 +54,6 @@ const segmentLabel: Record<string, string> = {
   adminUser: "Gestion des adhérents",
   adminStorage: "Stockage",
   admin: "Administration",
-  "api-docs": "Documentation API",
   settings: "Paramètres",
   budget: "Budget",
   payments: "Paiements",

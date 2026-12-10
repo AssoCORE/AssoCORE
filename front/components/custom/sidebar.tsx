@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  BookOpen,
   Calendar,
   ChevronDown,
   CreditCard,
@@ -86,7 +85,6 @@ const adminItems: NavItem[] = [
   { label: "Gestion des adhérents", href: "/adminUser", icon: Users },
   { label: "Stockage", href: "/adminStorage", icon: Folder },
   { label: "Paramètres", href: "/settings", icon: Settings },
-  { label: "Documentation API", href: "/admin/api-docs", icon: BookOpen },
 ];
 
 // Treasurer or admin (#271); F11, F12 and F10 add their pages here.
