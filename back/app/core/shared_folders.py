@@ -218,11 +218,42 @@ async def _create(session: AsyncSession, folder, nc: AsyncNextcloud) -> dict | N
         set_committed_value(folder, "nc_folder_id", row.nc_folder_id)
         await session.commit()  # releases the lock
         return await _folder_state(nc, row.nc_folder_id)
+    state = await _unclaimed_namesake(session, folder, nc)
+    if state is not None:
+        folder.nc_folder_id = state["id"]
+        await session.commit()
+        log.info("Shared folder %d took over its Team folder in Nextcloud", folder.id)
+        return state
     state = await nc.ocs("POST", FOLDERS_API, json={"mountpoint": folder.name})
     folder.nc_folder_id = state["id"]
     await session.commit()
     log.info("Created shared folder %d in Nextcloud", folder.id)
     return state
+
+
+async def _unclaimed_namesake(
+    session: AsyncSession, folder, nc: AsyncNextcloud
+) -> dict | None:
+    """The Team folder already named like `folder` that no row points to, if any.
+
+    Nextcloud refuses a second folder with the same mount point (400), so one left
+    without its row's ID would block the creation for good: after the database was
+    restored or reset while Nextcloud's data was kept, or a crash between the
+    creation and the commit of its ID (#415). The push that follows repairs its
+    groups, quota and ACL like any drift.
+    """
+    from app.db.models import SharedFolder
+
+    listed = await nc.ocs("GET", FOLDERS_API)
+    # PHP encodes an empty array as a JSON list, a filled one as an object.
+    for state in listed.values() if isinstance(listed, dict) else listed:
+        if state["mount_point"] != folder.name:
+            continue
+        claimed = await session.scalar(
+            select(SharedFolder.id).where(SharedFolder.nc_folder_id == state["id"])
+        )
+        return None if claimed is not None else state
+    return None
 
 
 async def push_folder(session: AsyncSession, folder) -> int:

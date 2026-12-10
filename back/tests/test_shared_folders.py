@@ -56,7 +56,13 @@ class FakeTeamFolders:
         parts = path.removeprefix(sf.FOLDERS_API).strip("/").split("/")
         if method != "GET":
             self.writes += 1
+        if parts == [""] and method == "GET":
+            return {str(i): dict(f) for i, f in self.folders.items()} or []
         if parts == [""]:
+            if any(
+                f["mount_point"] == json["mountpoint"] for f in self.folders.values()
+            ):
+                raise NextcloudException(400, "Mount point already exists")
             folder = {
                 "id": self.next_id,
                 "mount_point": json["mountpoint"],
@@ -533,6 +539,35 @@ async def test_a_replacement_the_other_replica_made_is_kept(db_session, nc):
 
     assert folder.nc_folder_id == theirs
     assert list(nc.fake.folders) == [theirs]
+
+
+async def test_a_team_folder_left_without_its_id_is_taken_over(db_session, nc):
+    # The database lost the ID (restored, reset, or a crash before the commit)
+    # while Nextcloud kept the folder: creating it again would answer 400 (#415).
+    folder = await _folder(db_session, "Tous", member="read")
+    await sf.push_folder(db_session, folder)
+    kept = folder.nc_folder_id
+    nc.fake.folders[kept]["groups"] = {"intruders": 31}
+    folder.nc_folder_id = None
+    await db_session.commit()
+
+    await sf.push_folder(db_session, folder)
+
+    assert folder.nc_folder_id == kept
+    assert list(nc.fake.folders) == [kept]
+    assert nc.fake.folders[kept]["groups"] == {"assocore-member": 1}
+
+
+async def test_a_namesake_another_row_points_to_is_not_taken(db_session, nc):
+    # Renamed in Nextcloud by hand to another folder's name: not ours to take.
+    staff = await _folder(db_session, "Staff", staff="write")
+    await sf.push_folder(db_session, staff)
+    nc.fake.folders[staff.nc_folder_id]["mount_point"] = "Tous"
+    tous = await _folder(db_session, "Tous", member="read")
+
+    with pytest.raises(NextcloudException):
+        await sf.push_folder(db_session, tous)
+    assert tous.nc_folder_id is None
 
 
 async def test_seeding_tolerates_the_other_replica_seeding_first(db_session):
