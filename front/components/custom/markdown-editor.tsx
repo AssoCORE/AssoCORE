@@ -1,7 +1,5 @@
 "use client";
 
-import "@mdxeditor/editor/style.css";
-
 import dynamic from "next/dynamic";
 
 import { Skeleton } from "@/components/ui/skeleton";

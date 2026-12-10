@@ -1,5 +1,9 @@
 "use client";
 
+// Here rather than in the wrapper: the stylesheet then comes with the editor's
+// chunk, instead of blocking the first paint of every page with a composer.
+import "@mdxeditor/editor/style.css";
+
 import {
   BlockTypeSelect,
   BoldItalicUnderlineToggles,
