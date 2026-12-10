@@ -226,13 +226,13 @@ Every change that adds or changes personal data updates this page in the same pu
 | **Purpose** | Organise the association's events: who comes, who helps, who was there |
 | **Lawful basis** | Performance of the membership agreement (art. 6(1)(b)) |
 | **People concerned** | Members who register, members assigned as event staff, attendees checked in, and the event's creator |
-| **Data** | Per event: creator ID, its staff. Per member: registered, attended (IDs only). After the retention period, two counts per event |
+| **Data** | Per event: creator ID, its staff, and an optional photo, which may show people (the form reminds the organiser to ask their consent), re-encoded without its metadata (location included). Per member: registered, attended (IDs only). After the retention period, two counts per event |
 | **Recipients** | Every member: each event's counts, its staff (name and username), and their own status. The event's organisers (its staff, its creator, the `staff` role, admins): the registrants' names, usernames and check-in, also as CSV, never their email or phone. On a paid event, the organisers and the treasurers also see who bought a ticket, how they paid and any refund (`GET /event/{id}/tickets`) |
 | **Processors** | None |
-| **Retention** | Registrations and attendance: 24 months after the event by default (`event_retention_months`), then deleted daily by `purge_event_attendance`, keeping only the counts (`event_stats`). Staff assignments: with the event |
+| **Retention** | Registrations and attendance: 24 months after the event by default (`event_retention_months`), then deleted daily by `purge_event_attendance`, keeping only the counts (`event_stats`). Staff assignments and the photo: with the event, or until the organiser removes or replaces the photo |
 | **Export** | `events`: the events the member created, registered for, staffed and attended |
 | **Erasure** | The member's registrations, staff duties and attendance are deleted. Events they created stay, with the creator removed |
-| **Where** | `events`, `event_registrations`, `event_staff`, `event_attendances`, `event_stats` tables, `back/app/routes/events.py`. Paid events: `event_prices` (no personal data), the ticket payments under *Payments*, `payment_refunds` (a payment ID per refund still to make, deleted once made), `back/app/core/tickets.py`, `back/app/core/refunds.py`, `back/app/routes/tickets.py` |
+| **Where** | `events`, `event_registrations`, `event_staff`, `event_attendances`, `event_stats` tables, `back/app/routes/events.py`; photos in the admin Nextcloud under `AssoCORE/Events/<event>/`. Paid events: `event_prices` (no personal data), the ticket payments under *Payments*, `payment_refunds` (a payment ID per refund still to make, deleted once made), `back/app/core/tickets.py`, `back/app/core/refunds.py`, `back/app/routes/tickets.py` |
 
 ### Member directory
 

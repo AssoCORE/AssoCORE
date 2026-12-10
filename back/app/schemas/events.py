@@ -14,12 +14,16 @@ class EventOut(BaseSchema):
     description: str | None
     start_date: datetime
     end_date: datetime
-    registrations_limits: int
+    # None: no limit on registrations.
+    registrations_limits: int | None
     creator_id: int | None
     registered_count: int
     attended_count: int
-    spots_left: int
+    # None when there is no limit.
+    spots_left: int | None
     is_full: bool
+    # Changes with each new picture (for the browser cache); None without one.
+    photo_version: str | None
     # A paid event's ticket price; None when it is free.
     price_cents: int | None = None
     # The caller's own status.

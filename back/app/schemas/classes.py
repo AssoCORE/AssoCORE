@@ -302,7 +302,8 @@ class EventCreate(BaseSchema):
     description: str | None = None
     start_date: datetime
     end_date: datetime
-    registrations_limits: int = Field(..., gt=0)
+    # None: no limit.
+    registrations_limits: int | None = Field(None, gt=0)
 
     @field_validator("end_date")
     @classmethod
