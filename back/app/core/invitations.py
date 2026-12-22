@@ -81,7 +81,7 @@ async def send_invitation(
     invitation_id: int, email: str, token: str, inviter_firstname: str | None
 ) -> None:
     """Email the invitation link. Runs after the response (`BackgroundTasks`)."""
-    link = f"{FRONTEND_URL}/invitation?token={token}"
+    link = f"{FRONTEND_URL}/invitation/{token}"
     who = inviter_firstname or "The association"
     body = (
         f"Hello,\n\n"
