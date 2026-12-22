@@ -33,7 +33,7 @@ def outbox():
 
 
 def _token(mail: dict) -> str:
-    return re.search(r"token=([\w-]+)", mail["body"]).group(1)
+    return re.search(r"(?:token=|/invitation/)([\w-]+)", mail["body"]).group(1)
 
 
 def _email(prefix: str = "invitee") -> str:
@@ -90,6 +90,7 @@ async def test_staff_invites_and_the_invitee_joins(client, db_session, outbox):
     assert "token" not in str(inv)
     assert [m["to"] for m in outbox] == [email]
     token = _token(outbox[0])
+    assert f"/invitation/{token}\n" in outbox[0]["body"]  # the front's route
 
     shown = await client.get(f"/public/invitation/{token}")
     assert shown.status_code == 200
