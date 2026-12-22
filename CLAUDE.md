@@ -27,6 +27,8 @@ It processes members' personal data, so GDPR applies to every change (see the la
   service forwards Stripe's webhooks, the only thing that confirms a payment. Events sent while it was down are
   lost: `docker compose exec stripe stripe events resend <evt_id>` replays one. Dashboard steps: the docs'
   Stripe setup guide.
+- On a Windows host the dev front container misses edits made from Windows (no file events across the bind
+  mount), so it keeps serving the old code: `docker compose restart frontend` after editing.
 
 ## Done means green
 

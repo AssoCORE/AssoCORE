@@ -918,7 +918,7 @@ async def _erase_messaging(session: AsyncSession, user) -> None:
     """The user's messages lose their content at once and show "message
     supprimé" from "Utilisateur supprimé". They leave every conversation: groups
     they owned pass to the longest-standing member, empty groups go. DMs stay for
-    the other person."""
+    the other person, read-only."""
     mine = select(Message.id).where(Message.sender_id == user.id)
     await session.execute(
         delete(MessageRevision).where(MessageRevision.message_id.in_(mine))
@@ -974,6 +974,21 @@ async def _erase_messaging(session: AsyncSession, user) -> None:
     for conv_id in owned:
         if await promote_successor(session, conv_id, user.id) is None:
             empty.append(conv_id)
+    # A DM keeps its history for the other person, but no one is left to read
+    # a new message: it becomes read-only.
+    await session.execute(
+        update(Conversation)
+        .where(
+            Conversation.kind == "direct",
+            Conversation.archived_at.is_(None),
+            Conversation.id.in_(
+                select(ConversationMember.conversation_id).where(
+                    ConversationMember.user_id == user.id
+                )
+            ),
+        )
+        .values(archived_at=now)
+    )
     await session.execute(
         delete(ConversationMember).where(ConversationMember.user_id == user.id)
     )

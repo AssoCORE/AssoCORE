@@ -50,6 +50,7 @@ from app.schemas.inventory import (
     LoanOut,
     LoanStatus,
     MovementIn,
+    MoveIn,
     MovementOut,
     ReturnIn,
 )
@@ -557,6 +558,74 @@ async def add_movement(
     log.info("User %d moved stock of item %d", current_user.id, item_id)
     await session.refresh(item)
     return await _item_out(session, item, current_user, with_movements=True)
+
+
+@router.delete(
+    "/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete an item and its history (managers); archive it to keep them",
+)
+async def delete_item(
+    item_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(manager),
+):
+    item = await rules.locked_item(session, item_id)
+    if item is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
+    if await rules.held(session, item.id, *rules.OPEN):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail="Some loans of it are still open"
+        )
+    photo = item.photo_path
+    await session.delete(item)
+    await session.commit()
+    if photo:
+        try:
+            await app_files.remove(photo)
+        except Exception:
+            log.warning("Could not remove the photo of item %d", item_id)
+    log.info("User %d deleted inventory item %d", current_user.id, item_id)
+
+
+@router.post(
+    "/{item_id}/move",
+    response_model=ItemOut,
+    summary="Move units to another place (managers); returns the item that holds them",
+)
+async def move_item(
+    item_id: int,
+    body: MoveIn,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(manager),
+):
+    await _item(session, item_id)
+    item = await rules.locked_item(session, item_id)
+    if item.archived:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="This item is archived")
+    try:
+        target = await rules.move_stock(
+            session,
+            item,
+            quantity=body.quantity,
+            location=body.location,
+            user_id=current_user.id,
+        )
+    except rules.InventoryError as e:
+        await session.rollback()
+        raise _error(e)
+    # Availability changes on both sides, so do both alerts.
+    alert_source = target is not item and await rules.check_low_stock(session, item)
+    alert_target = await rules.check_low_stock(session, target)
+    ids = (item.id, item.name), (target.id, target.name)
+    await session.commit()
+    if alert_source:
+        await rules.send_low_stock(session, *ids[0])
+    if alert_target:
+        await rules.send_low_stock(session, *ids[1])
+    log.info("User %d moved item %d to item %d", current_user.id, ids[0][0], ids[1][0])
+    await session.refresh(target)
+    return await _item_out(session, target, current_user, with_movements=True)
 
 
 @router.post(

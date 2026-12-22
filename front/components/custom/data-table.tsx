@@ -23,6 +23,8 @@ type Props<T> = {
   rowKey: (row: T) => string;
   emptyMessage?: ReactNode;
   className?: string;
+  /** Opening a row: double-click, or Enter once it has focus. */
+  onRowOpen?: (row: T) => void;
 };
 
 export function DataTable<T>({
@@ -31,6 +33,7 @@ export function DataTable<T>({
   rowKey,
   emptyMessage = "Aucun résultat",
   className,
+  onRowOpen,
 }: Props<T>) {
   return (
     <div className={cn("w-full overflow-hidden rounded-md", className)}>
@@ -56,7 +59,26 @@ export function DataTable<T>({
             </TableRow>
           )}
           {data.map((row) => (
-            <TableRow key={rowKey(row)}>
+            <TableRow
+              key={rowKey(row)}
+              className={onRowOpen && "cursor-default select-none"}
+              tabIndex={onRowOpen ? 0 : undefined}
+              onDoubleClick={
+                onRowOpen &&
+                ((e) => {
+                  // Not from a button or menu inside the row.
+                  if (!(e.target as HTMLElement).closest("button, a"))
+                    onRowOpen(row);
+                })
+              }
+              onKeyDown={
+                onRowOpen &&
+                ((e) => {
+                  if (e.key === "Enter" && e.target === e.currentTarget)
+                    onRowOpen(row);
+                })
+              }
+            >
               {columns.map((col) => (
                 <TableCell key={col.key} className={col.className}>
                   {col.render(row)}

@@ -422,10 +422,11 @@ async def test_reactions_count_once_per_person_and_show_who(client, db_session):
         await client.put(f"{url}/❤", headers=member)
     ).status_code == 204  # no variation selector
     await client.put(f"{url}/👍", headers=staff)
+    assert (await client.put(f"{url}/👎", headers=staff)).status_code == 204
     assert (await client.put(f"{url}/💩", headers=member)).status_code == 422
 
     seen = (await client.get(f"/feed/{post['id']}", headers=member)).json()
-    assert seen["reactions"] == {"👍": 2, "❤️": 1}
+    assert seen["reactions"] == {"👍": 2, "👎": 1, "❤️": 1}
     assert sorted(seen["my_reactions"]) == sorted(["👍", "❤️"])
     who = (await client.get(f"{url}/❤️", headers=staff)).json()
     assert [m["id"] for m in who["items"]] == [reactor["id"]]

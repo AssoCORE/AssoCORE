@@ -45,6 +45,7 @@
   --color-role-admin: var(--role-admin);
   --color-role-tresorier: var(--role-tresorier);
   --color-role-president: var(--role-president);
+  --color-role-communication: var(--role-communication);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -67,6 +68,7 @@
   --role-admin: oklch(0.637 0.237 25.331);
   --role-tresorier: oklch(0.55 0.15 60);
   --role-president: oklch(0.55 0.22 300);
+  --role-communication: oklch(0.55 0.14 210);
 
   /* App surface: very light gray-green (from mockups) */
   --background: oklch(0.965 0.008 170);
@@ -77,7 +79,10 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.18 0.02 240);
 
-  --primary: var(--brand-green);
+  /* White on the brand green is 2.5:1: on light surfaces the primary is a
+     darker green, 5.4:1 with white (WCAG AA). Dark mode keeps the brand green,
+     under navy text. */
+  --primary: oklch(0.508 0.118 165.612);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.96 0.005 170);
   --secondary-foreground: oklch(0.24 0.03 240);
@@ -96,11 +101,12 @@
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.637 0.237 25.331);
 
-  /* Sidebar is always dark navy per mockups, even in light mode */
+  /* Sidebar is always dark navy per mockups, even in light mode: it keeps the
+     brand green (sidebar-primary), which the darker primary can't match there. */
   --sidebar: var(--brand-navy);
   --sidebar-foreground: oklch(0.92 0.005 200);
   --sidebar-primary: var(--brand-green);
-  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-primary-foreground: oklch(0.14 0.02 240);
   --sidebar-accent: oklch(0.3 0.03 240);
   --sidebar-accent-foreground: oklch(0.98 0 0);
   --sidebar-border: oklch(1 0 0 / 8%);
@@ -138,7 +144,7 @@
   --sidebar: oklch(0.14 0.02 240);
   --sidebar-foreground: oklch(0.92 0.005 200);
   --sidebar-primary: var(--brand-green);
-  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-primary-foreground: oklch(0.14 0.02 240);
   --sidebar-accent: oklch(0.26 0.03 240);
   --sidebar-accent-foreground: oklch(0.98 0 0);
   --sidebar-border: oklch(1 0 0 / 8%);
@@ -157,8 +163,87 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* The system's highlight can be white on a dark page (GTK dark themes):
+     the same blue in both themes keeps selected text readable. */
+  ::selection {
+    background-color: oklch(0.62 0.19 255 / 0.45);
+    color: inherit;
+  }
+  /* A 1px caret in the text's colour is easy to lose, in dark mode above all. */
+  input,
+  textarea,
+  [contenteditable="true"] {
+    caret-color: var(--primary);
+  }
   #__next {
     min-height: 100svh;
     width: 100%;
   }
+}
+
+/* Honour the system setting: skeletons, sheets and dialogs stop animating. */
+/* biome-ignore-start lint/complexity/noImportantStyles: has to beat the utility classes that animate */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: has to beat the utility classes that animate */
+
+/* MDXEditor (posts, newsletters): its colours follow the app's theme, light and
+   dark, in the editor and in its menus and dialogs. Doubled selectors outrank
+   its own `._editorRoot_*` rules, whichever stylesheet loads last. */
+.mdxeditor.mdxeditor,
+[class*="_editorRoot_"][class*="_editorRoot_"] {
+  --basePageBg: var(--popover);
+  --baseBase: var(--background);
+  --baseBgSubtle: var(--muted);
+  --baseBg: var(--muted);
+  --baseBgHover: var(--accent);
+  --baseBgActive: var(--accent);
+  --baseLine: var(--border);
+  --baseBorder: var(--border);
+  --baseBorderHover: var(--ring);
+  --baseSolid: var(--muted-foreground);
+  --baseSolidHover: var(--foreground);
+  --baseText: var(--muted-foreground);
+  --baseTextContrast: var(--foreground);
+  --accentBase: var(--background);
+  --accentBgSubtle: var(--accent);
+  --accentBg: var(--accent);
+  --accentBgHover: var(--accent);
+  --accentBgActive: var(--accent);
+  --accentLine: var(--ring);
+  --accentBorder: var(--ring);
+  --accentBorderHover: var(--ring);
+  --accentSolid: var(--primary);
+  --accentSolidHover: var(--primary);
+  --accentText: var(--primary);
+  --accentTextContrast: var(--foreground);
+  color: var(--foreground);
+}
+
+/* Its Markdown view and code blocks (CodeMirror). */
+.mdxeditor .cm-editor {
+  background: transparent;
+  color: var(--foreground);
+}
+/* Line numbers mean nothing to someone writing a post. */
+.mdxeditor .cm-gutters {
+  display: none;
+}
+.mdxeditor .cm-content {
+  min-height: 10rem;
+}
+/* CodeMirror draws its own caret, black by default: lost in dark mode. */
+.mdxeditor .cm-cursor {
+  border-left: 2px solid var(--primary);
+}
+.dark .mdxeditor .cm-line span {
+  color: inherit;
 }

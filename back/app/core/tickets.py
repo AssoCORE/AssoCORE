@@ -49,6 +49,13 @@ async def lock_event(session: AsyncSession, event_id: int) -> bool:
     )
 
 
+async def is_full(session: AsyncSession, event: Event) -> bool:
+    """No seat left; never, for an event without a limit."""
+    if event.registrations_limits is None:
+        return False
+    return await seats_taken(session, event.id) >= event.registrations_limits
+
+
 async def seats_taken(session: AsyncSession, event_id: int) -> int:
     """Registrations plus ticket checkouts still open."""
     registered = await session.scalar(
@@ -112,7 +119,7 @@ async def start_checkout(session: AsyncSession, event: Event, user: User) -> str
                 # It expires on its own. Paid meanwhile, `_apply` refunds it.
                 pass
     await lock_event(session, event.id)
-    if await seats_taken(session, event.id) >= event.registrations_limits:
+    if await is_full(session, event):
         await session.rollback()
         raise payments.PaymentConflict("Event is full")
     payment = Payment(
@@ -161,7 +168,7 @@ async def _apply(session: AsyncSession, payment: Payment) -> None:
     # This payment no longer counts as a held seat (it succeeded), so a checkout
     # that held one always fits.
     event = await session.get(Event, payment.event_id)
-    if await seats_taken(session, event.id) >= event.registrations_limits:
+    if await is_full(session, event):
         await _refund_unused(session, payment, "for a full event")
         return
     await session.execute(
@@ -224,7 +231,7 @@ async def _manual(session: AsyncSession, t: payments.ManualTarget) -> payments.P
     if await is_registered(session, event.id, t.user_id):
         raise payments.PaymentConflict("Already registered")
     await lock_event(session, event.id)
-    if await seats_taken(session, event.id) >= event.registrations_limits:
+    if await is_full(session, event):
         raise payments.PaymentConflict("Event is full")
     return payments.Prepared(
         description=f"Billet — {event.title}", amount_cents=event.price.amount_cents

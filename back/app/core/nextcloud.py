@@ -3,6 +3,10 @@ import hashlib
 import hmac
 import logging
 import os
+import threading
+import time
+from collections import OrderedDict
+from http.cookiejar import CookieJar
 
 from fastapi import HTTPException, status
 from nc_py_api import AsyncNextcloud, Nextcloud
@@ -113,13 +117,43 @@ def get_async_admin_nc() -> AsyncNextcloud:
     )
 
 
+# Nextcloud checks a password when a session starts, about a second each time,
+# then trusts the session's cookie. Each member's client, and so its sessions,
+# is kept while in use rather than rebuilt per request.
+_CLIENT_IDLE = 300.0
+_CLIENT_MAX = 256
+_clients: OrderedDict[tuple[str, str], tuple[float, Nextcloud]] = OrderedDict()
+_clients_lock = threading.Lock()
+
+
 def get_user_nc(username: str, app_password: str | None = None) -> Nextcloud:
-    """Client acting as `username`, using a linked app password when one is available."""
-    return Nextcloud(
-        nextcloud_url=nc_url(),
-        nc_auth_user=username,
-        nc_auth_pass=app_password or derive_nc_password(username),
-    )
+    """Client acting as `username`, using a linked app password when one is available.
+
+    The same client comes back for the same credentials until it has been idle
+    for `_CLIENT_IDLE` seconds; a new password gets a new one."""
+    password = app_password or derive_nc_password(username)
+    key = (username, hashlib.sha256(password.encode()).hexdigest())
+    now = time.monotonic()
+    with _clients_lock:
+        hit = _clients.pop(key, None)
+        if hit is not None and now - hit[0] < _CLIENT_IDLE:
+            nc = hit[1]
+        else:
+            nc = Nextcloud(
+                nextcloud_url=nc_url(), nc_auth_user=username, nc_auth_pass=password
+            )
+        _clients[key] = (now, nc)
+        while len(_clients) > _CLIENT_MAX:
+            _clients.popitem(last=False)
+    return nc
+
+
+def dav_cookies(nc: Nextcloud):
+    """The cookies of the client's WebDAV session, so that a stream opened beside
+    it reuses that session instead of logging in again. None if unavailable."""
+    adapter = getattr(getattr(nc, "_session", None), "adapter_dav", None)
+    cookies = getattr(adapter, "cookies", None)
+    return cookies if isinstance(cookies, CookieJar) else None
 
 
 def get_async_user_nc(username: str, app_password: str | None = None) -> AsyncNextcloud:

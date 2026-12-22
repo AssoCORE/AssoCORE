@@ -190,6 +190,70 @@ async def test_photo_is_stripped(client, db_session, files):
     assert not Image.open(io.BytesIO(got.content)).getexif()
 
 
+
+async def _relocate(client, h, item, quantity, location):
+    return await client.post(
+        f"/inventory/{item['id']}/move",
+        json={"quantity": quantity, "location": location},
+        headers=h,
+    )
+
+
+async def test_moving_everything_moves_the_item(client, db_session):
+    _, staff_h, _, member_h = await _people(client, db_session)
+    item = await _item(client, staff_h, location="Local A")
+    assert (await _relocate(client, member_h, item, 3, "Local B")).status_code == 403
+
+    resp = await _relocate(client, staff_h, item, 3, "Local B")
+    assert resp.status_code == 200, resp.text
+    moved = resp.json()
+    assert (moved["id"], moved["location"], moved["quantity"]) == (item["id"], "Local B", 3)
+    assert (await _relocate(client, staff_h, item, 1, "Local B")).status_code == 422
+
+
+async def test_moving_part_goes_to_the_same_item_there_or_a_copy(client, db_session):
+    _, staff_h, _, _ = await _people(client, db_session)
+    item = await _item(client, staff_h, name="Chaise", quantity=10, location="Local A")
+
+    resp = await _relocate(client, staff_h, item, 4, "Local B")
+    assert resp.status_code == 200, resp.text
+    copy = resp.json()
+    assert copy["id"] != item["id"]
+    assert (copy["name"], copy["location"], copy["quantity"]) == ("Chaise", "Local B", 4)
+    assert [(m["delta"], m["reason"], m["note"]) for m in copy["movements"]] == [
+        (4, "move", "Depuis Local A")
+    ]
+    source = await _get(client, staff_h, item)
+    assert source["quantity"] == 6
+    assert (source["movements"][0]["delta"], source["movements"][0]["note"]) == (-4, "Vers Local B")
+
+    again = (await _relocate(client, staff_h, item, 2, "Local B")).json()
+    assert (again["id"], again["quantity"]) == (copy["id"], 6)
+
+
+async def test_only_free_units_move(client, db_session):
+    _, staff_h, _, _ = await _people(client, db_session)
+    item = await _item(client, staff_h, quantity=3, location="Local A")
+    loan = (await _loan(client, staff_h, item, 2)).json()
+    await client.post(f"/inventory/loan/{loan['id']}/approve", json={}, headers=staff_h)
+    assert (await _relocate(client, staff_h, item, 3, "Local B")).status_code == 409
+    assert (await _relocate(client, staff_h, item, 1, "Local B")).status_code == 200
+    # A move is not something to record by hand.
+    assert (await _move(client, staff_h, item, 1, reason="move")).status_code == 422
+
+
+async def test_deleting_an_item_waits_for_its_loans(client, db_session):
+    _, staff_h, _, member_h = await _people(client, db_session)
+    item = await _item(client, staff_h)
+    loan = (await _loan(client, member_h, item, 1)).json()
+    url = f"/inventory/{item['id']}"
+    assert (await client.delete(url, headers=member_h)).status_code == 403
+    assert (await client.delete(url, headers=staff_h)).status_code == 409
+
+    await client.post(f"/inventory/loan/{loan['id']}/cancel", json={}, headers=member_h)
+    assert (await client.delete(url, headers=staff_h)).status_code == 204
+    assert (await client.get(url, headers=staff_h)).status_code == 404
+
 # --- loans ---
 
 

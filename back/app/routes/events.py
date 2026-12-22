@@ -5,21 +5,32 @@ attended. Organisers (the event's staff, its creator, the `staff` role and
 admins) see the registrants by name and check them in.
 """
 
+import asyncio
 import csv
 import io
 import logging
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import get_current_user, require_admin, require_roles
-from app.core import feed
+from app.core import app_files, feed
 from app.core import tickets
 from app.core import messaging as chat
 from app.core.export import export_section
+from app.core.images import InvalidImage, reencode
 from app.core.notifications import notify, notify_many
 from app.core.pagination import limit_param, offset_param, paginate
 from app.core.roles import ROLE_ADMIN, ROLE_STAFF
@@ -40,6 +51,9 @@ from app.schemas.members import MemberCard
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/event", tags=["event"])
+
+PHOTO_FOLDER = f"{app_files.ROOT}/Events"
+PHOTO_MAX_BYTES = 10 * 1024 * 1024
 
 EVENT_NOT_FOUND = HTTPException(status.HTTP_404_NOT_FOUND, detail="Event not found")
 
@@ -65,7 +79,11 @@ def _to_schema(event: Event, viewer_id: int) -> EventOut:
     attended_count = len(event.attendees) + (kept.attended if kept else 0)
     now = utcnow()
     held = sum(1 for p in event.held_tickets if p.expires_at and p.expires_at > now)
-    spots_left = max(0, event.registrations_limits - len(event.registered_users) - held)
+    spots_left = (
+        None
+        if event.registrations_limits is None
+        else max(0, event.registrations_limits - len(event.registered_users) - held)
+    )
     return EventOut(
         id=event.id,
         title=event.title,
@@ -78,6 +96,7 @@ def _to_schema(event: Event, viewer_id: int) -> EventOut:
         attended_count=attended_count,
         spots_left=spots_left,
         is_full=spots_left == 0,
+        photo_version=_photo_version(event),
         price_cents=event.price.amount_cents if event.price else None,
         is_registered=any(u.id == viewer_id for u in event.registered_users),
         is_attending=any(u.id == viewer_id for u in event.attendees),
@@ -87,6 +106,20 @@ def _to_schema(event: Event, viewer_id: int) -> EventOut:
             for u in sorted(event.staff, key=lambda u: (u.name, u.firstname, u.id))
         ],
     )
+
+
+def _photo_version(event: Event) -> str | None:
+    # The file name is its upload time: it changes with each picture.
+    if not event.photo_path:
+        return None
+    return event.photo_path.rsplit("/", 1)[-1].split(".", 1)[0]
+
+
+async def _remove_photo(path: str, event_id: int) -> None:
+    try:
+        await app_files.remove(path)
+    except Exception:
+        log.warning("Could not remove the photo of event %d", event_id)
 
 
 def _has_role(user: User, *names: str) -> bool:
@@ -229,7 +262,10 @@ async def update_event(
             status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized"
         )
 
-    for field, value in body.model_dump(exclude_none=True).items():
+    for field, value in body.model_dump(exclude_unset=True).items():
+        # null clears the description and lifts the limit; the rest are required.
+        if value is None and field not in ("description", "registrations_limits"):
+            continue
         setattr(event, field, value)
 
     if event.end_date <= event.start_date:
@@ -282,8 +318,11 @@ async def delete_event(
     # The chat stays, read-only, without its event (F6).
     await chat.archive_event_chat(session, event.id)
 
+    photo = event.photo_path
     await session.delete(event)
     await session.commit()
+    if photo:
+        await _remove_photo(photo, event_id)
     for entry in entries:
         await feed.publish_to(channels[entry.id], "post.deleted", {"post_id": entry.id})
 
@@ -335,7 +374,7 @@ async def register_for_event(
             detail="This event is paid: buy a ticket (POST /event/{id}/checkout)",
         )
 
-    if await tickets.seats_taken(session, event.id) >= event.registrations_limits:
+    if await tickets.is_full(session, event):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Event is full"
         )
@@ -716,3 +755,106 @@ async def _export_events(session: AsyncSession, user) -> dict:
         "staff": brief(me.staff_events),
         "attended": brief(me.attended_events),
     }
+
+
+# --- Photo ---
+
+
+async def _editable_event(session: AsyncSession, event_id: int, user: User) -> Event:
+    """The event, for admins, staff and its creator; 404 or 403 otherwise."""
+    result = await session.execute(_event_q().where(Event.id == event_id))
+    event = result.scalar_one_or_none()
+    if event is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Event not found")
+    if not _has_role(user, ROLE_ADMIN, ROLE_STAFF) and event.creator_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    return event
+
+
+@router.post(
+    "/{event_id}/photo",
+    response_model=EventOut,
+    summary="Set the event's photo, stripped of its metadata (admin/staff or creator)",
+)
+async def set_photo(
+    event_id: int,
+    file: UploadFile = File(...),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    event = await _editable_event(session, event_id, current_user)
+    data = await file.read(PHOTO_MAX_BYTES + 1)
+    if len(data) > PHOTO_MAX_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="File too large")
+    try:
+        # In a thread: up to a second of CPU that would hold every other request.
+        image = await asyncio.to_thread(reencode, data, PHOTO_MAX_BYTES)
+    except InvalidImage:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Not an image"
+        )
+    old = event.photo_path
+    stamp = utcnow().strftime("%Y%m%d%H%M%S%f")
+    path = f"{PHOTO_FOLDER}/{event.id}/{stamp}.{image.extension}"
+    try:
+        await app_files.put(path, image.data)
+    except Exception:
+        log.warning("Could not store the photo of event %d", event.id, exc_info=True)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, detail="File storage unavailable"
+        )
+    event.photo_path = path
+    await session.commit()
+    if old:
+        await _remove_photo(old, event.id)
+    result = await session.execute(_event_q().where(Event.id == event.id))
+    return _to_schema(result.scalar_one(), current_user.id)
+
+
+@router.delete(
+    "/{event_id}/photo",
+    response_model=EventOut,
+    summary="Remove the event's photo (admin/staff or creator)",
+)
+async def delete_photo(
+    event_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    event = await _editable_event(session, event_id, current_user)
+    old = event.photo_path
+    event.photo_path = None
+    await session.commit()
+    if old:
+        await _remove_photo(old, event.id)
+    result = await session.execute(_event_q().where(Event.id == event.id))
+    return _to_schema(result.scalar_one(), current_user.id)
+
+
+@router.get("/{event_id}/photo", summary="The event's photo")
+async def get_photo(
+    event_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    # Every member sees every event, so its picture too.
+    event = await session.get(Event, event_id)
+    if event is None or event.photo_path is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No photo")
+    try:
+        data = await app_files.get(event.photo_path)
+    except Exception:
+        log.warning("Could not read the photo of event %d", event.id, exc_info=True)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, detail="File storage unavailable"
+        )
+    extension = event.photo_path.rsplit(".", 1)[-1]
+    return Response(
+        content=data,
+        media_type="image/" + {"jpg": "jpeg"}.get(extension, extension),
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+            "Cache-Control": "private, max-age=3600",
+        },
+    )

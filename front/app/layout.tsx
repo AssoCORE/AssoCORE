@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AssoCORE",
+  title: { template: "%s · AssoCORE", default: "AssoCORE" },
   description: "Plateforme de gestion associative",
 };
 

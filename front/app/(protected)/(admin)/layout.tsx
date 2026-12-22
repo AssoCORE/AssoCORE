@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { isAdmin } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
+import { isAdmin } from "@/lib/roles";
 
 export default async function AdminLayout({
   children,

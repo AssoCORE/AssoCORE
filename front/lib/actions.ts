@@ -6,9 +6,17 @@ import { cookies } from "next/headers";
 import { type ActionResult, apiJson, query, toActionError } from "@/lib/api";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/auth/cookies";
 import type {
+  BulkInviteResult,
   EventOut,
+  InvitationOut,
+  MemberCard,
   NcLinkInit,
   NcLinkPoll,
+  NotificationOut,
+  Page,
+  RegistrantOut,
+  SharedFolderAdminOut,
+  SharedFolderIn,
   StorageNode,
 } from "@/lib/types";
 
@@ -58,7 +66,8 @@ export type EventInput = {
   description: string | null;
   start_date: string;
   end_date: string;
-  registrations_limits: number;
+  /** null: no limit. */
+  registrations_limits: number | null;
 };
 
 export async function registerForEvent(eventId: number) {
@@ -86,6 +95,25 @@ export async function updateEvent(eventId: number, body: Partial<EventInput>) {
   );
 }
 
+/** JPEG or PNG; the backend re-encodes it, which drops the location data. */
+export async function setEventPhoto(eventId: number, form: FormData) {
+  return runWith(
+    () =>
+      apiJson<EventOut>(`/event/${eventId}/photo`, {
+        method: "POST",
+        body: form,
+      }),
+    "/"
+  );
+}
+
+export async function removeEventPhoto(eventId: number) {
+  return runWith(
+    () => apiJson<EventOut>(`/event/${eventId}/photo`, { method: "DELETE" }),
+    "/"
+  );
+}
+
 export async function deleteEvent(eventId: number) {
   return run(() => apiJson(`/event/${eventId}`, { method: "DELETE" }), "/");
 }
@@ -104,10 +132,87 @@ export async function undoCheckIn(eventId: number, userId: number) {
   );
 }
 
+/** Who registered, with their check-in: the event's organisers only (403 otherwise). */
+export async function listRegistrants(eventId: number, q?: string) {
+  return runWith(() =>
+    apiJson<Page<RegistrantOut>>(
+      `/event/${eventId}/registrants${query({ q, limit: 200 })}`
+    )
+  );
+}
+
+/** Event staff: the creator, the `staff` role and admins. Returns the updated event. */
+export async function addEventStaff(eventId: number, userId: number) {
+  return runWith(
+    () =>
+      apiJson<EventOut>(`/event/${eventId}/staff/${userId}`, {
+        method: "POST",
+      }),
+    "/"
+  );
+}
+
+export async function removeEventStaff(eventId: number, userId: number) {
+  return runWith(
+    () =>
+      apiJson<EventOut>(`/event/${eventId}/staff/${userId}`, {
+        method: "DELETE",
+      }),
+    "/"
+  );
+}
+
+// --- Invitations (staff and admins) ---
+
+/**
+ * One address goes through `POST /invitation/` (which takes roles, admins only);
+ * a list through `/bulk` (members only, skipping who can't be invited).
+ */
+export async function inviteMembers(
+  emails: string[],
+  roles: string[]
+): Promise<ActionResult<BulkInviteResult>> {
+  if (emails.length === 1) {
+    const res = await runWith(() =>
+      apiJson<InvitationOut>(
+        "/invitation/",
+        json("POST", { email: emails[0], roles })
+      )
+    );
+    return res.ok
+      ? { ok: true, data: { invited: [res.data], skipped: [] } }
+      : res;
+  }
+  return runWith(() =>
+    apiJson<BulkInviteResult>("/invitation/bulk", json("POST", { emails }))
+  );
+}
+
+export async function resendInvitation(id: number) {
+  return runWith(() =>
+    apiJson<InvitationOut>(`/invitation/${id}/resend`, { method: "POST" })
+  );
+}
+
+export async function revokeInvitation(id: number) {
+  return runWith(() =>
+    apiJson<InvitationOut>(`/invitation/${id}/revoke`, { method: "POST" })
+  );
+}
+
+// --- Member directory ---
+
+/** `GET /directory/`: names and usernames only, open to every member. */
+export async function searchDirectory(q: string) {
+  return runWith(() =>
+    apiJson<Page<MemberCard>>(`/directory/${query({ q, limit: 8 })}`)
+  );
+}
+
 // --- Profile / account ---
 
+// Mirrors UserUpdate. No username: it can't change once the account exists (#198).
 export type ProfileUpdate = {
-  username?: string;
   firstname?: string;
   name?: string;
   mail?: string;
@@ -293,6 +398,98 @@ export async function setNextcloudUserEnabled(
           method: "PUT",
         }
       ),
-    "/adminEvent"
+    "/adminStorage"
+  );
+}
+
+// --- Roles (#178) ---
+
+/** The full desired set; the backend keeps `member` and refuses removing the last admin. */
+export async function setUserRoles(userId: number, roles: string[]) {
+  return run(
+    () =>
+      apiJson(`/user/${userId}/roles`, {
+        method: "PUT",
+        body: JSON.stringify({ roles }),
+      }),
+    `/adminUser/${userId}`
+  );
+}
+
+/** A notification just announced by the real-time stream, which carries only its ID. */
+export async function findNotification(
+  id: number
+): Promise<NotificationOut | null> {
+  const page = await apiJson<Page<NotificationOut>>(
+    "/user/notification/?limit=8"
+  ).catch(() => null);
+  return page?.items.find((n) => n.id === id) ?? null;
+}
+
+/** Nextcloud Office: an editor to embed (`embed`) or a link for a new tab (`tab`). */
+export type OfficeKind = "document" | "spreadsheet" | "presentation";
+
+/** An empty file from Nextcloud's template, in Office's format (.docx…). */
+export async function createOfficeFile(
+  dir: string,
+  name: string,
+  kind: OfficeKind
+) {
+  return runWith(
+    () =>
+      apiJson<StorageNode>(
+        "/storage/office/new",
+        json("POST", { dir, name, kind })
+      ),
+    "/file"
+  );
+}
+
+export type OfficeOpen =
+  | {
+      mode: "embed";
+      url_src: string;
+      wopi_src: string;
+      access_token: string;
+      access_token_ttl: number;
+    }
+  | { mode: "tab"; url: string; expires_at: string };
+
+export async function openInOffice(
+  path: string
+): Promise<ActionResult<OfficeOpen>> {
+  try {
+    const data = await apiJson<OfficeOpen>(
+      "/storage/office/open",
+      json("POST", { path })
+    );
+    return { ok: true, data } as ActionResult<OfficeOpen>;
+  } catch (err) {
+    return toActionError(err);
+  }
+}
+
+// --- Shared folders (#250) ---
+
+export async function saveSharedFolder(
+  body: SharedFolderIn,
+  id?: number
+): Promise<ActionResult<SharedFolderAdminOut>> {
+  try {
+    const data = await apiJson<SharedFolderAdminOut>(
+      id ? `/storage/shared-folders/${id}` : "/storage/shared-folders/",
+      json(id ? "PUT" : "POST", body)
+    );
+    revalidatePath("/adminStorage");
+    return { ok: true, data };
+  } catch (err) {
+    return toActionError(err);
+  }
+}
+
+export async function deleteSharedFolder(id: number) {
+  return run(
+    () => apiJson(`/storage/shared-folders/${id}`, { method: "DELETE" }),
+    "/adminStorage"
   );
 }

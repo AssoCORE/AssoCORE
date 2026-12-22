@@ -10,7 +10,15 @@ from app.schemas.members import MemberCard
 
 # The fixed reaction set. Stored as the ASCII keys, so a reaction doesn't depend
 # on whether the client sends ❤️ with or without its variation selector.
-REACTIONS = {"👍": "thumbs_up", "❤️": "heart", "🎉": "party", "😂": "laugh", "😮": "wow"}
+REACTIONS = {
+    "👍": "thumbs_up",
+    "👎": "thumbs_down",
+    "❤️": "heart",
+    "🎉": "party",
+    "😂": "laugh",
+    "😮": "wow",
+    "😢": "sad",
+}
 REACTION_GLYPHS = {key: glyph for glyph, key in REACTIONS.items()}
 
 MAX_IMAGES_PER_POST = 10

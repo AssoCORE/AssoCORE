@@ -21,10 +21,29 @@ import {
 import { deleteUser, sendNotification } from "@/lib/actions";
 import { fullName, initialsOf, labelOf, roleToneClass } from "@/lib/roles";
 import { notificationMessageError } from "@/lib/schemas";
-import type { UserOut } from "@/lib/types";
+import type { DuesStatus, UserOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function UsersTable({ users }: { users: UserOut[] }) {
+export const duesLabel: Record<DuesStatus, string> = {
+  up_to_date: "À jour",
+  expired: "Expirée",
+  never: "Jamais",
+};
+
+const duesClass: Record<DuesStatus, string> = {
+  up_to_date: "bg-primary/10 text-primary",
+  expired: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  never: "bg-muted text-muted-foreground",
+};
+
+export function UsersTable({
+  users,
+  duesOf,
+}: {
+  users: UserOut[];
+  /** Each member's dues state, from `GET /membership/`; null when it didn't load. */
+  duesOf: Record<number, DuesStatus> | null;
+}) {
   const me = useAuth();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +139,25 @@ export function UsersTable({ users }: { users: UserOut[] }) {
       ),
     },
     {
+      key: "dues",
+      header: "Cotisation",
+      render: (u) => {
+        const dues = duesOf?.[u.id];
+        if (!dues)
+          return <span className="text-xs text-muted-foreground">—</span>;
+        return (
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+              duesClass[dues]
+            )}
+          >
+            {duesLabel[dues]}
+          </span>
+        );
+      },
+    },
+    {
       key: "actions",
       header: "Actions",
       render: (u) =>
@@ -158,7 +196,11 @@ export function UsersTable({ users }: { users: UserOut[] }) {
 
   return (
     <>
-      {error && <p className="px-4 py-2 text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="px-4 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {notice && <p className="px-4 py-2 text-sm text-primary">{notice}</p>}
       <DataTable columns={columns} data={users} rowKey={(u) => String(u.id)} />
     </>

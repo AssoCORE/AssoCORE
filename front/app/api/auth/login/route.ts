@@ -17,11 +17,10 @@ export async function POST(request: Request) {
 
   if (res.status !== 200) {
     const detail = await res.json().catch(() => ({ detail: "Unknown error" }));
+    const retryAfter = res.headers.get("Retry-After");
     return Response.json(detail, {
       status: res.status,
-      headers: res.headers.get("Retry-After")
-        ? { "Retry-After": res.headers.get("Retry-After")! }
-        : undefined,
+      headers: retryAfter ? { "Retry-After": retryAfter } : undefined,
     });
   }
 
